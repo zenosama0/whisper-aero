@@ -1,17 +1,16 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3";
+import {
+  buildCorsHeaders,
+  checkRateLimit,
+  getClientIp,
+  jsonReply,
+  stripControlChars,
+} from "../_shared/security.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-};
-
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors, "Content-Type": "application/json" },
-  });
+const METHODS = "GET, POST, OPTIONS";
+const reply = (request: Request, body: unknown, status = 200, extra: Record<string, string> = {}) =>
+  jsonReply(request, METHODS, body, status, extra);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -128,6 +127,7 @@ async function sendFcmDataMessage(
         token: fcmToken,
         android: {
           priority: "HIGH",
+          direct_boot_ok: true,
           ttl: dataPayload.type === "call" ? "45s" : "86400s",
         },
         data: dataPayload,
@@ -166,12 +166,12 @@ async function getOrCreateVapidKeys(admin: ReturnType<typeof createClient>) {
 }
 
 Deno.serve(async (request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (request.method === "OPTIONS") return new Response("ok", { headers: buildCorsHeaders(request, METHODS) });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) {
-    return reply({ error: "Push service is not configured." }, 500);
+    return reply(request, { error: "Push service is not configured." }, 500);
   }
 
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -179,35 +179,44 @@ Deno.serve(async (request) => {
   });
 
   if (request.method === "GET") {
+    const rl = checkRateLimit(`push:get:${getClientIp(request)}`, 30, 60_000);
+    if (!rl.allowed) {
+      return reply(request, { error: "Too many requests." }, 429, { "Retry-After": String(rl.retryAfterSec) });
+    }
     const action = new URL(request.url).searchParams.get("action") || "vapid-public-key";
-    if (action !== "vapid-public-key") return reply({ error: "Unknown action." }, 400);
+    if (action !== "vapid-public-key") return reply(request, { error: "Unknown action." }, 400);
     const keys = await getOrCreateVapidKeys(admin);
-    return reply({ publicKey: keys.publicKey });
+    return reply(request, { publicKey: keys.publicKey });
   }
 
-  if (request.method !== "POST") return reply({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return reply(request, { error: "Method not allowed." }, 405);
 
   const authorization = request.headers.get("Authorization") || "";
   const token = authorization.replace(/^Bearer\s+/i, "");
-  if (!token) return reply({ error: "Sign in required." }, 401);
+  if (!token) return reply(request, { error: "Sign in required." }, 401);
 
   const { data: authData, error: authError } = await admin.auth.getUser(token);
   const user = authData.user;
-  if (authError || !user) return reply({ error: "Session expired." }, 401);
+  if (authError || !user) return reply(request, { error: "Session expired." }, 401);
+
+  const rl = checkRateLimit(`push:post:${user.id}`, 60, 60_000);
+  if (!rl.allowed) {
+    return reply(request, { error: "Rate limit exceeded. Slow down." }, 429, { "Retry-After": String(rl.retryAfterSec) });
+  }
 
   let body: Record<string, unknown>;
   try {
     body = await request.json();
   } catch {
-    return reply({ error: "Invalid request body." }, 400);
+    return reply(request, { error: "Invalid request body." }, 400);
   }
 
   const action = String(body.action || "");
 
   if (action === "subscribe") {
     const subscription = body.subscription as { endpoint?: string; keys?: unknown } | undefined;
-    if (!subscription?.endpoint || !subscription?.keys) {
-      return reply({ error: "Invalid push subscription." }, 400);
+    if (!subscription?.endpoint || !subscription?.keys || subscription.endpoint.length > 1000) {
+      return reply(request, { error: "Invalid push subscription." }, 400);
     }
     const { error } = await admin
       .from("push_subscriptions")
@@ -215,21 +224,21 @@ Deno.serve(async (request) => {
         { user_id: user.id, endpoint: subscription.endpoint, subscription },
         { onConflict: "endpoint" },
       );
-    if (error) return reply({ error: error.message }, 500);
-    return reply({ subscribed: true });
+    if (error) return reply(request, { error: "Could not save subscription." }, 500);
+    return reply(request, { subscribed: true });
   }
 
   if (action === "unsubscribe") {
-    const endpoint = String(body.endpoint || "");
-    if (!endpoint) return reply({ error: "Endpoint required." }, 400);
+    const endpoint = String(body.endpoint || "").slice(0, 1000);
+    if (!endpoint) return reply(request, { error: "Endpoint required." }, 400);
     await admin.from("push_subscriptions").delete().eq("user_id", user.id).eq("endpoint", endpoint);
-    return reply({ unsubscribed: true });
+    return reply(request, { unsubscribed: true });
   }
 
   if (action === "subscribe_fcm") {
     const fcmToken = String(body.token || "").trim();
-    if (!fcmToken || fcmToken.length < 16) {
-      return reply({ error: "Valid FCM token required." }, 400);
+    if (!fcmToken || fcmToken.length < 16 || fcmToken.length > 512) {
+      return reply(request, { error: "Valid FCM token required." }, 400);
     }
     const endpoint = `fcm:${fcmToken}`;
     const { error } = await admin
@@ -242,24 +251,25 @@ Deno.serve(async (request) => {
         },
         { onConflict: "endpoint" },
       );
-    if (error) return reply({ error: error.message }, 500);
-    return reply({ subscribed: true, platform: "android" });
+    if (error) return reply(request, { error: "Could not save device token." }, 500);
+    return reply(request, { subscribed: true, platform: "android" });
   }
 
   if (action === "unsubscribe_fcm") {
-    const fcmToken = String(body.token || "").trim();
-    if (!fcmToken) return reply({ error: "Token required." }, 400);
+    const fcmToken = String(body.token || "").trim().slice(0, 512);
+    if (!fcmToken) return reply(request, { error: "Token required." }, 400);
     await admin.from("push_subscriptions").delete().eq("user_id", user.id).eq("endpoint", `fcm:${fcmToken}`);
-    return reply({ unsubscribed: true });
+    return reply(request, { unsubscribed: true });
   }
 
   if (action === "notify") {
     const conversationId = String(body.conversationId || "");
     const targetUserId = String(body.targetUserId || "");
-    const title = String(body.title || "Whisper").slice(0, 80);
-    const msgBody = String(body.body || "You have a new notification.").slice(0, 200);
-    const tag = String(body.tag || "whisper").slice(0, 64);
-    const kind = String(body.kind || (tag.startsWith("whisper-call") ? "call" : "message"));
+    const title = stripControlChars(body.title || "Whisper", 80) || "Whisper";
+    const msgBody = stripControlChars(body.body || "You have a new notification.", 200) || "New notification";
+    const tag = stripControlChars(body.tag || "whisper", 64) || "whisper";
+    const kind = stripControlChars(body.kind || (tag.startsWith("whisper-call") ? "call" : "message"), 24);
+    const messageId = stripControlChars(body.messageId || "", 64);
 
     let recipientIds: string[] = [];
 
@@ -270,31 +280,56 @@ Deno.serve(async (request) => {
         .eq("conversation_id", conversationId);
 
       const isMember = (members || []).some((m) => m.user_id === user.id);
-      if (!isMember) return reply({ error: "Not a conversation member." }, 403);
+      if (!isMember) return reply(request, { error: "Not a conversation member." }, 403);
       recipientIds = (members || [])
         .filter((m) => m.user_id !== user.id && (kind === "call" || !m.is_muted))
         .map((m) => m.user_id);
     } else if (UUID_RE.test(targetUserId)) {
+      if (targetUserId === user.id) {
+        return reply(request, { error: "Cannot notify yourself." }, 400);
+      }
+      const { data: blocked } = await admin
+        .from("blocked_users")
+        .select("blocker_id")
+        .or(`and(blocker_id.eq.${user.id},blocked_id.eq.${targetUserId}),and(blocker_id.eq.${targetUserId},blocked_id.eq.${user.id})`)
+        .limit(1)
+        .maybeSingle();
+      if (blocked) {
+        return reply(request, { error: "Cannot notify this user." }, 403);
+      }
+      const { data: rel } = await admin
+        .from("contact_requests")
+        .select("id")
+        .in("status", ["pending", "accepted"])
+        .or(`and(sender_id.eq.${user.id},receiver_id.eq.${targetUserId}),and(sender_id.eq.${targetUserId},receiver_id.eq.${user.id})`)
+        .limit(1)
+        .maybeSingle();
+      if (!rel) {
+        return reply(request, { error: "You can only notify contacts or pending requests." }, 403);
+      }
       recipientIds = [targetUserId];
     } else {
-      return reply({ error: "Target conversation or user required." }, 400);
+      return reply(request, { error: "Target conversation or user required." }, 400);
     }
 
-    if (!recipientIds.length) return reply({ sent: 0 });
+    if (!recipientIds.length) return reply(request, { sent: 0 });
 
     const { data: subs } = await admin
       .from("push_subscriptions")
       .select("id,endpoint,subscription")
       .in("user_id", recipientIds);
 
-    if (!subs?.length) return reply({ sent: 0 });
+    if (!subs?.length) return reply(request, { sent: 0 });
 
-    const keys = await getOrCreateVapidKeys(admin);
-    webpush.setVapidDetails(
-      "mailto:whisper-aero@users.noreply.github.com",
-      keys.publicKey,
-      keys.privateKey,
-    );
+    const hasWebPush = subs.some((r) => (r.subscription as { type?: string } | null)?.type !== "fcm");
+    if (hasWebPush) {
+      const keys = await getOrCreateVapidKeys(admin);
+      webpush.setVapidDetails(
+        "mailto:whisper-aero@users.noreply.github.com",
+        keys.publicKey,
+        keys.privateKey,
+      );
+    }
 
     let senderIcon = "";
     let senderDisplay = title;
@@ -324,6 +359,7 @@ Deno.serve(async (request) => {
       icon: senderIcon,
       conversationId: chatIdParam,
       url: targetUrl,
+      messageId,
     });
     const sa = getServiceAccount();
     let sent = 0;
@@ -342,6 +378,7 @@ Deno.serve(async (request) => {
               body: msgBody,
               icon: senderIcon,
               tag,
+              messageId,
               sentAt: String(Date.now()),
             });
             if (res.ok) sent++;
@@ -365,8 +402,8 @@ Deno.serve(async (request) => {
       }),
     );
 
-    return reply({ sent });
+    return reply(request, { sent });
   }
 
-  return reply({ error: "Unknown action." }, 400);
+  return reply(request, { error: "Unknown action." }, 400);
 });

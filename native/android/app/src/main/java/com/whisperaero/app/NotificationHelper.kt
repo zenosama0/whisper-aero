@@ -58,8 +58,8 @@ object NotificationHelper {
     private val seenIds = LinkedHashSet<String>()
     private val ioPool = Executors.newCachedThreadPool()
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(3, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -223,6 +223,7 @@ object NotificationHelper {
         iconUrl: String,
         tag: String,
         messageId: String = "",
+        blocking: Boolean = false,
     ) {
         ensureChannels(context)
         if (!isPermissionGranted(context)) return
@@ -253,7 +254,7 @@ object NotificationHelper {
         val notifId = key.hashCode()
         val peerTitle = title.ifBlank { "Whisper" }
 
-        ioPool.execute {
+        val postTask = Runnable {
             val (largeIcon, adaptiveSquare) = loadAvatarBitmaps(context, iconUrl, conversationId, peerTitle)
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
@@ -345,6 +346,7 @@ object NotificationHelper {
             } catch (_: SecurityException) {
             }
         }
+        if (blocking) postTask.run() else ioPool.execute(postTask)
     }
 
     private fun applyChatBubbleStyle(
@@ -522,12 +524,13 @@ object NotificationHelper {
         conversationId: String,
         callerName: String,
         iconUrl: String,
+        blocking: Boolean = false,
     ) {
         ensureChannels(context)
         val peerTitle = callerName.ifBlank { "Whisper contact" }
         val notifId = callNotifId(conversationId)
 
-        ioPool.execute {
+        val postTask = Runnable {
             val (largeIcon, _) = loadAvatarBitmaps(context, iconUrl, conversationId, peerTitle)
 
             val fullScreenIntent = Intent(context, IncomingCallActivity::class.java).apply {
@@ -601,6 +604,7 @@ object NotificationHelper {
             } catch (_: Exception) {
             }
         }
+        if (blocking) postTask.run() else ioPool.execute(postTask)
     }
 
     fun clearIncomingCall(context: Context, conversationId: String) {

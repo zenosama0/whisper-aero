@@ -1,5 +1,5 @@
 import * as api from '../api.js';
-import { searchEmojis } from '../emoji.js?v=30';
+import { searchEmojis } from '../emoji.js?v=31';
 import {
   getNativeCapabilities,
   isNativeAndroid,
@@ -12,7 +12,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=30';
+} from '../native.js?v=31';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
@@ -28,7 +28,7 @@ import {
   setReactionPalette,
   state,
 } from '../state.js';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, showToast } from '../utils.js';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js';
 import { renderChats, selectChat } from './chat.js';
 
 const PANEL_CONFIGS = {
@@ -481,8 +481,8 @@ export function openProfileModal(onProfileUpdated) {
   });
 
   $('#save-profile').onclick = async () => {
-    const displayName = $('#profile-name-input').value.trim();
-    const about = $('#profile-about').value.trim();
+    const displayName = sanitizeFieldText($('#profile-name-input').value, 48);
+    const about = sanitizeFieldText($('#profile-about').value, 160);
     if (!displayName) {
       showToast('Display name is required');
       return;
@@ -535,7 +535,7 @@ export function openNicknameModal(chat, onUpdated) {
   });
 
   $('#nickname-save-btn').onclick = () => {
-    const val = input?.value.trim() || '';
+    const val = sanitizeFieldText(input?.value, 48);
     setFriendNickname(chat.peerId, val);
     onUpdated?.();
     closeModal();
@@ -590,9 +590,10 @@ export function openChatThemeModal(chat, onThemeChange) {
     const dimEl = $('#m-ctp-dim');
     const mineEl = $('#m-ctp-mine');
     const theirsEl = $('#m-ctp-theirs');
+    const safeBg = safeImageUrl(cur.bgImage);
     if (prev) {
-      prev.style.backgroundImage = cur.bgImage ? `url("${cur.bgImage}")` : '';
-      prev.classList.toggle('has-bg', Boolean(cur.bgImage));
+      prev.style.backgroundImage = safeBg ? `url("${safeBg}")` : '';
+      prev.classList.toggle('has-bg', Boolean(safeBg));
     }
     if (dimEl) dimEl.style.opacity = cur.bgImage ? String(cur.bgDim ?? 0.22) : '0';
     if (mineEl) {
@@ -1013,9 +1014,10 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
     const dimEl = $('#chat-theme-preview-dim', page);
     const mineEl = $('#ctp-mine', page);
     const theirsEl = $('#ctp-theirs', page);
+    const safeBg = safeImageUrl(t.bgImage);
     if (prev) {
-      prev.style.backgroundImage = t.bgImage ? `url("${t.bgImage}")` : '';
-      prev.classList.toggle('has-bg', Boolean(t.bgImage));
+      prev.style.backgroundImage = safeBg ? `url("${safeBg}")` : '';
+      prev.classList.toggle('has-bg', Boolean(safeBg));
     }
     if (dimEl) {
       dimEl.style.opacity = t.bgImage ? String(t.bgDim ?? 0.22) : '0';

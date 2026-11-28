@@ -1,12 +1,12 @@
 import { config, configured, supabase } from './config.js';
 import * as api from './api.js';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=30';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=31';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=30';
+} from './media.js?v=31';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -22,7 +22,7 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=30';
+} from './native.js?v=31';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,
@@ -79,6 +79,8 @@ import {
   playNotificationChime,
   popUiLayer,
   pushUiLayer,
+  safeImageUrl,
+  sanitizeFieldText,
   showToast,
   startCallRingtone,
   stopCallRingtone,
@@ -115,14 +117,15 @@ const SUN_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" st
 function applyChatTheme(theme = getEffectiveChatTheme(state.activeChatId)) {
   const rootStyle = document.documentElement.style;
   const t = theme || {};
+  const safeBg = safeImageUrl(t.bgImage);
   rootStyle.setProperty('--custom-mine-bg', t.mineBg || '');
   rootStyle.setProperty('--custom-mine-text', t.mineText || '');
   rootStyle.setProperty('--custom-theirs-bg', t.theirsBg || '');
   rootStyle.setProperty('--custom-theirs-text', t.theirsText || '');
-  rootStyle.setProperty('--custom-chat-bg', t.bgImage ? `url("${t.bgImage}")` : 'none');
-  const dim = t.bgImage ? Math.max(0, Math.min(0.75, Number(t.bgDim) || 0)) : 0;
+  rootStyle.setProperty('--custom-chat-bg', safeBg ? `url("${safeBg}")` : 'none');
+  const dim = safeBg ? Math.max(0, Math.min(0.75, Number(t.bgDim) || 0)) : 0;
   rootStyle.setProperty('--custom-chat-dim-rgba', `rgba(14, 20, 19, ${dim})`);
-  document.body.classList.toggle('has-custom-chat-bg', Boolean(t.bgImage));
+  document.body.classList.toggle('has-custom-chat-bg', Boolean(safeBg));
   document.body.classList.toggle('has-custom-mine-bubble', Boolean(t.mineBg));
   document.body.classList.toggle('has-custom-theirs-bubble', Boolean(t.theirsBg));
 }
@@ -424,8 +427,9 @@ function updateUserBadge() {
   if (!button) return;
   button.querySelector('.profile-name').textContent = state.user.name || state.user.username;
   const avatar = button.querySelector('.avatar');
-  if (state.user.avatar) {
-    avatar.style.backgroundImage = `url('${state.user.avatar}')`;
+  const safeAvatar = safeImageUrl(state.user.avatar);
+  if (safeAvatar) {
+    avatar.style.backgroundImage = `url('${safeAvatar}')`;
     avatar.style.backgroundSize = 'cover';
     avatar.style.backgroundPosition = 'center';
     avatar.textContent = '';
@@ -973,11 +977,12 @@ async function handleSendText() {
     );
     let sentCount = 0;
     let lastBody = '';
+    let lastMsgId = '';
     for (let i = 0; i < pendingList.length; i++) {
       const item = pendingList[i];
       const isViewOnce = Boolean(item.isViewOnce);
       try {
-        await api.sendAttachment({
+        const res = await api.sendAttachment({
           conversationId: c.id,
           file: item.file,
           caption: i === 0 ? txt : '',
@@ -985,6 +990,7 @@ async function handleSendText() {
           viewOnce: isViewOnce,
         });
         sentCount++;
+        lastMsgId = res?.messageId || '';
         lastBody = isViewOnce ? 'Sent a view-once attachment' : `Sent ${item.file.name}`;
       } catch (error) {
         showToast(error.message || `Could not upload ${item.file.name}`);
@@ -996,6 +1002,7 @@ async function handleSendText() {
         title: state.user.name || state.user.username,
         body: sentCount > 1 ? `Sent ${sentCount} attachments` : lastBody,
         tag: `whisper-msg-${c.id}`,
+        messageId: lastMsgId,
       });
     }
     return;
@@ -1045,6 +1052,7 @@ async function handleSendText() {
       title: state.user.name || state.user.username,
       body: txt,
       tag: `whisper-msg-${c.id}`,
+      messageId: inserted.id,
     });
   } catch (error) {
     c.messages = c.messages.filter((m) => m.id !== tempId);
@@ -1187,7 +1195,7 @@ function wireEvents() {
           const newPassword = $('#auth-reset-new-password')?.value || '';
           if (!identifier) throw new Error('Enter your email address or @username.');
           if (!code) throw new Error('Enter a backup code.');
-          if (newPassword.length < 8) throw new Error('Choose a password with at least 8 characters.');
+          if (newPassword.length < 8 || newPassword.length > 128) throw new Error('Choose a password between 8 and 128 characters.');
           await api.resetPasswordWithBackupCode({ identifier, code, newPassword });
           $('#auth-reset-code').value = '';
           $('#auth-reset-new-password').value = '';
@@ -1201,7 +1209,7 @@ function wireEvents() {
         }
       } else if (authMode === 'recovery') {
         const confirmPw = $('#auth-password-confirm')?.value || '';
-        if (password.length < 8) throw new Error('Choose a password with at least 8 characters.');
+        if (password.length < 8 || password.length > 128) throw new Error('Choose a password between 8 and 128 characters.');
         if (password !== confirmPw) throw new Error('Passwords do not match.');
         const { data, error } = await api.updatePassword(password);
         if (error) throw error;
@@ -1214,12 +1222,12 @@ function wireEvents() {
         else showAuth('login');
       } else if (authMode === 'signup') {
         const username = $('#auth-username').value.trim().replace(/^@/, '').toLowerCase();
-        const displayName = $('#auth-display-name').value.trim();
+        const displayName = sanitizeFieldText($('#auth-display-name').value, 48);
         if (!/^[a-z0-9_]{3,24}$/.test(username)) {
           throw new Error('Use 3–24 lowercase letters, numbers, or underscores for your username.');
         }
         if (!displayName) throw new Error('Enter the name you want contacts to see.');
-        if (password.length < 8) throw new Error('Choose a password with at least 8 characters.');
+        if (password.length < 8 || password.length > 128) throw new Error('Choose a password between 8 and 128 characters.');
         const available = await api.checkUsernameAvailable(username);
         if (!available) throw new Error('That username is already taken.');
         const result = await api.signUp({ email, password, username, displayName });

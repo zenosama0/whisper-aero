@@ -1,11 +1,11 @@
-const CACHE = 'whisper-shell-v30';
+const CACHE = 'whisper-shell-v31';
 const FILES = [
   './',
   './index.html',
-  './styles.css?v=30',
-  './auth.css?v=30',
-  './overrides.css?v=30',
-  './app.js?v=30',
+  './styles.css?v=31',
+  './auth.css?v=31',
+  './overrides.css?v=31',
+  './app.js?v=31',
   './app-config.js',
   './manifest.webmanifest',
   './icon.svg',
@@ -13,9 +13,9 @@ const FILES = [
   './icon-192.png',
   './icon-512.png',
   './js/config.js',
-  './js/emoji.js?v=30',
-  './js/media.js?v=30',
-  './js/native.js?v=30',
+  './js/emoji.js?v=31',
+  './js/media.js?v=31',
+  './js/native.js?v=31',
   './js/utils.js',
   './js/state.js',
   './js/api.js',
@@ -23,7 +23,7 @@ const FILES = [
   './js/viewOnce.js',
   './js/ui/chat.js',
   './js/ui/modals.js',
-  './js/main.js?v=30',
+  './js/main.js?v=31',
 ];
 
 self.addEventListener('install', (event) => {

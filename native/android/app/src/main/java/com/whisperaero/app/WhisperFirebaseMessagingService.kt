@@ -1,5 +1,7 @@
 package com.whisperaero.app
 
+import android.content.Context
+import android.os.PowerManager
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import okhttp3.OkHttpClient
@@ -27,40 +29,56 @@ class WhisperFirebaseMessagingService : FirebaseMessagingService() {
         val data = message.data
         if (data.isEmpty()) return
 
-        val type = data["type"] ?: "message"
-        val convId = data["conversationId"] ?: ""
-        val meta = if (convId.isNotBlank()) SessionStore.getPeerMeta(this, convId) else null
-        val title = (meta?.name?.takeIf { it.isNotBlank() && it != "Whisper" }
-            ?: data["senderName"]
-            ?: data["title"]
-            ?: "Whisper")
-        val icon = meta?.avatar?.takeIf { it.isNotBlank() } ?: (data["icon"] ?: "")
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whisper:fcm_delivery")
+        wakeLock.setReferenceCounted(false)
+        wakeLock.acquire(10_000L)
 
-        if (type == "call") {
-            NotificationHelper.showIncomingCallAlarm(
+        try {
+            val type = data["type"] ?: "message"
+            val convId = data["conversationId"] ?: ""
+            val meta = if (convId.isNotBlank()) SessionStore.getPeerMeta(this, convId) else null
+            val title = (meta?.name?.takeIf { it.isNotBlank() && it != "Whisper" }
+                ?: data["senderName"]
+                ?: data["title"]
+                ?: "Whisper")
+            val icon = meta?.avatar?.takeIf { it.isNotBlank() } ?: (data["icon"] ?: "")
+
+            // Advance sync watermark so WorkManager does not replay this notification hours later.
+            SessionStore.touchLastSeenNow(this)
+
+            if (type == "call") {
+                NotificationHelper.showIncomingCallAlarm(
+                    context = this,
+                    conversationId = convId,
+                    callerName = title,
+                    iconUrl = icon,
+                    blocking = true,
+                )
+                return
+            }
+
+            if (MainActivity.isAppInForeground) return
+            if (convId.isNotBlank() && meta?.muted == true) return
+
+            val body = data["body"] ?: "New message"
+            val tag = data["tag"] ?: if (convId.isNotBlank()) "whisper-msg-$convId" else "whisper"
+            val msgId = data["messageId"] ?: (data["sentAt"] ?: "")
+
+            NotificationHelper.show(
                 context = this,
                 conversationId = convId,
-                callerName = title,
+                title = title,
+                body = body,
                 iconUrl = icon,
+                tag = tag,
+                messageId = msgId,
+                blocking = true,
             )
-            return
+        } finally {
+            if (wakeLock.isHeld) {
+                runCatching { wakeLock.release() }
+            }
         }
-
-        if (MainActivity.isAppInForeground) return
-        if (convId.isNotBlank() && meta?.muted == true) return
-
-        val body = data["body"] ?: "New message"
-        val tag = data["tag"] ?: if (convId.isNotBlank()) "whisper-msg-$convId" else "whisper"
-        val msgId = data["messageId"] ?: (data["sentAt"] ?: "")
-
-        NotificationHelper.show(
-            context = this,
-            conversationId = convId,
-            title = title,
-            body = body,
-            iconUrl = icon,
-            tag = tag,
-            messageId = msgId,
-        )
     }
 }

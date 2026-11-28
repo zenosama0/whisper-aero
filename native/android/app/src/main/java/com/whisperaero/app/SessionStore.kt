@@ -14,6 +14,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.max
 
 data class NativeSession(
@@ -106,6 +110,7 @@ object SessionStore {
                     .putString(KEY_CHATS, chatsObj.toString())
                     .apply()
             }
+            touchLastSeenNow(context)
         } catch (_: Exception) {
         }
     }
@@ -219,6 +224,12 @@ object SessionStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_LAST_SEEN_ISO, iso)
             .apply()
+    }
+
+    fun touchLastSeenNow(context: Context) {
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("UTC")
+        setLastSeenIso(context, fmt.format(Date()))
     }
 
     fun setActiveChatId(context: Context, chatId: String) {

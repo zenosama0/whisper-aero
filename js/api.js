@@ -807,7 +807,7 @@ export async function registerWebPush() {
   return res.ok;
 }
 
-export async function triggerPushNotification({ conversationId = '', targetUserId = '', title = 'Whisper', body = '', tag = 'whisper', kind = '' }) {
+export async function triggerPushNotification({ conversationId = '', targetUserId = '', title = 'Whisper', body = '', tag = 'whisper', kind = '', messageId = '' }) {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
@@ -818,7 +818,7 @@ export async function triggerPushNotification({ conversationId = '', targetUserI
         apikey: config.supabaseAnonKey,
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ action: 'notify', conversationId, targetUserId, title, body, tag, kind }),
+      body: JSON.stringify({ action: 'notify', conversationId, targetUserId, title, body, tag, kind, messageId }),
     });
   } catch {
     // Background push is best-effort and must not block foreground messaging.

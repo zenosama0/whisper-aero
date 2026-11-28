@@ -1,36 +1,34 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  buildCorsHeaders,
+  checkRateLimit,
+  jsonReply,
+  stripControlChars,
+} from "../_shared/security.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
-};
-
-const reply = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(body instanceof Blob ? body : JSON.stringify(body), {
-    status,
-    headers: {
-      ...cors,
-      ...(body instanceof Blob ? {} : { "Content-Type": "application/json" }),
-      ...headers,
-    },
-  });
+const METHODS = "POST, GET, DELETE, OPTIONS";
+const reply = (
+  request: Request,
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) => jsonReply(request, METHODS, body, status, headers);
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (request.method === "OPTIONS") return new Response("ok", { headers: buildCorsHeaders(request, METHODS) });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) {
-    return reply({ error: "Storage service is not configured." }, 500);
+    return reply(request, { error: "Storage service is not configured." }, 500);
   }
 
   const authorization = request.headers.get("Authorization") || "";
   const token = authorization.replace(/^Bearer\s+/i, "");
-  if (!token) return reply({ error: "Sign in to access attachments." }, 401);
+  if (!token) return reply(request, { error: "Sign in to access attachments." }, 401);
 
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -38,25 +36,30 @@ Deno.serve(async (request) => {
   const { data: authData, error: authError } = await admin.auth.getUser(token);
   const user = authData.user;
   if (authError || !user) {
-    return reply({ error: "Your session has expired. Sign in again." }, 401);
+    return reply(request, { error: "Your session has expired. Sign in again." }, 401);
   }
 
   if (request.method === "POST") {
+    const rl = checkRateLimit(`att:post:${user.id}`, 30, 60_000);
+    if (!rl.allowed) {
+      return reply(request, { error: "Too many uploads. Please wait a moment." }, 429, { "Retry-After": String(rl.retryAfterSec) });
+    }
     const form = await request.formData();
     const file = form.get("file");
     const conversationId = String(form.get("conversationId") || "");
-    const caption = String(form.get("caption") || "").trim().slice(0, 12000);
+    const caption = String(form.get("caption") || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, 12000);
     const replyToRaw = String(form.get("replyToId") || "").trim();
     const replyToId = UUID_RE.test(replyToRaw) ? replyToRaw : null;
     const isViewOnce = String(form.get("viewOnce") || "false") === "true";
 
     if (!(file instanceof File) || !UUID_RE.test(conversationId)) {
-      return reply({ error: "Choose a file and conversation." }, 400);
+      return reply(request, { error: "Choose a file and conversation." }, 400);
     }
     if (file.size < 1 || file.size > MAX_BYTES) {
-      return reply({ error: "Attachments must be 10 MB or smaller." }, 413);
+      return reply(request, { error: "Attachments must be 10 MB or smaller." }, 413);
     }
-    const mimeType = (file.type || "application/octet-stream").trim().slice(0, 160) || "application/octet-stream";
+    const mimeType = stripControlChars(file.type || "application/octet-stream", 160) || "application/octet-stream";
+    const safeFileName = (stripControlChars(file.name || "attachment", 180).replace(/[/\\]/g, "_").replace(/\.\.+/g, ".")) || "attachment";
 
     const { data: membership } = await admin
       .from("conversation_members")
@@ -65,7 +68,7 @@ Deno.serve(async (request) => {
       .eq("user_id", user.id)
       .maybeSingle();
     if (!membership) {
-      return reply({ error: "You are not a member of this conversation." }, 403);
+      return reply(request, { error: "You are not a member of this conversation." }, 403);
     }
 
     const attachmentId = crypto.randomUUID();
@@ -73,21 +76,21 @@ Deno.serve(async (request) => {
     const { error: uploadError } = await admin.storage
       .from("message-files")
       .upload(objectPath, file, { contentType: mimeType, upsert: false });
-    if (uploadError) return reply({ error: uploadError.message }, 500);
+    if (uploadError) return reply(request, { error: "Could not upload attachment." }, 500);
 
     const { error: metadataError } = await admin.from("attachments").insert({
       id: attachmentId,
       conversation_id: conversationId,
       uploader_id: user.id,
       object_path: objectPath,
-      file_name: (file.name || "attachment").slice(0, 180),
+      file_name: safeFileName,
       mime_type: mimeType,
       size_bytes: file.size,
       is_view_once: isViewOnce,
     });
     if (metadataError) {
       await admin.storage.from("message-files").remove([objectPath]);
-      return reply({ error: metadataError.message }, 500);
+      return reply(request, { error: "Could not save attachment." }, 500);
     }
 
     const { data: messageRow, error: messageError } = await admin
@@ -105,17 +108,22 @@ Deno.serve(async (request) => {
     if (messageError) {
       await admin.storage.from("message-files").remove([objectPath]);
       await admin.from("attachments").delete().eq("id", attachmentId);
-      return reply({ error: messageError.message }, 500);
+      return reply(request, { error: "Could not create message." }, 500);
     }
 
-    return reply({ id: attachmentId, messageId: messageRow.id });
+    return reply(request, { id: attachmentId, messageId: messageRow.id });
+  }
+
+  const rlRead = checkRateLimit(`att:read:${user.id}`, 120, 60_000);
+  if (!rlRead.allowed) {
+    return reply(request, { error: "Too many attachment requests. Please wait." }, 429, { "Retry-After": String(rlRead.retryAfterSec) });
   }
 
   const reqUrl = new URL(request.url);
   const attachmentId = reqUrl.searchParams.get("id") || "";
   const mode = reqUrl.searchParams.get("mode") || "";
   if (!UUID_RE.test(attachmentId)) {
-    return reply({ error: "Attachment not found." }, 404);
+    return reply(request, { error: "Attachment not found." }, 404);
   }
 
   const { data: attachment, error: attachmentError } = await admin
@@ -125,7 +133,7 @@ Deno.serve(async (request) => {
     .maybeSingle();
 
   if (attachmentError || !attachment) {
-    return reply({ error: "Attachment not found." }, 404);
+    return reply(request, { error: "Attachment not found." }, 404);
   }
 
   const { data: membership } = await admin
@@ -136,15 +144,15 @@ Deno.serve(async (request) => {
     .maybeSingle();
 
   if (!membership) {
-    return reply({ error: "You are not a member of this conversation." }, 403);
+    return reply(request, { error: "You are not a member of this conversation." }, 403);
   }
 
   if (attachment.is_view_once) {
     if (attachment.uploader_id === user.id) {
-      return reply({ error: "Only the recipient can open a view-once attachment." }, 403);
+      return reply(request, { error: "Only the recipient can open a view-once attachment." }, 403);
     }
     if (attachment.downloaded_at) {
-      return reply({ error: "This view-once attachment has already been opened." }, 410);
+      return reply(request, { error: "This view-once attachment has already been opened." }, 410);
     }
 
     if (request.method === "GET") {
@@ -158,7 +166,7 @@ Deno.serve(async (request) => {
         .maybeSingle();
 
       if (claimError || !claimed) {
-        return reply({ error: "This view-once attachment has already been opened." }, 410);
+        return reply(request, { error: "This view-once attachment has already been opened." }, 410);
       }
 
       const { data: file, error: downloadError } = await admin.storage
@@ -169,14 +177,14 @@ Deno.serve(async (request) => {
       await admin.storage.from("message-files").remove([attachment.object_path]);
 
       if (downloadError || !file) {
-        return reply({ error: "The file is no longer available." }, 410);
+        return reply(request, { error: "The file is no longer available." }, 410);
       }
 
       const safeName = encodeURIComponent(attachment.file_name).replace(
         /['()*]/g,
         (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
       );
-      return reply(file, 200, {
+      return reply(request, file, 200, {
         "Content-Type": attachment.mime_type,
         "Content-Disposition": `inline; filename*=UTF-8''${safeName}`,
         "Cache-Control": "private, no-store, no-cache, must-revalidate",
@@ -192,10 +200,10 @@ Deno.serve(async (request) => {
         .update({ downloaded_at: new Date().toISOString() })
         .eq("id", attachment.id)
         .is("downloaded_at", null);
-      return reply({ downloaded: true });
+      return reply(request, { downloaded: true });
     }
 
-    return reply({ error: "Method not allowed." }, 405);
+    return reply(request, { error: "Method not allowed." }, 405);
   }
 
   // Persistent attachment: accessible to any conversation member.
@@ -205,23 +213,23 @@ Deno.serve(async (request) => {
         .from("message-files")
         .createSignedUrl(attachment.object_path, 3600);
       if (signError || !signed?.signedUrl) {
-        return reply({ error: "Could not create media URL." }, 500);
+        return reply(request, { error: "Could not create media URL." }, 500);
       }
-      return reply({ url: signed.signedUrl, mimeType: attachment.mime_type, fileName: attachment.file_name });
+      return reply(request, { url: signed.signedUrl, mimeType: attachment.mime_type, fileName: attachment.file_name });
     }
 
     const { data: file, error: downloadError } = await admin.storage
       .from("message-files")
       .download(attachment.object_path);
     if (downloadError || !file) {
-      return reply({ error: "The file is no longer available." }, 410);
+      return reply(request, { error: "The file is no longer available." }, 410);
     }
 
     const safeName = encodeURIComponent(attachment.file_name).replace(
       /['()*]/g,
       (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
     );
-    return reply(file, 200, {
+    return reply(request, file, 200, {
       "Content-Type": attachment.mime_type,
       "Content-Disposition": `attachment; filename*=UTF-8''${safeName}`,
       "Cache-Control": "private, max-age=300",
@@ -229,5 +237,5 @@ Deno.serve(async (request) => {
     });
   }
 
-  return reply({ error: "Method not allowed." }, 405);
+  return reply(request, { error: "Method not allowed." }, 405);
 });

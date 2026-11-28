@@ -1,5 +1,6 @@
 .env
-.env.local
+.env.*
+!.env.example
 node_modules/
 dist/
 dist-artifacts/
@@ -12,3 +13,8 @@ native/android/app/src/main/res/mipmap-*/
 native/windows/bin/
 native/windows/obj/
 native/windows/app.ico
+*.pem
+*.key
+*.jks
+*.keystore
+*firebase-adminsdk*.json

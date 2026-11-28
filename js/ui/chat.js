@@ -7,7 +7,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=30';
+} from '../native.js?v=31';
 import {
   formatAudioClock,
   isAudioFile,
@@ -15,7 +15,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=30';
+} from '../media.js?v=31';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -40,6 +40,7 @@ import {
   openModal,
   popUiLayer,
   pushUiLayer,
+  safeImageUrl,
   showToast,
 } from '../utils.js';
 import { openViewOnceMedia } from '../viewOnce.js';
@@ -162,10 +163,11 @@ export function updatePeerHeader() {
   const c = getActiveChat();
   if (!c) return;
   const displayName = getDisplayName(c);
+  const safeAvatar = safeImageUrl(c.avatar);
   const peerAvatar = $('#peer-avatar');
   if (peerAvatar) {
-    peerAvatar.textContent = c.avatar ? '' : c.initial;
-    peerAvatar.style.backgroundImage = c.avatar ? `url('${c.avatar}')` : '';
+    peerAvatar.textContent = safeAvatar ? '' : c.initial;
+    peerAvatar.style.backgroundImage = safeAvatar ? `url('${safeAvatar}')` : '';
     peerAvatar.style.backgroundSize = 'cover';
     peerAvatar.style.backgroundPosition = 'center';
     peerAvatar.style.backgroundColor = c.color;
@@ -176,8 +178,8 @@ export function updatePeerHeader() {
 
   const detAvatar = $('#details-avatar');
   if (detAvatar) {
-    detAvatar.textContent = c.avatar ? '' : c.initial;
-    detAvatar.style.backgroundImage = c.avatar ? `url('${c.avatar}')` : '';
+    detAvatar.textContent = safeAvatar ? '' : c.initial;
+    detAvatar.style.backgroundImage = safeAvatar ? `url('${safeAvatar}')` : '';
     detAvatar.style.backgroundSize = 'cover';
     detAvatar.style.backgroundPosition = 'center';
     detAvatar.style.backgroundColor = c.color;

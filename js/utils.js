@@ -37,9 +37,33 @@ export function initials(name) {
     .toUpperCase() || '?';
 }
 
+export function safeImageUrl(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/["'()\\\n\r\t<>]/.test(s)) return '';
+  if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=]+$/i.test(s)) return s;
+  if (/^blob:(https?:\/\/|null)/i.test(s)) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+  } catch {
+    // Reject invalid URLs
+  }
+  return '';
+}
+
+export function sanitizeFieldText(value, maxLen = 48) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 export function avatarMarkup(person, extraClass = '') {
-  if (person?.avatar) {
-    return `<span class="avatar ${extraClass}" style="background-image:url('${esc(person.avatar)}');background-size:cover;background-position:center" aria-label="${esc(person.name || '')}"></span>`;
+  const safeAvatar = safeImageUrl(person?.avatar);
+  if (safeAvatar) {
+    return `<span class="avatar ${extraClass}" style="background-image:url('${esc(safeAvatar)}');background-size:cover;background-position:center" aria-label="${esc(person.name || '')}"></span>`;
   }
   const color = person?.color || '#dce8e2';
   return `<span class="avatar ${extraClass}" style="background:${esc(color)};color:#586d61">${esc(person?.initial || initials(person?.name))}</span>`;
