@@ -5,14 +5,14 @@ import {
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
-} from './e2ee.js?v=34';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=34';
+} from './e2ee.js?v=35';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=35';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=34';
+} from './media.js?v=35';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -31,7 +31,7 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=34';
+} from './native.js?v=35';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,
@@ -117,6 +117,32 @@ let recoveringSessionPromise = null;
 let lastFailedRefreshToken = '';
 const typingTimers = new Map();
 
+function withTimeout(promise, ms, fallback = null) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+function readWebStoredSessionMeta() {
+  try {
+    const ref = new URL(config.supabaseUrl).hostname.split('.')[0];
+    if (!ref) return null;
+    const raw = localStorage.getItem(`sb-${ref}-auth-token`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const sess = parsed?.currentSession || parsed?.session || parsed;
+    if (!sess?.access_token || !sess?.refresh_token) return null;
+    return {
+      accessToken: sess.access_token,
+      refreshToken: sess.refresh_token,
+      expiresAt: Number(sess.expires_at || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function syncNewerNativeSessionToWeb() {
   if (!isNativeApp()) return null;
   if (recoveringSessionPromise) return recoveringSessionPromise;
@@ -125,15 +151,18 @@ async function syncNewerNativeSessionToWeb() {
       const stored = getNativeStoredSession();
       if (!stored?.accessToken || !stored?.refreshToken) return null;
       if (stored.refreshToken === lastFailedRefreshToken) return null;
-      const { data } = await api.getSession();
-      const webSess = data?.session || null;
-      const webExp = Number(webSess?.expires_at || 0);
+      const webMeta = readWebStoredSessionMeta();
+      const webExp = Number(webMeta?.expiresAt || 0);
       const nativeExp = Number(stored.expiresAt || 0);
-      if (webSess && nativeExp <= webExp + 10 && webSess.refresh_token === stored.refreshToken) {
-        return webSess;
+      if (webMeta && webMeta.refreshToken === stored.refreshToken && nativeExp <= webExp + 10) {
+        return null;
       }
-      if (!webSess || nativeExp > webExp + 10) {
-        const restored = await api.setSessionTokens(stored.accessToken, stored.refreshToken).catch(() => null);
+      if (!webMeta || nativeExp > webExp + 10) {
+        const restored = await withTimeout(
+          api.setSessionTokens(stored.accessToken, stored.refreshToken).catch(() => null),
+          6000,
+          null,
+        );
         const sess = restored?.data?.session || null;
         if (sess?.user) return sess;
         lastFailedRefreshToken = stored.refreshToken;
@@ -2396,49 +2425,68 @@ async function bootstrap() {
   appShell.style.display = 'none';
   authGate.classList.add('hidden');
 
-  api.onAuthStateChange(async (event, session) => {
+  const bootGuard = setTimeout(() => {
+    if (!bootSplash?.classList.contains('hidden')) {
+      showAuth('login');
+      authNotice('Connection timed out. Please sign in or retry.', true);
+    }
+  }, 10000);
+
+  api.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       isRecoveryFlow = true;
       showAuth('recovery');
     } else if (event === 'SIGNED_OUT') {
-      if (!isExplicitSignOut && isNativeApp()) {
-        const recovered = await syncNewerNativeSessionToWeb();
-        if (recovered?.user) {
-          enterCloud(recovered.user);
-          pushNativeSession(recovered);
-          return;
+      setTimeout(async () => {
+        if (!isExplicitSignOut && isNativeApp()) {
+          const recovered = await syncNewerNativeSessionToWeb();
+          if (recovered?.user) {
+            enterCloud(recovered.user);
+            pushNativeSession(recovered);
+            return;
+          }
         }
-      }
-      stopRealtime();
-      lockE2eeInMemory();
-      if (isExplicitSignOut) {
-        clearNativeSession();
-      }
-      activeUserId = null;
-      enteringUserId = null;
-      isRecoveryFlow = false;
-      resetState();
-      showAuth('login');
+        stopRealtime();
+        lockE2eeInMemory();
+        if (isExplicitSignOut) {
+          clearNativeSession();
+        }
+        activeUserId = null;
+        enteringUserId = null;
+        isRecoveryFlow = false;
+        resetState();
+        showAuth('login');
+      }, 0);
     } else if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.user) {
       lastFailedRefreshToken = '';
       if (isRecoveryFlow) {
         showAuth('recovery');
       } else {
-        enterCloud(session.user);
-        pushNativeSession(session);
+        setTimeout(() => {
+          enterCloud(session.user);
+          pushNativeSession(session);
+        }, 0);
       }
     }
   });
 
   try {
     const syncedSess = await syncNewerNativeSessionToWeb();
-    const { data, error } = await api.getSession();
+    const { data, error } = await withTimeout(
+      api.getSession(),
+      8000,
+      { data: { session: null }, error: null },
+    );
     if (error && !syncedSess) throw error;
     let activeUser = syncedSess?.user || data?.session?.user || null;
     if (!activeUser && isNativeApp()) {
       const stored = getNativeStoredSession();
       if (stored?.accessToken && stored?.refreshToken && stored.refreshToken !== lastFailedRefreshToken) {
-        const restored = await api.setSessionTokens(stored.accessToken, stored.refreshToken).catch(() => null);
+        const restored = await withTimeout(
+          api.setSessionTokens(stored.accessToken, stored.refreshToken).catch(() => null),
+          6000,
+          null,
+        );
         activeUser = restored?.data?.session?.user || restored?.data?.user || null;
       }
     }
@@ -2452,6 +2500,8 @@ async function bootstrap() {
   } catch (error) {
     showAuth('login');
     authNotice(error.message || 'Could not connect to the account service.', true);
+  } finally {
+    clearTimeout(bootGuard);
   }
 }
 
