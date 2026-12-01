@@ -5,30 +5,33 @@ import {
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
-} from './e2ee.js?v=32';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=32';
+} from './e2ee.js?v=33';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=33';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=32';
+} from './media.js?v=33';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
+  getNativeAppVersion,
   getNativeStoredSession,
   isBubbleWindow,
   isNativeAndroid,
   isNativeApp,
+  isNativeWindows,
   openNativeChatBubble,
   pushNativeChatShortcuts,
   sendNativeNotification,
   setNativeActiveChat,
+  startNativeAppUpdate,
   startNativeGoogleSignIn,
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=32';
+} from './native.js?v=33';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,
@@ -107,7 +110,62 @@ let resumePromise = null;
 let lastResumeSyncAt = 0;
 let pendingSharedText = '';
 let pendingNativeCameraPhoto = null;
+let availableAppUpdate = null;
+let dismissedUpdateVersion = '';
 const typingTimers = new Map();
+
+function compareVersions(a, b) {
+  const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va !== vb) return va > vb ? 1 : -1;
+  }
+  return 0;
+}
+
+function showUpdateBanner(version) {
+  const banner = $('#update-banner');
+  const textEl = $('#update-banner-text');
+  const progEl = $('#update-banner-progress');
+  const barEl = $('#update-banner-bar');
+  const btn = $('#update-banner-btn');
+  if (!banner || !textEl || !btn) return;
+  textEl.textContent = `Whisper v${version} is available`;
+  if (progEl) progEl.classList.add('hidden');
+  if (barEl) barEl.style.width = '0%';
+  btn.disabled = false;
+  btn.textContent = isNativeApp() ? 'Update' : 'Reload';
+  banner.classList.remove('hidden');
+}
+
+async function checkAppUpdate({ manual = false } = {}) {
+  if (isBubbleWindow()) return;
+  try {
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) {
+      if (manual) showToast('Could not check for updates right now');
+      return;
+    }
+    const data = await res.json();
+    const latest = String(data?.version || '').trim();
+    const installed = getNativeAppVersion() || window.WHISPER_VERSION || '';
+    if (!latest || !installed) return;
+    if (compareVersions(latest, installed) > 0) {
+      availableAppUpdate = { version: latest, installed };
+      if (manual || dismissedUpdateVersion !== latest) {
+        showUpdateBanner(latest);
+      }
+      if (manual) showToast(`Update v${latest} is ready`);
+    } else if (manual) {
+      showToast(`You're on the latest version (v${installed})`);
+    }
+  } catch {
+    if (manual) showToast('Could not check for updates right now');
+  }
+}
 
 const bootSplash = $('#boot-splash');
 const authGate = $('#auth-gate');
@@ -929,6 +987,7 @@ async function enterCloud(user) {
         if (state.activeChatId) await syncChatMessages(state.activeChatId);
       });
     }
+    checkAppUpdate();
   } catch (error) {
     activeUserId = null;
     showAuth('login');
@@ -2117,7 +2176,66 @@ function wireEvents() {
   window.WhisperOnNativeState = (nextState) => {
     window.__WHISPER_WINDOWS_STATE__ = nextState || null;
     window.WhisperOnNativeCapsChanged?.();
+    if (nextState?.appVersion) checkAppUpdate();
   };
+  window.WhisperCheckAppUpdate = (manual = false) => checkAppUpdate({ manual: Boolean(manual) });
+  window.WhisperOnUpdateProgress = (percent, status, message) => {
+    const banner = $('#update-banner');
+    const textEl = $('#update-banner-text');
+    const progEl = $('#update-banner-progress');
+    const barEl = $('#update-banner-bar');
+    const btn = $('#update-banner-btn');
+    if (!banner || !textEl || !btn) return;
+    banner.classList.remove('hidden');
+    if (message) textEl.textContent = String(message);
+    if (status === 'downloading' || status === 'installing') {
+      progEl?.classList.remove('hidden');
+      if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, Number(percent) || 0))}%`;
+      btn.disabled = true;
+      btn.textContent = status === 'installing' ? 'Installing…' : `${percent}%`;
+    } else if (status === 'permission_required') {
+      progEl?.classList.add('hidden');
+      btn.disabled = false;
+      btn.textContent = 'Retry';
+      showToast(message || 'Allow install permission to finish updating');
+    } else if (status === 'error') {
+      progEl?.classList.add('hidden');
+      btn.disabled = false;
+      btn.textContent = 'Retry';
+      showToast(message || 'Update failed');
+    }
+  };
+  $('#update-banner-btn')?.addEventListener('click', async () => {
+    const ver = availableAppUpdate?.version;
+    if (!ver) return;
+    if (isNativeAndroid()) {
+      const url = `https://github.com/zenosama0/whisper-aero/releases/download/v${encodeURIComponent(ver)}/Whisper-Android.apk`;
+      startNativeAppUpdate(url, ver);
+      return;
+    }
+    if (isNativeWindows()) {
+      const url = `https://github.com/zenosama0/whisper-aero/releases/download/v${encodeURIComponent(ver)}/Whisper.exe`;
+      startNativeAppUpdate(url, ver);
+      return;
+    }
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith('whisper-shell-')).map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.update().catch(() => {});
+      }
+    } catch {
+      // Ignore cache clear error before reload
+    }
+    window.location.reload();
+  });
+  $('#update-banner-close')?.addEventListener('click', () => {
+    if (availableAppUpdate?.version) dismissedUpdateVersion = availableAppUpdate.version;
+    $('#update-banner')?.classList.add('hidden');
+  });
   window.WhisperOpenChat = (chatId) => {
     if (chatId) resumeSync({ forceChatId: String(chatId) });
   };

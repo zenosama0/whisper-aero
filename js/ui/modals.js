@@ -3,9 +3,10 @@ import {
   getE2eeStatus,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=32';
-import { searchEmojis } from '../emoji.js?v=32';
+} from '../e2ee.js?v=33';
+import { searchEmojis } from '../emoji.js?v=33';
 import {
+  getNativeAppVersion,
   getNativeCapabilities,
   isNativeAndroid,
   isNativeWindows,
@@ -17,7 +18,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=32';
+} from '../native.js?v=33';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
@@ -904,12 +905,31 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
           </div>
           <button class="secondary-btn" type="button" id="sign-out">Sign out</button>
         </div>
+        <div class="settings-row">
+          <span>App version<small id="settings-app-version">v${esc(getNativeAppVersion() || window.WHISPER_VERSION || '')}</small></span>
+          <button class="secondary-btn" type="button" id="settings-check-update-btn">Check for updates</button>
+        </div>
       </div>
     </div>
   `;
 
   $('#settings-back-btn', page).onclick = () => closeSettingsPage();
   $('#settings-own-avatar', page)?.addEventListener('click', () => openAvatarLightbox(state.user));
+  $('#settings-check-update-btn', page)?.addEventListener('click', async () => {
+    const btn = $('#settings-check-update-btn', page);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Checking…';
+    }
+    try {
+      await window.WhisperCheckAppUpdate?.(true);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Check for updates';
+      }
+    }
+  });
 
   const themeSelect = $('#theme-select', page);
   themeSelect.value = state.user.theme;

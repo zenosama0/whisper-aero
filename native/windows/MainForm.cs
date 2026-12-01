@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
@@ -237,9 +238,11 @@ public sealed class MainForm : Form
     private void PushNativeStateToWeb()
     {
         if (_webView.CoreWebView2 == null) return;
+        var appVer = Application.ProductVersion.Split('+')[0];
         var payload = JsonSerializer.Serialize(new
         {
             platform = "windows",
+            appVersion = appVer,
             notificationsGranted = true,
             launchOnStartup = NativePrefs.IsStartupEnabled(),
             minimizeToTray = _prefs.MinimizeToTray,
@@ -328,6 +331,13 @@ public sealed class MainForm : Form
                 {
                     var text = root.TryGetProperty("text", out var tx) ? (tx.GetString() ?? "") : "";
                     if (!string.IsNullOrEmpty(text)) Clipboard.SetText(text);
+                    break;
+                }
+                case "installUpdate":
+                {
+                    var url = root.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "";
+                    var version = root.TryGetProperty("version", out var v) ? (v.GetString() ?? "") : "latest";
+                    _ = DownloadAndInstallUpdateAsync(url, version);
                     break;
                 }
             }
@@ -426,6 +436,102 @@ public sealed class MainForm : Form
         }
         catch
         {
+        }
+    }
+
+    private void NotifyUpdateProgress(int percent, string status, string message)
+    {
+        if (_webView.CoreWebView2 == null) return;
+        var qStatus = JsonSerializer.Serialize(status);
+        var qMsg = JsonSerializer.Serialize(message);
+        BeginInvoke(() =>
+        {
+            _ = _webView.CoreWebView2?.ExecuteScriptAsync(
+                $"if(typeof window.WhisperOnUpdateProgress==='function') window.WhisperOnUpdateProgress({percent},{qStatus},{qMsg});");
+        });
+    }
+
+    private async Task DownloadAndInstallUpdateAsync(string url, string version)
+    {
+        if (!url.StartsWith("https://github.com/zenosama0/whisper-aero/releases/", StringComparison.OrdinalIgnoreCase))
+        {
+            NotifyUpdateProgress(0, "error", "Invalid update source URL");
+            return;
+        }
+        try
+        {
+            NotifyUpdateProgress(0, "downloading", "Downloading update…");
+            var safeVer = string.Concat(version.Where(c => char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_'));
+            if (string.IsNullOrEmpty(safeVer)) safeVer = "latest";
+
+            var tempExe = Path.Combine(Path.GetTempPath(), $"Whisper-update-{safeVer}.exe");
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            if (!resp.IsSuccessStatusCode)
+            {
+                NotifyUpdateProgress(0, "error", $"Update not ready yet (HTTP {(int)resp.StatusCode})");
+                return;
+            }
+
+            var total = resp.Content.Headers.ContentLength ?? -1L;
+            await using (var src = await resp.Content.ReadAsStreamAsync())
+            await using (var dst = File.Create(tempExe))
+            {
+                var buf = new byte[16384];
+                long readTotal = 0;
+                int lastPct = -1;
+                while (true)
+                {
+                    var n = await src.ReadAsync(buf);
+                    if (n <= 0) break;
+                    await dst.WriteAsync(buf.AsMemory(0, n));
+                    readTotal += n;
+                    if (total > 0)
+                    {
+                        var pct = (int)Math.Clamp(readTotal * 100L / total, 0, 99);
+                        if (pct != lastPct && (pct % 2 == 0 || pct == 99))
+                        {
+                            lastPct = pct;
+                            NotifyUpdateProgress(pct, "downloading", $"Downloading update… {pct}%");
+                        }
+                    }
+                }
+            }
+
+            if (new FileInfo(tempExe).Length < 100_000)
+            {
+                NotifyUpdateProgress(0, "error", "Downloaded file looks incomplete");
+                return;
+            }
+
+            var targetExe = Application.ExecutablePath;
+            var pid = Environment.ProcessId;
+            var cmdPath = Path.Combine(Path.GetTempPath(), "whisper-apply-update.cmd");
+            var script = $@"@echo off
+:wait
+tasklist /FI ""PID eq {pid}"" 2>NUL | find ""{pid}"" >NUL
+if not errorlevel 1 (
+  timeout /t 1 /nobreak >NUL
+  goto wait
+)
+copy /Y ""{tempExe}"" ""{targetExe}"" >NUL
+start """" ""{targetExe}""
+del ""{tempExe}"" >NUL 2>&1
+del ""%~f0"" >NUL 2>&1
+";
+            await File.WriteAllTextAsync(cmdPath, script);
+            NotifyUpdateProgress(100, "installing", "Restarting Whisper…");
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{cmdPath}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            BeginInvoke(ExitApp);
+        }
+        catch
+        {
+            NotifyUpdateProgress(0, "error", "Update download failed");
         }
     }
 }

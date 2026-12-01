@@ -27,10 +27,10 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-  <link rel="stylesheet" href="styles.css?v=32"><link rel="stylesheet" href="auth.css?v=32"><link rel="stylesheet" href="overrides.css?v=32">
+  <link rel="stylesheet" href="styles.css?v=33"><link rel="stylesheet" href="auth.css?v=33"><link rel="stylesheet" href="overrides.css?v=33">
   <title>Whisper | messages, made personal</title>
   <script>
-    window.WHISPER_VERSION = '2026.11.27.32';
+    window.WHISPER_VERSION = '2026.11.27.33';
     (function () {
       let lastUpdateCheckAt = 0;
       async function checkForUpdate(force) {
@@ -97,6 +97,17 @@
   </section>
   <main class="app-shell">
     <header class="topbar"><a class="brand" href="#" aria-label="Whisper home"><span class="brand-mark">w</span><span>whisper</span></a><div class="window-title">Messages that feel close</div><div class="top-actions"><button class="icon-btn" id="theme-toggle" title="Switch appearance" aria-label="Switch appearance"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg></button><button class="profile-chip" id="profile-open" aria-label="Open profile settings"><span class="avatar avatar-me">M</span><span class="profile-name">Maya</span><svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div></header>
+    <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
+      <div class="update-banner-main">
+        <span class="update-banner-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg></span>
+        <span class="update-banner-text" id="update-banner-text">Update available</span>
+      </div>
+      <div class="update-banner-progress hidden" id="update-banner-progress"><span id="update-banner-bar"></span></div>
+      <div class="update-banner-actions">
+        <button type="button" class="primary-btn update-banner-btn" id="update-banner-btn">Update</button>
+        <button type="button" class="update-banner-close" id="update-banner-close" aria-label="Dismiss update">×</button>
+      </div>
+    </div>
     <section class="workspace">
       <aside class="rail" aria-label="Main navigation"><button class="rail-btn selected" id="chats-tab" title="Chats" aria-label="Chats"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><small>Chats</small></button><button class="rail-btn" id="requests-tab" title="Friend requests" aria-label="Friend requests"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><small>Requests<span class="rail-count" id="request-count"></span></small></button><button class="rail-btn" id="contacts-tab" title="Find people" aria-label="Find people"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><small>People</small></button><div class="rail-spacer"></div><button class="rail-btn" id="settings-open" title="Settings" aria-label="Settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><small>Settings</small></button></aside>
       <section class="sidebar" id="sidebar"><div class="sidebar-head"><div><div class="eyebrow">YOUR SPACE</div><h1>Messages</h1></div><div class="sidebar-head-actions"><button class="icon-btn" id="sidebar-search-toggle" title="Search chats" aria-label="Search chats" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button><button class="new-chat" id="new-chat" title="Find people" aria-label="Find people"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button></div></div><label class="searchbox hidden" id="sidebar-searchbox"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="search" type="search" placeholder="Search conversations" autocomplete="off"></label><div class="filter-row"><button class="filter active" data-filter="all">All</button><button class="filter" data-filter="unread">Unread</button><button class="filter" data-filter="favorites">Favorites</button></div><div class="chat-list" id="chat-list"></div><div class="sidebar-foot"><span class="online-dot"></span><span>Private conversations</span><svg class="lock" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div></section>
@@ -111,5 +122,5 @@
   <dialog id="modal" class="modal"><form method="dialog" class="modal-card" id="modal-content"><button class="modal-x" value="cancel" aria-label="Close">×</button><div id="modal-body"></div></form></dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="./app-config.js"></script>
-  <script type="module" src="app.js?v=32"></script>
+  <script type="module" src="app.js?v=33"></script>
 </body></html>

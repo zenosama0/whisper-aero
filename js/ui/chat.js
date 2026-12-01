@@ -1,5 +1,5 @@
 import * as api from '../api.js';
-import { canEncryptForPeer } from '../e2ee.js?v=32';
+import { canEncryptForPeer } from '../e2ee.js?v=33';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=32';
+} from '../native.js?v=33';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=32';
+} from '../media.js?v=33';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,

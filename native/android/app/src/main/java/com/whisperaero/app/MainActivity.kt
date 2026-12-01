@@ -65,6 +65,9 @@ class MainActivity : AppCompatActivity() {
     private var pendingWebPermRequest: PermissionRequest? = null
     private var pendingChatFromIntent: String? = null
     private var pendingSharedText: String? = null
+    private var pendingInstallApkPath: String? = null
+    @Volatile
+    private var isDownloadingUpdate: Boolean = false
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -443,6 +446,17 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isAppInForeground = true
+        val pendingApk = pendingInstallApkPath
+        if (!pendingApk.isNullOrBlank() &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
+        ) {
+            val f = File(pendingApk)
+            if (f.exists() && f.length() > 100_000L) {
+                launchApkInstaller(f)
+            } else {
+                pendingInstallApkPath = null
+            }
+        }
         if (::webView.isInitialized) {
             webView.onResume()
             webView.evaluateJavascript(
@@ -580,6 +594,68 @@ class MainActivity : AppCompatActivity() {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    private fun getInstalledVersionName(): String {
+        return try {
+            val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            pInfo.versionName ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun notifyUpdateProgress(percent: Int, status: String, message: String) {
+        if (!::webView.isInitialized) return
+        val qStatus = JSONObject.quote(status)
+        val qMsg = JSONObject.quote(message)
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if(typeof window.WhisperOnUpdateProgress==='function') window.WhisperOnUpdateProgress($percent,$qStatus,$qMsg);",
+                    null,
+                )
+            }
+        }
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkPath = apkFile.absolutePath
+            notifyUpdateProgress(100, "permission_required", "Allow Whisper to install updates, then return")
+            runOnUiThread {
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                } catch (_: Exception) {
+                    notifyUpdateProgress(0, "error", "Enable 'Install unknown apps' for Whisper in Settings")
+                }
+            }
+            return
+        }
+        pendingInstallApkPath = null
+        notifyUpdateProgress(100, "installing", "Opening installer…")
+        runOnUiThread {
+            try {
+                val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", apkFile)
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(installIntent)
+            } catch (_: Exception) {
+                notifyUpdateProgress(0, "error", "Could not open package installer")
+            }
+        }
+    }
+
     private inner class WhisperNativeBridge {
         @JavascriptInterface
         fun isNative(): Boolean = true
@@ -588,9 +664,85 @@ class MainActivity : AppCompatActivity() {
         fun getPlatform(): String = "android"
 
         @JavascriptInterface
+        fun getAppVersion(): String = getInstalledVersionName()
+
+        @JavascriptInterface
+        fun installAppUpdate(apkUrl: String?, version: String?) {
+            val cleanUrl = apkUrl?.trim().orEmpty()
+            if (!cleanUrl.startsWith("https://github.com/zenosama0/whisper-aero/releases/")) {
+                notifyUpdateProgress(0, "error", "Invalid update source URL")
+                return
+            }
+            if (isDownloadingUpdate) return
+            isDownloadingUpdate = true
+            val safeVer = (version?.trim().orEmpty().replace(Regex("[^a-zA-Z0-9._-]"), "")).ifEmpty { "latest" }
+            notifyUpdateProgress(0, "downloading", "Starting download…")
+
+            Thread {
+                try {
+                    val dlClient = OkHttpClient.Builder()
+                        .connectTimeout(15, TimeUnit.SECONDS)
+                        .readTimeout(60, TimeUnit.SECONDS)
+                        .followRedirects(true)
+                        .build()
+                    val req = okhttp3.Request.Builder().url(cleanUrl).get().build()
+                    dlClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            notifyUpdateProgress(0, "error", "Update not ready yet (HTTP ${resp.code})")
+                            return@Thread
+                        }
+                        val body = resp.body ?: run {
+                            notifyUpdateProgress(0, "error", "Empty update response")
+                            return@Thread
+                        }
+                        val total = body.contentLength()
+                        val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
+                        updatesDir.listFiles()?.forEach { old -> if (old.isFile) old.delete() }
+                        val outFile = File(updatesDir, "Whisper-$safeVer.apk")
+                        val tmpFile = File(updatesDir, "Whisper-$safeVer.apk.part")
+
+                        body.byteStream().use { input ->
+                            tmpFile.outputStream().use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                var readTotal = 0L
+                                var lastPct = -1
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    output.write(buf, 0, n)
+                                    readTotal += n
+                                    if (total > 0) {
+                                        val pct = ((readTotal * 100L) / total).toInt().coerceIn(0, 99)
+                                        if (pct != lastPct && (pct % 2 == 0 || pct == 99)) {
+                                            lastPct = pct
+                                            notifyUpdateProgress(pct, "downloading", "Downloading update… $pct%")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!tmpFile.exists() || tmpFile.length() < 100_000L) {
+                            tmpFile.delete()
+                            notifyUpdateProgress(0, "error", "Downloaded APK looks incomplete")
+                            return@Thread
+                        }
+                        tmpFile.renameTo(outFile)
+                        launchApkInstaller(outFile)
+                    }
+                } catch (_: Exception) {
+                    notifyUpdateProgress(0, "error", "Download failed. Check your connection.")
+                } finally {
+                    isDownloadingUpdate = false
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun getCapabilities(): String {
             return JSONObject()
                 .put("platform", "android")
+                .put("appVersion", getInstalledVersionName())
                 .put("notificationsGranted", NotificationHelper.isPermissionGranted(this@MainActivity))
                 .put("backgroundSyncEnabled", SessionStore.isBackgroundSyncEnabled(this@MainActivity))
                 .put("batteryOptimized", isBatteryOptimized())

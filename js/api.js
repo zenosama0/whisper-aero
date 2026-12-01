@@ -5,7 +5,7 @@ import {
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=32';
+} from './e2ee.js?v=33';
 import { state } from './state.js';
 import { formatFileSize, formatTime, initials, isUuid } from './utils.js';
 

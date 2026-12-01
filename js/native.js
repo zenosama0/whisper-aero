@@ -324,6 +324,41 @@ export function consumeNativePendingCameraPhoto() {
   }
 }
 
+export function getNativeAppVersion() {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.getAppVersion === 'function') {
+      return String(window.WhisperNative.getAppVersion() || '').trim();
+    }
+    if (isNativeWindows()) {
+      return String(window.__WHISPER_WINDOWS_STATE__?.appVersion || '').trim();
+    }
+  } catch {
+    // Ignore
+  }
+  return '';
+}
+
+export function startNativeAppUpdate(downloadUrl, version) {
+  if (!downloadUrl) return false;
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.installAppUpdate === 'function') {
+      window.WhisperNative.installAppUpdate(String(downloadUrl), String(version || 'latest'));
+      return true;
+    }
+    if (isNativeWindows()) {
+      window.chrome.webview.postMessage({
+        type: 'installUpdate',
+        url: String(downloadUrl),
+        version: String(version || 'latest'),
+      });
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}
+
 export function nativeCopyText(text) {
   try {
     if (isNativeAndroid() && typeof window.WhisperNative.copyToClipboard === 'function') {
