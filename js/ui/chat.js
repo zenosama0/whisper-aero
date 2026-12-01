@@ -1,5 +1,5 @@
-import * as api from '../api.js';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=38';
+import * as api from '../api.js?v=40';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=40';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=38';
+} from '../native.js?v=40';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=38';
+} from '../media.js?v=40';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -44,7 +44,7 @@ import {
   safeImageUrl,
   showToast,
 } from '../utils.js';
-import { openViewOnceMedia } from '../viewOnce.js';
+import { openViewOnceMedia } from '../viewOnce.js?v=40';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 

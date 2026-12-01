@@ -1,18 +1,19 @@
 import { config, configured, supabase } from './config.js';
-import * as api from './api.js';
+import * as api from './api.js?v=40';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
-} from './e2ee.js?v=38';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=38';
+  prefetchPeerPublicKeys,
+} from './e2ee.js?v=40';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=40';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=38';
+} from './media.js?v=40';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -31,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=38';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
+} from './native.js?v=40';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=40';
 import {
   getActiveChat,
   getChat,
@@ -62,7 +63,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js';
+} from './ui/chat.js?v=40';
 import {
   closeAvatarLightbox,
   closeWorkspacePanel,
@@ -76,7 +77,7 @@ import {
   openRequestsPage,
   openSettingsPage,
   refreshRequestsPageIfOpen,
-} from './ui/modals.js';
+} from './ui/modals.js?v=40';
 import {
   $,
   $$,
@@ -602,6 +603,7 @@ function getRealtimeHandlers() {
     onMemberEvent: handleMemberRealtime,
     onRequestEvent: handleRequestRealtime,
     onCallInvite: handleCallInviteRealtime,
+    onE2eeKeyEvent: handleE2eeKeyRealtime,
     onPresenceSync: (onlineIds) => {
       state.onlineUsers = onlineIds;
       renderChats();
@@ -629,6 +631,7 @@ async function resumeSync({ forceChatId = '' } = {}) {
   resumePromise = (async () => {
     try {
       await syncNewerNativeSessionToWeb();
+      await initE2eeForUser(state.user.id).catch(() => {});
       startRealtime(state.user.id, getRealtimeHandlers());
       if (state.activeChatId) {
         joinConversationTyping(state.activeChatId, state.user.id, handleRemoteTyping);
@@ -785,6 +788,25 @@ async function handleMessageRealtime(payload) {
     renderChats();
     if (state.activeChatId === chat.id) renderMessages({ preserveScroll: true });
   }
+}
+
+const e2eeKeyRefreshTimers = new Map();
+function handleE2eeKeyRealtime(payload) {
+  const uid = payload?.new?.user_id || payload?.old?.user_id;
+  if (!uid || !state.user?.id) return;
+  if (e2eeKeyRefreshTimers.has(uid)) clearTimeout(e2eeKeyRefreshTimers.get(uid));
+  e2eeKeyRefreshTimers.set(
+    uid,
+    setTimeout(async () => {
+      e2eeKeyRefreshTimers.delete(uid);
+      await prefetchPeerPublicKeys([uid], { force: true }).catch(() => {});
+      await refreshInbox({ preserveActive: true }).catch(() => {});
+      const active = getActiveChat();
+      if (active && (active.peerId === uid || uid === state.user.id)) {
+        await syncChatMessages(active.id).catch(() => {});
+      }
+    }, 400),
+  );
 }
 
 async function handleReactionRealtime(payload) {
@@ -1069,10 +1091,6 @@ async function enterCloud(user) {
       await refreshInbox({ preserveActive: true });
       if (state.activeChatId) await syncChatMessages(state.activeChatId);
     };
-    const e2eeSt = getE2eeStatus();
-    if (e2eeSt.needsUnlock) {
-      openE2eeUnlockModal(window.WhisperReloadChatsAfterE2ee, { isMismatch: e2eeSt.keyMismatch });
-    }
     checkAppUpdate();
   } catch (error) {
     activeUserId = null;

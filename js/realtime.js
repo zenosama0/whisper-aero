@@ -1,5 +1,5 @@
 import { supabase } from './config.js';
-import { touchLastSeen } from './api.js';
+import { touchLastSeen } from './api.js?v=40';
 
 let dbChannel = null;
 let presenceChannel = null;
@@ -31,6 +31,9 @@ export function startRealtime(userId, handlers) {
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_invites' }, (payload) => {
       handlers.onCallInvite?.(payload);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'user_e2ee_keys' }, (payload) => {
+      handlers.onE2eeKeyEvent?.(payload);
     })
     .subscribe();
 

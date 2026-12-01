@@ -1,11 +1,11 @@
-import * as api from '../api.js';
+import * as api from '../api.js?v=40';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=38';
-import { searchEmojis } from '../emoji.js?v=38';
+} from '../e2ee.js?v=40';
+import { searchEmojis } from '../emoji.js?v=40';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=38';
+} from '../native.js?v=40';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
@@ -36,7 +36,7 @@ import {
   state,
 } from '../state.js';
 import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js';
-import { renderChats, selectChat } from './chat.js';
+import { renderChats, selectChat } from './chat.js?v=40';
 
 const PANEL_CONFIGS = {
   requests: { pageId: '#requests-page', tabId: '#requests-tab' },
@@ -1318,11 +1318,9 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
         }
         e2eeBtn.onclick = () => openE2eeUnlockModal(reloadAfterE2ee, { isMismatch: st.keyMismatch });
       } else if (st.ready) {
-        e2eeText.textContent = st.keyMismatch
-          ? `Key mismatch with primary device (${st.fingerprint || 'P-256'})`
-          : st.hasCloudBackup
-            ? `Active & backed up (${st.fingerprint || 'P-256'})`
-            : `Active on this device · Set passphrase to sync (${st.fingerprint || 'P-256'})`;
+        e2eeText.textContent = st.hasCloudBackup
+          ? `Active across devices & backed up (${st.fingerprint || 'P-256'})`
+          : `Active across devices · Optional passphrase backup (${st.fingerprint || 'P-256'})`;
         e2eeBtn.textContent = st.hasCloudBackup ? 'Change passphrase' : 'Set passphrase';
         e2eeBtn.onclick = () => openE2eePassphraseModal(reloadAfterE2ee);
       } else {
