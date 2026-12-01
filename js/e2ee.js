@@ -10,6 +10,7 @@ const textDec = new TextDecoder();
 let currentUserId = null;
 let myPrivateKey = null;
 let myPublicJwk = null;
+let myPreviousPrivateKeys = [];
 let myFingerprint = '';
 let hasCloudBackup = false;
 let needsUnlock = false;
@@ -53,23 +54,66 @@ async function computeFingerprint(jwk) {
   }
 }
 
+function mergeKeyHistory(activePubX, ...lists) {
+  const seen = new Set();
+  if (activePubX) seen.add(activePubX);
+  const merged = [];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const pub = item?.publicJwk;
+      const priv = item?.privateJwk;
+      if (!pub?.x || !priv?.d || seen.has(pub.x)) continue;
+      seen.add(pub.x);
+      merged.push({ publicJwk: pub, privateJwk: priv });
+      if (merged.length >= 8) return merged;
+    }
+  }
+  return merged;
+}
+
+async function loadPreviousPrivateKeys(list) {
+  if (!Array.isArray(list) || !list.length) return [];
+  const keys = [];
+  for (const item of list) {
+    if (!item?.privateJwk) continue;
+    try {
+      keys.push(await importEcdhPrivateKey(item.privateJwk));
+    } catch {
+      // Skip invalid historical key entry
+    }
+  }
+  return keys;
+}
+
 function loadLocalKeypair(userId) {
   try {
     const raw = localStorage.getItem(`${LOCAL_KEY_PREFIX}${userId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed?.publicJwk && parsed?.privateJwk) return parsed;
+    if (parsed?.publicJwk && parsed?.privateJwk) {
+      return {
+        publicJwk: parsed.publicJwk,
+        privateJwk: parsed.privateJwk,
+        previousKeys: Array.isArray(parsed.previousKeys) ? parsed.previousKeys : [],
+      };
+    }
   } catch {
     // Ignore corrupt local key entry
   }
   return null;
 }
 
-function saveLocalKeypair(userId, publicJwk, privateJwk) {
+function saveLocalKeypair(userId, publicJwk, privateJwk, previousKeys = []) {
   try {
     localStorage.setItem(
       `${LOCAL_KEY_PREFIX}${userId}`,
-      JSON.stringify({ publicJwk, privateJwk, v: 1 }),
+      JSON.stringify({
+        publicJwk,
+        privateJwk,
+        previousKeys: mergeKeyHistory(publicJwk?.x, previousKeys),
+        v: 2,
+      }),
     );
   } catch {
     // Ignore storage quota errors
@@ -133,6 +177,7 @@ export function lockE2eeInMemory() {
   currentUserId = null;
   myPrivateKey = null;
   myPublicJwk = null;
+  myPreviousPrivateKeys = [];
   myFingerprint = '';
   hasCloudBackup = false;
   needsUnlock = false;
@@ -168,6 +213,7 @@ export async function initE2eeForUser(userId) {
     try {
       myPrivateKey = await importEcdhPrivateKey(local.privateJwk);
       myPublicJwk = local.publicJwk;
+      myPreviousPrivateKeys = await loadPreviousPrivateKeys(local.previousKeys);
       myFingerprint = await computeFingerprint(myPublicJwk);
       needsUnlock = false;
       if (!pubRow?.public_jwk) {
@@ -182,11 +228,21 @@ export async function initE2eeForUser(userId) {
     } catch {
       myPrivateKey = null;
       myPublicJwk = null;
+      myPreviousPrivateKeys = [];
     }
   }
 
   if (hasCloudBackup) {
     needsUnlock = true;
+    return getE2eeStatus();
+  }
+
+  if (pubRow?.public_jwk) {
+    keyMismatch = true;
+    needsUnlock = true;
+    myPrivateKey = null;
+    myPublicJwk = null;
+    myPreviousPrivateKeys = [];
     return getE2eeStatus();
   }
 
@@ -224,22 +280,42 @@ export async function saveEncryptedKeyBackup(passphrase) {
   const local = loadLocalKeypair(currentUserId);
   if (!local) throw new Error('Local encryption key is not ready yet.');
 
+  const previousKeys = mergeKeyHistory(local.publicJwk?.x, local.previousKeys);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const wrappingKey = await derivePassphraseKey(clean, salt, PBKDF2_ITERATIONS);
-  const plainBytes = textEnc.encode(JSON.stringify({ publicJwk: local.publicJwk, privateJwk: local.privateJwk }));
+  const plainBytes = textEnc.encode(
+    JSON.stringify({ publicJwk: local.publicJwk, privateJwk: local.privateJwk, previousKeys }),
+  );
   const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, plainBytes);
 
+  const nowIso = new Date().toISOString();
   const { error } = await supabase.from('user_e2ee_backups').upsert({
     user_id: currentUserId,
     encrypted_private_key: toB64Url(cipherBuf),
     kdf_salt: toB64Url(salt),
     kdf_iv: toB64Url(iv),
     kdf_iterations: PBKDF2_ITERATIONS,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   });
   if (error) throw new Error('Could not save encrypted key backup.');
+
+  const { error: pubError } = await supabase.from('user_e2ee_keys').upsert({
+    user_id: currentUserId,
+    public_jwk: local.publicJwk,
+    key_version: 1,
+    updated_at: nowIso,
+  });
+  if (pubError) throw new Error('Could not sync public encryption key.');
+
+  myPrivateKey = await importEcdhPrivateKey(local.privateJwk);
+  myPublicJwk = local.publicJwk;
+  myPreviousPrivateKeys = await loadPreviousPrivateKeys(previousKeys);
+  myFingerprint = await computeFingerprint(myPublicJwk);
   hasCloudBackup = true;
+  keyMismatch = false;
+  needsUnlock = false;
+  convKeyCache.clear();
   return getE2eeStatus();
 }
 
@@ -272,9 +348,20 @@ export async function unlockWithPassphrase(passphrase) {
     throw new Error('Key backup is malformed.');
   }
 
-  saveLocalKeypair(currentUserId, parsed.publicJwk, parsed.privateJwk);
+  const existingLocal = loadLocalKeypair(currentUserId);
+  const backupPrev = Array.isArray(parsed.previousKeys) ? parsed.previousKeys : [];
+  const mergedPrev = mergeKeyHistory(
+    parsed.publicJwk.x,
+    existingLocal
+      ? [{ publicJwk: existingLocal.publicJwk, privateJwk: existingLocal.privateJwk }, ...(existingLocal.previousKeys || [])]
+      : [],
+    backupPrev,
+  );
+
+  saveLocalKeypair(currentUserId, parsed.publicJwk, parsed.privateJwk, mergedPrev);
   myPrivateKey = await importEcdhPrivateKey(parsed.privateJwk);
   myPublicJwk = parsed.publicJwk;
+  myPreviousPrivateKeys = await loadPreviousPrivateKeys(mergedPrev);
   myFingerprint = await computeFingerprint(myPublicJwk);
   needsUnlock = false;
   hasCloudBackup = true;
@@ -282,12 +369,35 @@ export async function unlockWithPassphrase(passphrase) {
   peerPubJwkCache.clear();
   convKeyCache.clear();
 
+  const nowIso = new Date().toISOString();
   await supabase.from('user_e2ee_keys').upsert({
     user_id: currentUserId,
     public_jwk: myPublicJwk,
     key_version: 1,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   });
+
+  if (mergedPrev.length > backupPrev.length) {
+    try {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const wrappingKey = await derivePassphraseKey(clean, salt, PBKDF2_ITERATIONS);
+      const plainBytes = textEnc.encode(
+        JSON.stringify({ publicJwk: myPublicJwk, privateJwk: parsed.privateJwk, previousKeys: mergedPrev }),
+      );
+      const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, plainBytes);
+      await supabase.from('user_e2ee_backups').upsert({
+        user_id: currentUserId,
+        encrypted_private_key: toB64Url(cipherBuf),
+        kdf_salt: toB64Url(salt),
+        kdf_iv: toB64Url(iv),
+        kdf_iterations: PBKDF2_ITERATIONS,
+        updated_at: nowIso,
+      });
+    } catch {
+      // Never block unlock if background keyring backup sync fails
+    }
+  }
 
   return getE2eeStatus();
 }
@@ -296,6 +406,7 @@ export async function resetE2eeKeys() {
   if (!currentUserId || !supabase || !crypto?.subtle) {
     throw new Error('Sign in first.');
   }
+  const existingLocal = loadLocalKeypair(currentUserId);
   await supabase.from('user_e2ee_backups').delete().eq('user_id', currentUserId);
   const pair = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
@@ -306,9 +417,16 @@ export async function resetE2eeKeys() {
     crypto.subtle.exportKey('jwk', pair.publicKey),
     crypto.subtle.exportKey('jwk', pair.privateKey),
   ]);
-  saveLocalKeypair(currentUserId, pubJwk, privJwk);
+  const mergedPrev = mergeKeyHistory(
+    pubJwk.x,
+    existingLocal
+      ? [{ publicJwk: existingLocal.publicJwk, privateJwk: existingLocal.privateJwk }, ...(existingLocal.previousKeys || [])]
+      : [],
+  );
+  saveLocalKeypair(currentUserId, pubJwk, privJwk, mergedPrev);
   myPrivateKey = await importEcdhPrivateKey(privJwk);
   myPublicJwk = pubJwk;
+  myPreviousPrivateKeys = await loadPreviousPrivateKeys(mergedPrev);
   myFingerprint = await computeFingerprint(pubJwk);
   needsUnlock = false;
   hasCloudBackup = false;
@@ -351,6 +469,33 @@ export function canEncryptForPeer(peerId) {
   return Boolean(myPrivateKey && peerId && peerPubJwkCache.get(peerId));
 }
 
+async function deriveAesKey(conversationId, privKey, peerJwk) {
+  if (!conversationId || !privKey || !peerJwk) return null;
+  try {
+    const peerPubKey = await importEcdhPublicKey(peerJwk);
+    const sharedBits = await crypto.subtle.deriveBits(
+      { name: 'ECDH', public: peerPubKey },
+      privKey,
+      256,
+    );
+    const hkdfBase = await crypto.subtle.importKey('raw', sharedBits, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: textEnc.encode(conversationId),
+        info: textEnc.encode('whisper-e2ee-v1'),
+      },
+      hkdfBase,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt'],
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function getConversationKey(conversationId, peerId, { forceRefresh = false } = {}) {
   if (!conversationId || !peerId || !myPrivateKey) return null;
   const cacheKey = `${conversationId}:${peerId}`;
@@ -368,31 +513,9 @@ async function getConversationKey(conversationId, peerId, { forceRefresh = false
   }
   if (!peerJwk) return null;
 
-  try {
-    const peerPubKey = await importEcdhPublicKey(peerJwk);
-    const sharedBits = await crypto.subtle.deriveBits(
-      { name: 'ECDH', public: peerPubKey },
-      myPrivateKey,
-      256,
-    );
-    const hkdfBase = await crypto.subtle.importKey('raw', sharedBits, 'HKDF', false, ['deriveKey']);
-    const aesKey = await crypto.subtle.deriveKey(
-      {
-        name: 'HKDF',
-        hash: 'SHA-256',
-        salt: textEnc.encode(conversationId),
-        info: textEnc.encode('whisper-e2ee-v1'),
-      },
-      hkdfBase,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt'],
-    );
-    convKeyCache.set(cacheKey, aesKey);
-    return aesKey;
-  } catch {
-    return null;
-  }
+  const aesKey = await deriveAesKey(conversationId, myPrivateKey, peerJwk);
+  if (aesKey) convKeyCache.set(cacheKey, aesKey);
+  return aesKey;
 }
 
 export async function encryptMessageText(conversationId, peerId, plaintext) {
@@ -449,7 +572,20 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
       const freshKey = await getConversationKey(conversationId, peerId, { forceRefresh: true });
       if (freshKey) return await tryDecrypt(freshKey);
     } catch {
-      // Fall through to fallback label
+      // Fall through to historical keyring fallback
+    }
+    if (myPreviousPrivateKeys.length) {
+      const peerJwk = peerPubJwkCache.get(peerId);
+      if (peerJwk) {
+        for (const prevKey of myPreviousPrivateKeys) {
+          try {
+            const altKey = await deriveAesKey(conversationId, prevKey, peerJwk);
+            if (altKey) return await tryDecrypt(altKey);
+          } catch {
+            // Try next historical key
+          }
+        }
+      }
     }
     return '🔒 Encrypted message (unable to decrypt)';
   }

@@ -1307,10 +1307,15 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
         e2eeSyncBtn.onclick = () => openE2eeUnlockModal(reloadAfterE2ee, { isMismatch: st.keyMismatch });
       }
       if (st.needsUnlock) {
-        e2eeText.textContent = st.keyMismatch
-          ? 'Key mismatch · Tap Sync key and enter your passphrase'
-          : 'Locked on this device · Enter passphrase to read encrypted chats';
-        e2eeBtn.textContent = 'Unlock key';
+        if (!st.hasCloudBackup) {
+          e2eeText.textContent = 'Key is on another device · Set a passphrase there, or tap Reset key';
+          e2eeBtn.textContent = 'Sync / Reset';
+        } else {
+          e2eeText.textContent = st.keyMismatch
+            ? 'Key mismatch · Tap Sync key and enter your passphrase'
+            : 'Locked on this device · Enter passphrase to read encrypted chats';
+          e2eeBtn.textContent = 'Unlock key';
+        }
         e2eeBtn.onclick = () => openE2eeUnlockModal(reloadAfterE2ee, { isMismatch: st.keyMismatch });
       } else if (st.ready) {
         e2eeText.textContent = st.keyMismatch
@@ -1523,11 +1528,20 @@ export function openE2eePassphraseModal(onSaved) {
 }
 
 export function openE2eeUnlockModal(onUnlocked, { isMismatch = false } = {}) {
-  openModal(`
-    <h2>${isMismatch ? 'Sync encryption key' : 'Unlock encrypted chats'}</h2>
-    <p>${isMismatch
+  const hasBackup = getE2eeStatus().hasCloudBackup;
+  const heading = !hasBackup
+    ? 'Encryption key on another device'
+    : isMismatch
+      ? 'Sync encryption key'
+      : 'Unlock encrypted chats';
+  const desc = !hasBackup
+    ? 'Your encryption key is stored on another device without a passphrase backup yet. Set a Secret Chat Passphrase on your other device first, then tap Unlock here — or tap Reset key below to start fresh.'
+    : isMismatch
       ? 'This device has a different encryption key than your account backup. Enter your Secret Chat Passphrase to sync the matching key.'
-      : 'Enter your Secret Chat Passphrase to decrypt your messages on this device.'}</p>
+      : 'Enter your Secret Chat Passphrase to decrypt your messages on this device.';
+  openModal(`
+    <h2>${heading}</h2>
+    <p>${desc}</p>
     <label class="field-label" for="e2ee-unlock-input">Secret passphrase</label>
     <input class="field" id="e2ee-unlock-input" type="password" autocomplete="current-password" maxlength="128" placeholder="Enter your secret passphrase">
     <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
