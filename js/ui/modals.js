@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=42';
+import * as api from '../api.js?v=43';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=42';
-import { searchEmojis } from '../emoji.js?v=42';
+} from '../e2ee.js?v=43';
+import { searchEmojis } from '../emoji.js?v=43';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=42';
+} from '../native.js?v=43';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
@@ -36,7 +36,7 @@ import {
   state,
 } from '../state.js';
 import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js';
-import { renderChats, selectChat } from './chat.js?v=42';
+import { renderChats, selectChat } from './chat.js?v=43';
 
 const PANEL_CONFIGS = {
   requests: { pageId: '#requests-page', tabId: '#requests-tab' },
@@ -782,14 +782,13 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
         </button>
         <div>
           <h2>Settings</h2>
-          <p>Make Whisper feel like yours.</p>
         </div>
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Appearance &amp; Alerts</div>
+        <div class="settings-card-title">Appearance &amp; alerts</div>
         <div class="settings-row">
-          <span>Appearance<small>Choose a visual style</small></span>
+          <span>Appearance</span>
           <select id="theme-select" class="field" style="width:135px;padding:8px">
             <option value="aero">Windows Aero</option>
             <option value="minimal">Minimal</option>
@@ -807,11 +806,11 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Chat Theme</div>
+        <div class="settings-card-title">Chat theme</div>
         <div class="chat-theme-preview" id="chat-theme-preview">
           <div class="chat-theme-preview-dim" id="chat-theme-preview-dim"></div>
-          <div class="ctp-bubble theirs" id="ctp-theirs">Hey, loving the new look!</div>
-          <div class="ctp-bubble mine" id="ctp-mine">Wait till you try custom wallpapers ✨</div>
+          <div class="ctp-bubble theirs" id="ctp-theirs">Hey, how does this look?</div>
+          <div class="ctp-bubble mine" id="ctp-mine">Much cleaner.</div>
         </div>
         <div class="theme-presets" id="chat-theme-presets">
           ${CHAT_THEME_PRESETS.map((p) => {
@@ -820,15 +819,15 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
           }).join('')}
         </div>
         <div class="settings-row">
-          <span>Your bubble color<small>Outgoing messages tint</small></span>
+          <span>Your bubble color</span>
           <input type="color" class="color-swatch-input" id="chat-mine-color" value="${esc(ct.mineBg || '#70a993')}">
         </div>
         <div class="settings-row">
-          <span>Their bubble color<small>Incoming messages tint</small></span>
+          <span>Their bubble color</span>
           <input type="color" class="color-swatch-input" id="chat-theirs-color" value="${esc(ct.theirsBg || '#ffffff')}">
         </div>
         <div class="settings-row">
-          <span>Chat wallpaper<small id="chat-bg-status">${ct.bgImage ? 'Custom background photo active' : 'Optional image behind conversations'}</small></span>
+          <span>Chat wallpaper<small id="chat-bg-status">${ct.bgImage ? 'Custom photo set' : 'None'}</small></span>
           <div style="display:flex;gap:8px;flex:none">
             <input type="file" id="chat-bg-file" accept="image/*" hidden>
             <button type="button" class="secondary-btn" id="chat-bg-upload">Choose photo</button>
@@ -836,11 +835,11 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
           </div>
         </div>
         <div class="settings-row">
-          <span>Wallpaper dim<small>Keep chat text easy to read</small></span>
+          <span>Wallpaper dim<small>Darken wallpaper behind messages</small></span>
           <input type="range" id="chat-bg-dim" min="0" max="75" value="${Math.round((ct.bgDim ?? 0.22) * 100)}" style="width:120px">
         </div>
         <div class="settings-row">
-          <span>Reset chat theme<small>Restore default Whisper bubbles and background</small></span>
+          <span>Reset chat theme</span>
           <button type="button" class="secondary-btn" id="reset-chat-theme-btn">Reset</button>
         </div>
       </div>
@@ -848,7 +847,7 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
       <div class="settings-card">
         <div class="settings-card-title">Reactions</div>
         <div class="settings-row">
-          <span>Double-tap reaction<small>Tap twice quickly on any message</small></span>
+          <span>Double-tap reaction</span>
           <button type="button" class="reaction-slot-btn" id="double-tap-emoji-btn" aria-label="Customize double-tap reaction">${esc(doubleTap)}</button>
         </div>
         <div class="settings-row settings-row-stack">
@@ -874,19 +873,26 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Security &amp; End-to-End Encryption</div>
+        <div class="settings-card-title">Security</div>
         <div class="settings-row">
-          <span>Message encryption<small id="e2ee-status-text">Checking…</small></span>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
-            <button class="secondary-btn hidden" type="button" id="e2ee-sync-btn">Sync key</button>
-            <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
+          <span>End-to-end encryption<small id="e2ee-status-text">Checking…</small></span>
+          <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
+        </div>
+        <details class="settings-disclosure">
+          <summary>Advanced encryption</summary>
+          <div class="settings-row">
+            <span>Device key<small id="e2ee-fp-text">Checking…</small></span>
+            <button class="secondary-btn hidden" type="button" id="e2ee-sync-btn">Sync from backup</button>
+          </div>
+          <div class="settings-row">
+            <span>Encrypt older messages<small>Lock messages sent before encryption was enabled</small></span>
+            <button class="secondary-btn" type="button" id="e2ee-migrate-btn">Encrypt old chats</button>
+          </div>
+          <div class="settings-row">
+            <span>Reset encryption key<small>Generate a new key for this device</small></span>
             <button class="secondary-btn" type="button" id="e2ee-reset-btn">Reset key</button>
           </div>
-        </div>
-        <div class="settings-row">
-          <span>Encrypt existing messages<small>Lock your past plaintext messages in Supabase</small></span>
-          <button class="secondary-btn" type="button" id="e2ee-migrate-btn">Encrypt old chats</button>
-        </div>
+        </details>
         <div class="settings-row">
           <span>Two-factor authentication<small id="mfa-status-text">Checking…</small></span>
           <button class="secondary-btn" type="button" id="mfa-toggle-btn" disabled>…</button>
@@ -977,7 +983,7 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
     if (testBtn) {
       testBtn.onclick = () => {
         sendNativeTestNotification();
-        showToast('Sent native test notification');
+        showToast('Test notification sent');
       };
     }
 
@@ -985,7 +991,7 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
     if (bgToggle) {
       bgToggle.onchange = (e) => {
         setNativeBackgroundSync(e.target.checked);
-        showToast(e.target.checked ? 'Android background listener enabled' : 'Android background listener paused');
+        showToast(e.target.checked ? 'Background sync on' : 'Background sync paused');
       };
     }
 
@@ -1292,6 +1298,7 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
 
   const refreshSecurityState = async () => {
     const e2eeText = $('#e2ee-status-text', page);
+    const e2eeFpText = $('#e2ee-fp-text', page);
     const e2eeBtn = $('#e2ee-backup-btn', page);
     const e2eeSyncBtn = $('#e2ee-sync-btn', page);
     const e2eeResetBtn = $('#e2ee-reset-btn', page);
@@ -1306,22 +1313,25 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
       if (e2eeSyncBtn) {
         e2eeSyncBtn.onclick = () => openE2eeUnlockModal(reloadAfterE2ee, { isMismatch: st.keyMismatch });
       }
+      if (e2eeFpText) {
+        e2eeFpText.textContent = st.fingerprint ? `Key ID: ${st.fingerprint}` : 'P-256 device key';
+      }
       if (st.needsUnlock) {
         if (!st.hasCloudBackup) {
-          e2eeText.textContent = 'Key is on another device · Set a passphrase there, or tap Reset key';
+          e2eeText.textContent = 'Key is on another device. Set a passphrase there, or reset below.';
           e2eeBtn.textContent = 'Sync / Reset';
         } else {
           e2eeText.textContent = st.keyMismatch
-            ? 'Key mismatch · Tap Sync key and enter your passphrase'
-            : 'Locked on this device · Enter passphrase to read encrypted chats';
+            ? 'Key mismatch. Tap Sync from backup and enter your passphrase.'
+            : 'Locked on this device. Enter your passphrase to read chats.';
           e2eeBtn.textContent = 'Unlock key';
         }
         e2eeBtn.onclick = () => openE2eeUnlockModal(reloadAfterE2ee, { isMismatch: st.keyMismatch });
       } else if (st.ready) {
         e2eeText.textContent = st.hasCloudBackup
-          ? `Active across devices & backed up (${st.fingerprint || 'P-256'})`
-          : `Active across devices · Optional passphrase backup (${st.fingerprint || 'P-256'})`;
-        e2eeBtn.textContent = st.hasCloudBackup ? 'Change passphrase' : 'Set passphrase';
+          ? 'Active & backed up'
+          : 'Active on this device';
+        e2eeBtn.textContent = st.hasCloudBackup ? 'Change passphrase' : 'Back up key';
         e2eeBtn.onclick = () => openE2eePassphraseModal(reloadAfterE2ee);
       } else {
         e2eeText.textContent = 'Unavailable in this browser';
@@ -1560,7 +1570,7 @@ export function openE2eeUnlockModal(onUnlocked, { isMismatch = false } = {}) {
     try {
       await resetE2eeKeys();
       closeModal();
-      showToast('Encryption key reset — set a new passphrase');
+      showToast('New encryption key ready. Set a passphrase to back it up.');
       await onUnlocked?.();
       openE2eePassphraseModal(onUnlocked);
     } catch (error) {
