@@ -5,14 +5,14 @@ import {
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
-} from './e2ee.js?v=36';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=36';
+} from './e2ee.js?v=37';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=37';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=36';
+} from './media.js?v=37';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -31,7 +31,7 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=36';
+} from './native.js?v=37';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,
@@ -1159,13 +1159,10 @@ async function handleSendText() {
       }
     }
     if (sentCount > 0) {
-      const pushBody = canEncryptForPeer(c.peerId)
-        ? (sentCount > 1 ? `Sent ${sentCount} encrypted attachments` : 'Sent an encrypted attachment')
-        : (sentCount > 1 ? `Sent ${sentCount} attachments` : lastBody);
       api.triggerPushNotification({
         conversationId: c.id,
         title: state.user.name || state.user.username,
-        body: pushBody,
+        body: sentCount > 1 ? `Sent ${sentCount} attachments` : lastBody,
         tag: `whisper-msg-${c.id}`,
         messageId: lastMsgId,
       });
@@ -1216,7 +1213,7 @@ async function handleSendText() {
     api.triggerPushNotification({
       conversationId: c.id,
       title: state.user.name || state.user.username,
-      body: inserted.encrypted ? 'New encrypted message' : txt,
+      body: txt,
       tag: `whisper-msg-${c.id}`,
       messageId: inserted.id,
     });
