@@ -13,6 +13,7 @@ let myPublicJwk = null;
 let myFingerprint = '';
 let hasCloudBackup = false;
 let needsUnlock = false;
+let keyMismatch = false;
 
 const peerPubJwkCache = new Map();
 const convKeyCache = new Map();
@@ -123,6 +124,7 @@ export function getE2eeStatus() {
     ready: Boolean(myPrivateKey && myPublicJwk),
     needsUnlock,
     hasCloudBackup,
+    keyMismatch,
     fingerprint: myFingerprint,
   };
 }
@@ -134,6 +136,7 @@ export function lockE2eeInMemory() {
   myFingerprint = '';
   hasCloudBackup = false;
   needsUnlock = false;
+  keyMismatch = false;
   peerPubJwkCache.clear();
   convKeyCache.clear();
 }
@@ -154,12 +157,20 @@ export async function initE2eeForUser(userId) {
   hasCloudBackup = Boolean(backupRow);
 
   if (local) {
+    const serverHasDifferentKey = Boolean(pubRow?.public_jwk?.x && pubRow.public_jwk.x !== local.publicJwk.x);
+    if (serverHasDifferentKey) {
+      keyMismatch = true;
+      if (hasCloudBackup) {
+        needsUnlock = true;
+        return getE2eeStatus();
+      }
+    }
     try {
       myPrivateKey = await importEcdhPrivateKey(local.privateJwk);
       myPublicJwk = local.publicJwk;
       myFingerprint = await computeFingerprint(myPublicJwk);
       needsUnlock = false;
-      if (!pubRow?.public_jwk || pubRow.public_jwk.x !== myPublicJwk.x) {
+      if (!pubRow?.public_jwk) {
         await supabase.from('user_e2ee_keys').upsert({
           user_id: userId,
           public_jwk: myPublicJwk,
@@ -267,6 +278,8 @@ export async function unlockWithPassphrase(passphrase) {
   myFingerprint = await computeFingerprint(myPublicJwk);
   needsUnlock = false;
   hasCloudBackup = true;
+  keyMismatch = false;
+  peerPubJwkCache.clear();
   convKeyCache.clear();
 
   await supabase.from('user_e2ee_keys').upsert({
@@ -276,6 +289,40 @@ export async function unlockWithPassphrase(passphrase) {
     updated_at: new Date().toISOString(),
   });
 
+  return getE2eeStatus();
+}
+
+export async function resetE2eeKeys() {
+  if (!currentUserId || !supabase || !crypto?.subtle) {
+    throw new Error('Sign in first.');
+  }
+  await supabase.from('user_e2ee_backups').delete().eq('user_id', currentUserId);
+  const pair = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits'],
+  );
+  const [pubJwk, privJwk] = await Promise.all([
+    crypto.subtle.exportKey('jwk', pair.publicKey),
+    crypto.subtle.exportKey('jwk', pair.privateKey),
+  ]);
+  saveLocalKeypair(currentUserId, pubJwk, privJwk);
+  myPrivateKey = await importEcdhPrivateKey(privJwk);
+  myPublicJwk = pubJwk;
+  myFingerprint = await computeFingerprint(pubJwk);
+  needsUnlock = false;
+  hasCloudBackup = false;
+  keyMismatch = false;
+  peerPubJwkCache.clear();
+  convKeyCache.clear();
+
+  const { error } = await supabase.from('user_e2ee_keys').upsert({
+    user_id: currentUserId,
+    public_jwk: pubJwk,
+    key_version: 1,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) throw new Error('Could not update public encryption key.');
   return getE2eeStatus();
 }
 

@@ -1,10 +1,11 @@
 import * as api from '../api.js';
 import {
   getE2eeStatus,
+  resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=37';
-import { searchEmojis } from '../emoji.js?v=37';
+} from '../e2ee.js?v=38';
+import { searchEmojis } from '../emoji.js?v=38';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -18,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=37';
+} from '../native.js?v=38';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
@@ -876,7 +877,11 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
         <div class="settings-card-title">Security &amp; End-to-End Encryption</div>
         <div class="settings-row">
           <span>Message encryption<small id="e2ee-status-text">Checking…</small></span>
-          <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+            <button class="secondary-btn hidden" type="button" id="e2ee-sync-btn">Sync key</button>
+            <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
+            <button class="secondary-btn" type="button" id="e2ee-reset-btn">Reset key</button>
+          </div>
         </div>
         <div class="settings-row">
           <span>Encrypt existing messages<small>Lock your past plaintext messages in Supabase</small></span>
@@ -1288,23 +1293,57 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
   const refreshSecurityState = async () => {
     const e2eeText = $('#e2ee-status-text', page);
     const e2eeBtn = $('#e2ee-backup-btn', page);
+    const e2eeSyncBtn = $('#e2ee-sync-btn', page);
+    const e2eeResetBtn = $('#e2ee-reset-btn', page);
     const migrateBtn = $('#e2ee-migrate-btn', page);
+    const reloadAfterE2ee = async () => {
+      await refreshSecurityState();
+      await window.WhisperReloadChatsAfterE2ee?.();
+    };
     if (e2eeText && e2eeBtn) {
       const st = getE2eeStatus();
+      e2eeSyncBtn?.classList.toggle('hidden', !st.hasCloudBackup);
+      if (e2eeSyncBtn) {
+        e2eeSyncBtn.onclick = () => openE2eeUnlockModal(reloadAfterE2ee, { isMismatch: st.keyMismatch });
+      }
       if (st.needsUnlock) {
-        e2eeText.textContent = 'Locked on this device · Enter passphrase to read encrypted chats';
+        e2eeText.textContent = st.keyMismatch
+          ? 'Key mismatch · Tap Sync key and enter your passphrase'
+          : 'Locked on this device · Enter passphrase to read encrypted chats';
         e2eeBtn.textContent = 'Unlock key';
-        e2eeBtn.onclick = () => openE2eeUnlockModal(refreshSecurityState);
+        e2eeBtn.onclick = () => openE2eeUnlockModal(reloadAfterE2ee, { isMismatch: st.keyMismatch });
       } else if (st.ready) {
-        e2eeText.textContent = st.hasCloudBackup
-          ? `Active & backed up (${st.fingerprint || 'P-256'})`
-          : `Active on this device · Back up key for other devices (${st.fingerprint || 'P-256'})`;
-        e2eeBtn.textContent = st.hasCloudBackup ? 'Update passphrase' : 'Set passphrase';
-        e2eeBtn.onclick = () => openE2eePassphraseModal(refreshSecurityState);
+        e2eeText.textContent = st.keyMismatch
+          ? `Key mismatch with primary device (${st.fingerprint || 'P-256'})`
+          : st.hasCloudBackup
+            ? `Active & backed up (${st.fingerprint || 'P-256'})`
+            : `Active on this device · Set passphrase to sync (${st.fingerprint || 'P-256'})`;
+        e2eeBtn.textContent = st.hasCloudBackup ? 'Change passphrase' : 'Set passphrase';
+        e2eeBtn.onclick = () => openE2eePassphraseModal(reloadAfterE2ee);
       } else {
         e2eeText.textContent = 'Unavailable in this browser';
         e2eeBtn.disabled = true;
       }
+    }
+    if (e2eeResetBtn) {
+      e2eeResetBtn.onclick = async () => {
+        if (!window.confirm('Generate a brand new encryption key? Old encrypted messages from your previous key will remain unreadable, and you can set a new passphrase.')) {
+          return;
+        }
+        e2eeResetBtn.disabled = true;
+        e2eeResetBtn.textContent = 'Resetting…';
+        try {
+          await resetE2eeKeys();
+          showToast('New encryption key generated');
+          await reloadAfterE2ee();
+          openE2eePassphraseModal(reloadAfterE2ee);
+        } catch (err) {
+          showToast(err.message || 'Could not reset key');
+        } finally {
+          e2eeResetBtn.disabled = false;
+          e2eeResetBtn.textContent = 'Reset key';
+        }
+      };
     }
     if (migrateBtn) {
       migrateBtn.onclick = async () => {
@@ -1483,17 +1522,41 @@ export function openE2eePassphraseModal(onSaved) {
   };
 }
 
-export function openE2eeUnlockModal(onUnlocked) {
+export function openE2eeUnlockModal(onUnlocked, { isMismatch = false } = {}) {
   openModal(`
-    <h2>Unlock encrypted chats</h2>
-    <p>Enter your Secret Chat Passphrase to decrypt your messages on this device.</p>
+    <h2>${isMismatch ? 'Sync encryption key' : 'Unlock encrypted chats'}</h2>
+    <p>${isMismatch
+      ? 'This device has a different encryption key than your account backup. Enter your Secret Chat Passphrase to sync the matching key.'
+      : 'Enter your Secret Chat Passphrase to decrypt your messages on this device.'}</p>
     <label class="field-label" for="e2ee-unlock-input">Secret passphrase</label>
     <input class="field" id="e2ee-unlock-input" type="password" autocomplete="current-password" maxlength="128" placeholder="Enter your secret passphrase">
-    <div class="modal-actions">
-      <button class="secondary-btn" value="cancel">Later</button>
-      <button class="primary-btn" type="button" id="e2ee-unlock-btn">Unlock</button>
+    <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <button class="secondary-btn" type="button" id="e2ee-forgot-reset-btn">Forgot passphrase? Reset key</button>
+      <div style="display:flex;gap:8px">
+        <button class="secondary-btn" value="cancel">Later</button>
+        <button class="primary-btn" type="button" id="e2ee-unlock-btn">Unlock</button>
+      </div>
     </div>
   `);
+  $('#e2ee-forgot-reset-btn').onclick = async () => {
+    if (!window.confirm('Forgot your passphrase? Resetting generates a new key for your account and clears the old passphrase backup. Old encrypted messages cannot be recovered without the old passphrase. Continue?')) {
+      return;
+    }
+    const btn = $('#e2ee-forgot-reset-btn');
+    btn.disabled = true;
+    btn.textContent = 'Resetting…';
+    try {
+      await resetE2eeKeys();
+      closeModal();
+      showToast('Encryption key reset — set a new passphrase');
+      await onUnlocked?.();
+      openE2eePassphraseModal(onUnlocked);
+    } catch (error) {
+      btn.disabled = false;
+      btn.textContent = 'Forgot passphrase? Reset key';
+      showToast(error.message || 'Could not reset key');
+    }
+  };
   $('#e2ee-unlock-btn').onclick = async () => {
     const pass = $('#e2ee-unlock-input').value;
     if (!pass) {

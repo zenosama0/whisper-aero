@@ -1,5 +1,5 @@
 import * as api from '../api.js';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=37';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=38';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=37';
+} from '../native.js?v=38';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=37';
+} from '../media.js?v=38';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -549,19 +549,20 @@ function openMessageMenu(msg, chat, anchorRect) {
   backdrop.append(menu);
   document.body.append(backdrop);
 
-  // Measure and clamp strictly within visual viewport below the header (above open keyboard)
+  // Measure and clamp strictly within the backdrop container below the header (above open keyboard)
+  const bdRect = backdrop.getBoundingClientRect();
   const rect = menu.getBoundingClientRect();
   const vv = window.visualViewport;
   const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
   const pad = 10;
-  const topBound = minTop + 8;
-  const centerX = anchorRect.left + anchorRect.width / 2;
-  const left = Math.max(pad, Math.min(window.innerWidth - rect.width - pad, centerX - rect.width / 2));
-  let top = anchorRect.top - 52;
-  if (top + rect.height > viewBottom - pad) {
-    top = viewBottom - rect.height - pad;
+  const availHeight = Math.max(120, Math.min(viewBottom, bdRect.bottom) - bdRect.top);
+  const centerX = anchorRect.left - bdRect.left + anchorRect.width / 2;
+  const left = Math.max(pad, Math.min(bdRect.width - rect.width - pad, centerX - rect.width / 2));
+  let top = anchorRect.top - bdRect.top - 52;
+  if (top + rect.height > availHeight - pad) {
+    top = availHeight - rect.height - pad;
   }
-  top = Math.max(topBound, top);
+  top = Math.max(pad, top);
 
   menu.style.left = `${Math.round(left)}px`;
   menu.style.top = `${Math.round(top)}px`;

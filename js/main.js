@@ -5,14 +5,14 @@ import {
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
-} from './e2ee.js?v=37';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=37';
+} from './e2ee.js?v=38';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=38';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=37';
+} from './media.js?v=38';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -31,7 +31,7 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=37';
+} from './native.js?v=38';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,
@@ -1065,11 +1065,13 @@ async function enterCloud(user) {
       await attachCapturedPhotoPayload(queuedPhoto);
     }
     consumeNativePendingCameraPhoto();
-    if (getE2eeStatus().needsUnlock) {
-      openE2eeUnlockModal(async () => {
-        await refreshInbox({ preserveActive: true });
-        if (state.activeChatId) await syncChatMessages(state.activeChatId);
-      });
+    window.WhisperReloadChatsAfterE2ee = async () => {
+      await refreshInbox({ preserveActive: true });
+      if (state.activeChatId) await syncChatMessages(state.activeChatId);
+    };
+    const e2eeSt = getE2eeStatus();
+    if (e2eeSt.needsUnlock) {
+      openE2eeUnlockModal(window.WhisperReloadChatsAfterE2ee, { isMismatch: e2eeSt.keyMismatch });
     }
     checkAppUpdate();
   } catch (error) {
