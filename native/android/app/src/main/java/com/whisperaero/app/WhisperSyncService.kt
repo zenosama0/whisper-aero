@@ -232,8 +232,12 @@ class WhisperSyncService : Service() {
 
                     val meta = SessionStore.getPeerMeta(this, convId)
                     if (meta.muted) return
-                    val textBody = record.optString("body").ifBlank {
-                        if (!record.isNull("attachment_id")) "Sent an attachment" else "New message"
+                    val rawBody = record.optString("body")
+                    val textBody = when {
+                        rawBody.startsWith("e2ee:v1:") -> "New encrypted message"
+                        rawBody.isNotBlank() -> rawBody
+                        !record.isNull("attachment_id") -> "Sent an attachment"
+                        else -> "New message"
                     }
                     NotificationHelper.show(
                         this,
@@ -301,8 +305,12 @@ class WhisperSyncService : Service() {
                     if (createdAt.isNotBlank()) SessionStore.setLastSeenIso(this, createdAt)
                     if (MainActivity.isAppInForeground || convId.isBlank()) continue
                     val meta = SessionStore.getPeerMeta(this, convId)
-                    val body = row.optString("body").ifBlank {
-                        if (!row.isNull("attachment_id")) "Sent an attachment" else "New message"
+                    val rawBody = row.optString("body")
+                    val body = when {
+                        rawBody.startsWith("e2ee:v1:") -> "New encrypted message"
+                        rawBody.isNotBlank() -> rawBody
+                        !row.isNull("attachment_id") -> "Sent an attachment"
+                        else -> "New message"
                     }
                     NotificationHelper.show(
                         this,

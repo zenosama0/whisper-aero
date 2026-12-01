@@ -1,5 +1,10 @@
 import * as api from '../api.js';
-import { searchEmojis } from '../emoji.js?v=31';
+import {
+  getE2eeStatus,
+  saveEncryptedKeyBackup,
+  unlockWithPassphrase,
+} from '../e2ee.js?v=32';
+import { searchEmojis } from '../emoji.js?v=32';
 import {
   getNativeCapabilities,
   isNativeAndroid,
@@ -12,7 +17,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=31';
+} from '../native.js?v=32';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
@@ -867,7 +872,15 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Security &amp; Recovery</div>
+        <div class="settings-card-title">Security &amp; End-to-End Encryption</div>
+        <div class="settings-row">
+          <span>Message encryption<small id="e2ee-status-text">Checking…</small></span>
+          <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
+        </div>
+        <div class="settings-row">
+          <span>Encrypt existing messages<small>Lock your past plaintext messages in Supabase</small></span>
+          <button class="secondary-btn" type="button" id="e2ee-migrate-btn">Encrypt old chats</button>
+        </div>
         <div class="settings-row">
           <span>Two-factor authentication<small id="mfa-status-text">Checking…</small></span>
           <button class="secondary-btn" type="button" id="mfa-toggle-btn" disabled>…</button>
@@ -1253,6 +1266,52 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
   let currentRemaining = 0;
 
   const refreshSecurityState = async () => {
+    const e2eeText = $('#e2ee-status-text', page);
+    const e2eeBtn = $('#e2ee-backup-btn', page);
+    const migrateBtn = $('#e2ee-migrate-btn', page);
+    if (e2eeText && e2eeBtn) {
+      const st = getE2eeStatus();
+      if (st.needsUnlock) {
+        e2eeText.textContent = 'Locked on this device · Enter passphrase to read encrypted chats';
+        e2eeBtn.textContent = 'Unlock key';
+        e2eeBtn.onclick = () => openE2eeUnlockModal(refreshSecurityState);
+      } else if (st.ready) {
+        e2eeText.textContent = st.hasCloudBackup
+          ? `Active & backed up (${st.fingerprint || 'P-256'})`
+          : `Active on this device · Back up key for other devices (${st.fingerprint || 'P-256'})`;
+        e2eeBtn.textContent = st.hasCloudBackup ? 'Update passphrase' : 'Set passphrase';
+        e2eeBtn.onclick = () => openE2eePassphraseModal(refreshSecurityState);
+      } else {
+        e2eeText.textContent = 'Unavailable in this browser';
+        e2eeBtn.disabled = true;
+      }
+    }
+    if (migrateBtn) {
+      migrateBtn.onclick = async () => {
+        if (getE2eeStatus().needsUnlock) {
+          openE2eeUnlockModal(refreshSecurityState);
+          return;
+        }
+        migrateBtn.disabled = true;
+        migrateBtn.textContent = 'Encrypting…';
+        try {
+          const { encryptedCount, skippedChats } = await api.encryptLegacyMessagesForUser(state.user.id, state.chats);
+          if (encryptedCount > 0) {
+            showToast(`Encrypted ${encryptedCount} past message${encryptedCount === 1 ? '' : 's'}!`);
+          } else if (skippedChats > 0) {
+            showToast('Contacts must open Whisper once to exchange encryption keys first');
+          } else {
+            showToast('All your sent messages are already encrypted');
+          }
+        } catch (err) {
+          showToast(err.message || 'Could not encrypt past messages');
+        } finally {
+          migrateBtn.disabled = false;
+          migrateBtn.textContent = 'Encrypt old chats';
+        }
+      };
+    }
+
     const mfaText = $('#mfa-status-text', page);
     const mfaBtn = $('#mfa-toggle-btn', page);
     const backupText = $('#backup-status-text', page);
@@ -1363,4 +1422,75 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
   };
 
   refreshSecurityState();
+}
+
+export function openE2eePassphraseModal(onSaved) {
+  openModal(`
+    <h2>Secret chat passphrase</h2>
+    <p>Encrypts your private key before saving it to Supabase so you can unlock encrypted chats on another phone or browser. Even Whisper/Supabase cannot read this passphrase.</p>
+    <label class="field-label" for="e2ee-pass-1">Passphrase (6+ characters)</label>
+    <input class="field" id="e2ee-pass-1" type="password" autocomplete="new-password" minlength="6" maxlength="128" placeholder="Enter a memorable passphrase">
+    <label class="field-label" for="e2ee-pass-2">Confirm passphrase</label>
+    <input class="field" id="e2ee-pass-2" type="password" autocomplete="new-password" minlength="6" maxlength="128" placeholder="Re-enter passphrase">
+    <div class="modal-actions">
+      <button class="secondary-btn" value="cancel">Cancel</button>
+      <button class="primary-btn" type="button" id="e2ee-pass-save">Save encrypted backup</button>
+    </div>
+  `);
+  $('#e2ee-pass-save').onclick = async () => {
+    const p1 = $('#e2ee-pass-1').value;
+    const p2 = $('#e2ee-pass-2').value;
+    if (p1.length < 6) {
+      showToast('Passphrase must be at least 6 characters');
+      return;
+    }
+    if (p1 !== p2) {
+      showToast('Passphrases do not match');
+      return;
+    }
+    $('#e2ee-pass-save').disabled = true;
+    $('#e2ee-pass-save').textContent = 'Encrypting…';
+    try {
+      await saveEncryptedKeyBackup(p1);
+      closeModal();
+      showToast('Encrypted key backup saved');
+      onSaved?.();
+    } catch (error) {
+      $('#e2ee-pass-save').disabled = false;
+      $('#e2ee-pass-save').textContent = 'Save encrypted backup';
+      showToast(error.message || 'Could not save backup');
+    }
+  };
+}
+
+export function openE2eeUnlockModal(onUnlocked) {
+  openModal(`
+    <h2>Unlock encrypted chats</h2>
+    <p>Enter your Secret Chat Passphrase to decrypt your messages on this device.</p>
+    <label class="field-label" for="e2ee-unlock-input">Secret passphrase</label>
+    <input class="field" id="e2ee-unlock-input" type="password" autocomplete="current-password" maxlength="128" placeholder="Enter your secret passphrase">
+    <div class="modal-actions">
+      <button class="secondary-btn" value="cancel">Later</button>
+      <button class="primary-btn" type="button" id="e2ee-unlock-btn">Unlock</button>
+    </div>
+  `);
+  $('#e2ee-unlock-btn').onclick = async () => {
+    const pass = $('#e2ee-unlock-input').value;
+    if (!pass) {
+      showToast('Enter your passphrase');
+      return;
+    }
+    $('#e2ee-unlock-btn').disabled = true;
+    $('#e2ee-unlock-btn').textContent = 'Unlocking…';
+    try {
+      await unlockWithPassphrase(pass);
+      closeModal();
+      showToast('Encrypted chats unlocked');
+      await onUnlocked?.();
+    } catch (error) {
+      $('#e2ee-unlock-btn').disabled = false;
+      $('#e2ee-unlock-btn').textContent = 'Unlock';
+      showToast(error.message || 'Incorrect passphrase');
+    }
+  };
 }

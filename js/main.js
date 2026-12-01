@@ -1,12 +1,18 @@
 import { config, configured, supabase } from './config.js';
 import * as api from './api.js';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=31';
+import {
+  canEncryptForPeer,
+  getE2eeStatus,
+  initE2eeForUser,
+  lockE2eeInMemory,
+} from './e2ee.js?v=32';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=32';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=31';
+} from './media.js?v=32';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -22,7 +28,7 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=31';
+} from './native.js?v=32';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,
@@ -60,6 +66,7 @@ import {
   getActiveWorkspacePanel,
   openAvatarLightbox,
   openChatThemeModal,
+  openE2eeUnlockModal,
   openNicknameModal,
   openPeoplePage,
   openProfileModal,
@@ -893,6 +900,7 @@ async function enterCloud(user) {
     document.body.classList.add('authenticated');
     setTheme(state.user.theme);
 
+    await initE2eeForUser(user.id).catch(() => {});
     await refreshInbox({ preserveActive: false });
     if (pendingChatId) {
       const targetId = pendingChatId;
@@ -915,6 +923,12 @@ async function enterCloud(user) {
       await attachCapturedPhotoPayload(queuedPhoto);
     }
     consumeNativePendingCameraPhoto();
+    if (getE2eeStatus().needsUnlock) {
+      openE2eeUnlockModal(async () => {
+        await refreshInbox({ preserveActive: true });
+        if (state.activeChatId) await syncChatMessages(state.activeChatId);
+      });
+    }
   } catch (error) {
     activeUserId = null;
     showAuth('login');
@@ -927,6 +941,7 @@ async function enterCloud(user) {
 async function handleSignOut() {
   try {
     stopRealtime();
+    lockE2eeInMemory();
     clearNativeSession();
     await api.signOut();
     activeUserId = null;
@@ -952,7 +967,7 @@ async function handleSendText() {
     input.style.height = 'auto';
     input.focus({ preventScroll: true });
     try {
-      await api.editMessage(targetId, txt);
+      await api.editMessage(targetId, txt, { conversationId: c.id, peerId: c.peerId });
     } catch (error) {
       showToast(error.message || 'Could not edit message');
     }
@@ -988,6 +1003,7 @@ async function handleSendText() {
           caption: i === 0 ? txt : '',
           replyToId: i === 0 ? (replyTo?.id || null) : null,
           viewOnce: isViewOnce,
+          peerId: c.peerId,
         });
         sentCount++;
         lastMsgId = res?.messageId || '';
@@ -997,10 +1013,13 @@ async function handleSendText() {
       }
     }
     if (sentCount > 0) {
+      const pushBody = canEncryptForPeer(c.peerId)
+        ? (sentCount > 1 ? `Sent ${sentCount} encrypted attachments` : 'Sent an encrypted attachment')
+        : (sentCount > 1 ? `Sent ${sentCount} attachments` : lastBody);
       api.triggerPushNotification({
         conversationId: c.id,
         title: state.user.name || state.user.username,
-        body: sentCount > 1 ? `Sent ${sentCount} attachments` : lastBody,
+        body: pushBody,
         tag: `whisper-msg-${c.id}`,
         messageId: lastMsgId,
       });
@@ -1033,6 +1052,7 @@ async function handleSendText() {
       conversationId: c.id,
       body: txt,
       replyToId: replyTo?.id || null,
+      peerId: c.peerId,
     });
     const idx = c.messages.findIndex((m) => m.id === tempId);
     if (idx >= 0) {
@@ -1050,7 +1070,7 @@ async function handleSendText() {
     api.triggerPushNotification({
       conversationId: c.id,
       title: state.user.name || state.user.username,
-      body: txt,
+      body: inserted.encrypted ? 'New encrypted message' : txt,
       tag: `whisper-msg-${c.id}`,
       messageId: inserted.id,
     });
@@ -1440,18 +1460,20 @@ function wireEvents() {
       clearComposeContext();
       showToast('Sending voice message…');
       try {
-        await api.sendAttachment({
+        const vmRes = await api.sendAttachment({
           conversationId: c.id,
           file,
           caption: '',
           replyToId: replyTo?.id || null,
           viewOnce: false,
+          peerId: c.peerId,
         });
         api.triggerPushNotification({
           conversationId: c.id,
           title: state.user.name || state.user.username,
-          body: 'Sent a voice message',
+          body: canEncryptForPeer(c.peerId) ? 'Sent a voice message' : 'Sent a voice message',
           tag: `whisper-msg-${c.id}`,
+          messageId: vmRes?.messageId || '',
         });
       } catch (error) {
         showToast(error.message || 'Could not send voice message');
@@ -2204,6 +2226,7 @@ async function bootstrap() {
       showAuth('recovery');
     } else if (event === 'SIGNED_OUT') {
       stopRealtime();
+      lockE2eeInMemory();
       clearNativeSession();
       activeUserId = null;
       enteringUserId = null;

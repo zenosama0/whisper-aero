@@ -1,4 +1,5 @@
 import * as api from '../api.js';
+import { canEncryptForPeer } from '../e2ee.js?v=32';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -7,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=31';
+} from '../native.js?v=32';
 import {
   formatAudioClock,
   isAudioFile,
@@ -15,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=31';
+} from '../media.js?v=32';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -198,6 +199,12 @@ export function updatePeerHeader() {
   $('#details-handle').textContent = `@${c.username}`;
   $('.about-copy').textContent = c.about || 'Say hello and get to know each other.';
   $('#favorite-btn').innerHTML = c.favorite ? '★ &nbsp; In favorites' : '☆ &nbsp; Add to favorites';
+  const banner = $('.chat-banner');
+  if (banner) {
+    banner.textContent = canEncryptForPeer(c.peerId)
+      ? '🔒 End-to-end encrypted — even the server cannot read these messages.'
+      : 'Messages auto-encrypt once both contacts sign in on the latest Whisper.';
+  }
 }
 
 export async function syncChatMessages(chatId, { reloadSharedMedia = false } = {}) {

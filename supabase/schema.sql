@@ -103,6 +103,22 @@ create table if not exists public.vapid_keyring (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.user_e2ee_keys (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  public_jwk jsonb not null,
+  key_version smallint not null default 1,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.user_e2ee_backups (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  encrypted_private_key text not null,
+  kdf_salt text not null,
+  kdf_iv text not null,
+  kdf_iterations integer not null default 310000,
+  updated_at timestamptz not null default now()
+);
+
 create or replace function public.check_username_available(candidate text)
 returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select (
@@ -377,6 +393,8 @@ alter table public.attachments enable row level security;
 alter table public.call_invites enable row level security;
 alter table public.push_subscriptions enable row level security;
 alter table public.vapid_keyring enable row level security;
+alter table public.user_e2ee_keys enable row level security;
+alter table public.user_e2ee_backups enable row level security;
 
 create policy "Authenticated users can find usernames" on public.profiles for select to authenticated using (true);
 create policy "Users update own profile" on public.profiles for update to authenticated using (id=auth.uid()) with check (id=auth.uid());
@@ -401,6 +419,10 @@ create policy "Members start calls as self" on public.call_invites for insert to
 create policy "Users view own push subscriptions" on public.push_subscriptions for select to authenticated using (user_id=auth.uid());
 create policy "Users add own push subscriptions" on public.push_subscriptions for insert to authenticated with check (user_id=auth.uid());
 create policy "Users remove own push subscriptions" on public.push_subscriptions for delete to authenticated using (user_id=auth.uid());
+create policy "Authenticated users view public E2EE keys" on public.user_e2ee_keys for select to authenticated using (true);
+create policy "Users insert own public E2EE key" on public.user_e2ee_keys for insert to authenticated with check (user_id=auth.uid());
+create policy "Users update own public E2EE key" on public.user_e2ee_keys for update to authenticated using (user_id=auth.uid()) with check (user_id=auth.uid());
+create policy "Users manage own encrypted E2EE backup" on public.user_e2ee_backups for all to authenticated using (user_id=auth.uid()) with check (user_id=auth.uid());
 
 grant select,update on public.profiles to authenticated;
 grant select,insert on public.contact_requests to authenticated;
@@ -413,6 +435,8 @@ grant select,insert,delete on public.message_reactions to authenticated;
 grant select,insert on public.attachments to authenticated;
 grant select,insert on public.call_invites to authenticated;
 grant select,insert,delete on public.push_subscriptions to authenticated;
+grant select,insert,update on public.user_e2ee_keys to authenticated;
+grant select,insert,update,delete on public.user_e2ee_backups to authenticated;
 revoke all on public.vapid_keyring from public, anon, authenticated;
 grant select,insert,update on public.vapid_keyring to service_role;
 

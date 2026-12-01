@@ -112,8 +112,12 @@ class WhisperSyncWorker(
 
                     val meta = SessionStore.getPeerMeta(applicationContext, convId)
                     if (meta.muted) continue
-                    val body = row.optString("body").ifBlank {
-                        if (!row.isNull("attachment_id")) "Sent an attachment" else "New message"
+                    val rawBody = row.optString("body")
+                    val body = when {
+                        rawBody.startsWith("e2ee:v1:") -> "New encrypted message"
+                        rawBody.isNotBlank() -> rawBody
+                        !row.isNull("attachment_id") -> "Sent an attachment"
+                        else -> "New message"
                     }
                     NotificationHelper.show(
                         applicationContext,

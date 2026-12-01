@@ -1,4 +1,11 @@
 import { config, supabase } from './config.js';
+import {
+  canEncryptForPeer,
+  decryptMessageText,
+  encryptMessageText,
+  isEncryptedText,
+  prefetchPeerPublicKeys,
+} from './e2ee.js?v=32';
 import { state } from './state.js';
 import { formatFileSize, formatTime, initials, isUuid } from './utils.js';
 
@@ -257,10 +264,18 @@ export async function loadInboxSummary(userId) {
     if (profilesError) throw profilesError;
 
     const peerMap = new Map((peers || []).map((p) => [p.id, p]));
-    const avatarEntries = await Promise.all(
-      (peers || []).map(async (peer) => [peer.id, await getSignedAvatarUrl(peer.avatar_path)]),
-    );
+    const [avatarEntries] = await Promise.all([
+      Promise.all((peers || []).map(async (peer) => [peer.id, await getSignedAvatarUrl(peer.avatar_path)])),
+      prefetchPeerPublicKeys(peerIds),
+    ]);
     const peerAvatarMap = new Map(avatarEntries);
+
+    const convPeerMap = new Map();
+    for (const row of memberships || []) {
+      if (row.user_id !== userId && !convPeerMap.has(row.conversation_id)) {
+        convPeerMap.set(row.conversation_id, row.user_id);
+      }
+    }
 
     const { data: recentRows, error: msgError } = await supabase
       .from('messages')
@@ -284,10 +299,14 @@ export async function loadInboxSummary(userId) {
       const own = ownMap.get(m.conversation_id);
       if (!latestByConv.has(m.conversation_id)) {
         const file = m.attachment_id ? attachmentMap.get(m.attachment_id) : null;
+        const peerId = convPeerMap.get(m.conversation_id) || '';
+        const text = m.deleted_at
+          ? 'Message deleted'
+          : await decryptMessageText(m.conversation_id, peerId, m.body || '');
         latestByConv.set(m.conversation_id, {
           id: m.id,
           from: m.sender_id === userId ? 'me' : 'them',
-          text: m.deleted_at ? 'Message deleted' : (m.body || ''),
+          text,
           deletedAt: m.deleted_at,
           createdAt: m.created_at,
           time: formatTime(m.created_at),
@@ -441,7 +460,21 @@ export async function hydrateMessages(rows, userId) {
   for (const r of rows) allById.set(r.id, r);
   for (const r of extraReplies || []) allById.set(r.id, r);
 
-  return rows.map((m) => {
+  const convPeerMap = new Map((state.chats || []).map((c) => [c.id, c.peerId]));
+  const missingConvIds = [...new Set(rows.map((m) => m.conversation_id).filter((id) => id && !convPeerMap.has(id)))];
+  if (missingConvIds.length) {
+    const { data: extraMembers } = await supabase
+      .from('conversation_members')
+      .select('conversation_id,user_id')
+      .in('conversation_id', missingConvIds)
+      .neq('user_id', userId);
+    for (const em of extraMembers || []) {
+      if (!convPeerMap.has(em.conversation_id)) convPeerMap.set(em.conversation_id, em.user_id);
+    }
+  }
+  await prefetchPeerPublicKeys([...convPeerMap.values()]);
+
+  return Promise.all(rows.map(async (m) => {
     const groupedReactions = new Map();
     for (const reaction of (reactions || []).filter((r) => r.message_id === m.id)) {
       const item = groupedReactions.get(reaction.emoji) || { emoji: reaction.emoji, count: 0, mine: false };
@@ -451,12 +484,19 @@ export async function hydrateMessages(rows, userId) {
     }
     const att = m.attachment_id ? attachmentMap.get(m.attachment_id) : null;
     const replySrc = m.reply_to_id ? allById.get(m.reply_to_id) : null;
+    const peerId = convPeerMap.get(m.conversation_id) || '';
+    const [plainText, plainReplyText] = await Promise.all([
+      m.deleted_at ? Promise.resolve('') : decryptMessageText(m.conversation_id, peerId, m.body || ''),
+      replySrc && !replySrc.deleted_at && replySrc.body
+        ? decryptMessageText(m.conversation_id, peerId, replySrc.body)
+        : Promise.resolve(''),
+    ]);
     return {
       id: m.id,
       conversationId: m.conversation_id,
       senderId: m.sender_id,
       from: m.sender_id === userId ? 'me' : 'them',
-      text: m.body || '',
+      text: plainText,
       createdAt: m.created_at,
       time: formatTime(m.created_at),
       editedAt: m.edited_at || null,
@@ -468,14 +508,14 @@ export async function hydrateMessages(rows, userId) {
             senderId: replySrc.sender_id,
             text: replySrc.deleted_at
               ? 'Message deleted'
-              : (replySrc.body || 'Attachment'),
+              : (plainReplyText || 'Attachment'),
           }
         : null,
       reactions: [...groupedReactions.values()],
       file: m.deleted_at ? null : mapAttachment(att),
       pending: false,
     };
-  });
+  }));
 }
 
 export async function loadMessages(conversationId, userId, { before = null, limit = 50 } = {}) {
@@ -573,12 +613,13 @@ export async function blockUser(peerId) {
   if (error) throw error;
 }
 
-export async function sendMessage({ conversationId, body, replyToId = null }) {
+export async function sendMessage({ conversationId, body, replyToId = null, peerId = '' }) {
   requireConversationId(conversationId);
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   if (!user) throw new Error('Sign in again to send a message.');
-  const payload = { conversation_id: conversationId, sender_id: user.id, body };
+  const { body: wireBody, encrypted } = await encryptMessageText(conversationId, peerId, body);
+  const payload = { conversation_id: conversationId, sender_id: user.id, body: wireBody };
   if (isUuid(replyToId)) payload.reply_to_id = replyToId;
   const { data, error } = await supabase
     .from('messages')
@@ -586,21 +627,60 @@ export async function sendMessage({ conversationId, body, replyToId = null }) {
     .select('id,conversation_id,sender_id,body,attachment_id,reply_to_id,edited_at,deleted_at,created_at')
     .single();
   if (error) throw error;
-  return data;
+  return { ...data, body, encrypted };
 }
 
-export async function editMessage(messageId, body) {
+export async function editMessage(messageId, body, { conversationId = '', peerId = '' } = {}) {
   if (!isUuid(messageId)) throw new Error('Invalid message.');
   const trimmed = String(body || '').trim();
   if (!trimmed) throw new Error('Message cannot be empty.');
+  const { body: wireBody } = conversationId && peerId
+    ? await encryptMessageText(conversationId, peerId, trimmed)
+    : { body: trimmed };
   const { data, error } = await supabase
     .from('messages')
-    .update({ body: trimmed, edited_at: new Date().toISOString() })
+    .update({ body: wireBody, edited_at: new Date().toISOString() })
     .eq('id', messageId)
     .select('id,body,edited_at')
     .single();
   if (error) throw error;
-  return data;
+  return { ...data, body: trimmed };
+}
+
+export async function encryptLegacyMessagesForUser(userId, chats) {
+  if (!userId || !chats?.length) return { encryptedCount: 0, skippedChats: 0 };
+  await prefetchPeerPublicKeys(chats.map((c) => c.peerId).filter(Boolean));
+  let encryptedCount = 0;
+  let skippedChats = 0;
+
+  for (const chat of chats) {
+    if (!chat?.id || !chat?.peerId || !canEncryptForPeer(chat.peerId)) {
+      skippedChats++;
+      continue;
+    }
+    const { data: rows, error } = await supabase
+      .from('messages')
+      .select('id,body')
+      .eq('conversation_id', chat.id)
+      .eq('sender_id', userId)
+      .is('deleted_at', null)
+      .neq('body', '')
+      .limit(500);
+    if (error || !rows?.length) continue;
+
+    for (const row of rows) {
+      if (!row.body || isEncryptedText(row.body)) continue;
+      const { body: cipherBody, encrypted } = await encryptMessageText(chat.id, chat.peerId, row.body);
+      if (!encrypted) continue;
+      const { error: upErr } = await supabase
+        .from('messages')
+        .update({ body: cipherBody })
+        .eq('id', row.id)
+        .eq('sender_id', userId);
+      if (!upErr) encryptedCount++;
+    }
+  }
+  return { encryptedCount, skippedChats };
 }
 
 export async function deleteMessage(messageId) {
@@ -666,14 +746,19 @@ export async function setConversationMuted(conversationId, userId, isMuted) {
   if (error) throw error;
 }
 
-export async function sendAttachment({ conversationId, file, caption = '', replyToId = null, viewOnce = false }) {
+export async function sendAttachment({ conversationId, file, caption = '', replyToId = null, viewOnce = false, peerId = '' }) {
   requireConversationId(conversationId);
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Sign in again to send a file.');
   const form = new FormData();
   form.set('conversationId', conversationId);
   form.set('file', file);
-  if (caption) form.set('caption', caption);
+  if (caption) {
+    const { body: wireCaption } = peerId
+      ? await encryptMessageText(conversationId, peerId, caption)
+      : { body: caption };
+    form.set('caption', wireCaption);
+  }
   if (isUuid(replyToId)) form.set('replyToId', replyToId);
   form.set('viewOnce', viewOnce ? 'true' : 'false');
 
