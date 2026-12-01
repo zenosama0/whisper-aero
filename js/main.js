@@ -5,14 +5,14 @@ import {
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
-} from './e2ee.js?v=33';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=33';
+} from './e2ee.js?v=34';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=34';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=33';
+} from './media.js?v=34';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -31,7 +31,7 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=33';
+} from './native.js?v=34';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,
@@ -112,7 +112,41 @@ let pendingSharedText = '';
 let pendingNativeCameraPhoto = null;
 let availableAppUpdate = null;
 let dismissedUpdateVersion = '';
+let isExplicitSignOut = false;
+let recoveringSessionPromise = null;
+let lastFailedRefreshToken = '';
 const typingTimers = new Map();
+
+async function syncNewerNativeSessionToWeb() {
+  if (!isNativeApp()) return null;
+  if (recoveringSessionPromise) return recoveringSessionPromise;
+  recoveringSessionPromise = (async () => {
+    try {
+      const stored = getNativeStoredSession();
+      if (!stored?.accessToken || !stored?.refreshToken) return null;
+      if (stored.refreshToken === lastFailedRefreshToken) return null;
+      const { data } = await api.getSession();
+      const webSess = data?.session || null;
+      const webExp = Number(webSess?.expires_at || 0);
+      const nativeExp = Number(stored.expiresAt || 0);
+      if (webSess && nativeExp <= webExp + 10 && webSess.refresh_token === stored.refreshToken) {
+        return webSess;
+      }
+      if (!webSess || nativeExp > webExp + 10) {
+        const restored = await api.setSessionTokens(stored.accessToken, stored.refreshToken).catch(() => null);
+        const sess = restored?.data?.session || null;
+        if (sess?.user) return sess;
+        lastFailedRefreshToken = stored.refreshToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      recoveringSessionPromise = null;
+    }
+  })();
+  return recoveringSessionPromise;
+}
 
 function compareVersions(a, b) {
   const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -565,6 +599,7 @@ async function resumeSync({ forceChatId = '' } = {}) {
   lastResumeSyncAt = now;
   resumePromise = (async () => {
     try {
+      await syncNewerNativeSessionToWeb();
       startRealtime(state.user.id, getRealtimeHandlers());
       if (state.activeChatId) {
         joinConversationTyping(state.activeChatId, state.user.id, handleRemoteTyping);
@@ -941,7 +976,27 @@ async function enterCloud(user) {
       return;
     }
 
-    const profileData = await api.getProfile(user.id);
+    let profileData = null;
+    const profCacheKey = `whisper-profile-cache:${user.id}`;
+    try {
+      profileData = await api.getProfile(user.id);
+      try {
+        localStorage.setItem(profCacheKey, JSON.stringify(profileData));
+      } catch {}
+    } catch (profErr) {
+      const status = Number(profErr?.status || 0);
+      const isAuthErr = status === 401 || status === 403 || /jwt|token|expired|unauthorized/i.test(String(profErr?.message || ''));
+      if (!isAuthErr) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(profCacheKey) || 'null');
+          if (cached?.username) {
+            profileData = cached;
+            showToast('Slow or offline connection — retrying…');
+          }
+        } catch {}
+      }
+      if (!profileData) throw profErr;
+    }
     activeUserId = user.id;
     state.user = {
       id: user.id,
@@ -998,6 +1053,7 @@ async function enterCloud(user) {
 }
 
 async function handleSignOut() {
+  isExplicitSignOut = true;
   try {
     stopRealtime();
     lockE2eeInMemory();
@@ -1009,6 +1065,8 @@ async function handleSignOut() {
     showAuth('login');
   } catch (error) {
     showToast(error.message || 'Sign-out failed');
+  } finally {
+    isExplicitSignOut = false;
   }
 }
 
@@ -2338,20 +2396,31 @@ async function bootstrap() {
   appShell.style.display = 'none';
   authGate.classList.add('hidden');
 
-  api.onAuthStateChange((event, session) => {
+  api.onAuthStateChange(async (event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       isRecoveryFlow = true;
       showAuth('recovery');
     } else if (event === 'SIGNED_OUT') {
+      if (!isExplicitSignOut && isNativeApp()) {
+        const recovered = await syncNewerNativeSessionToWeb();
+        if (recovered?.user) {
+          enterCloud(recovered.user);
+          pushNativeSession(recovered);
+          return;
+        }
+      }
       stopRealtime();
       lockE2eeInMemory();
-      clearNativeSession();
+      if (isExplicitSignOut) {
+        clearNativeSession();
+      }
       activeUserId = null;
       enteringUserId = null;
       isRecoveryFlow = false;
       resetState();
       showAuth('login');
     } else if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.user) {
+      lastFailedRefreshToken = '';
       if (isRecoveryFlow) {
         showAuth('recovery');
       } else {
@@ -2362,12 +2431,13 @@ async function bootstrap() {
   });
 
   try {
+    const syncedSess = await syncNewerNativeSessionToWeb();
     const { data, error } = await api.getSession();
-    if (error) throw error;
-    let activeUser = data?.session?.user || null;
-    if (!activeUser && isNativeAndroid()) {
+    if (error && !syncedSess) throw error;
+    let activeUser = syncedSess?.user || data?.session?.user || null;
+    if (!activeUser && isNativeApp()) {
       const stored = getNativeStoredSession();
-      if (stored?.accessToken && stored?.refreshToken) {
+      if (stored?.accessToken && stored?.refreshToken && stored.refreshToken !== lastFailedRefreshToken) {
         const restored = await api.setSessionTokens(stored.accessToken, stored.refreshToken).catch(() => null);
         activeUser = restored?.data?.session?.user || restored?.data?.user || null;
       }

@@ -3,8 +3,8 @@ import {
   getE2eeStatus,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=33';
-import { searchEmojis } from '../emoji.js?v=33';
+} from '../e2ee.js?v=34';
+import { searchEmojis } from '../emoji.js?v=34';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -18,7 +18,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=33';
+} from '../native.js?v=34';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,

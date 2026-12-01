@@ -100,15 +100,22 @@ object SessionStore {
             }
 
             synchronized(lock) {
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val existingUserId = prefs.getString(KEY_USER_ID, "") ?: ""
+                val existingExpires = prefs.getLong(KEY_EXPIRES, 0L)
+                val keepNewerTokens = existingUserId == userId && existingExpires > 0 && expiresAt > 0 && expiresAt < existingExpires
+                val editor = prefs.edit()
                     .putString(KEY_URL, supabaseUrl)
                     .putString(KEY_ANON, anonKey)
-                    .putString(KEY_ACCESS, accessToken)
-                    .putString(KEY_REFRESH, refreshToken)
-                    .putLong(KEY_EXPIRES, expiresAt)
                     .putString(KEY_USER_ID, userId)
                     .putString(KEY_CHATS, chatsObj.toString())
-                    .apply()
+                if (!keepNewerTokens) {
+                    editor
+                        .putString(KEY_ACCESS, accessToken)
+                        .putString(KEY_REFRESH, refreshToken)
+                        .putLong(KEY_EXPIRES, expiresAt)
+                }
+                editor.apply()
             }
             touchLastSeenNow(context)
         } catch (_: Exception) {

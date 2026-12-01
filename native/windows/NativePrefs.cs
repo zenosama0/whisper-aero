@@ -164,13 +164,19 @@ public static class NativePrefs
                 }
             }
 
+            var keepNewerTokens = existing != null
+                && existing.UserId == userId
+                && existing.ExpiresAt > 0
+                && expiresAt > 0
+                && expiresAt < existing.ExpiresAt;
+
             var session = new StoredSession
             {
                 SupabaseUrl = supabaseUrl,
                 AnonKey = anonKey,
-                AccessToken = accessToken,
-                RefreshToken = refreshToken,
-                ExpiresAt = expiresAt,
+                AccessToken = keepNewerTokens ? existing!.AccessToken : accessToken,
+                RefreshToken = keepNewerTokens ? existing!.RefreshToken : refreshToken,
+                ExpiresAt = keepNewerTokens ? existing!.ExpiresAt : expiresAt,
                 UserId = userId,
                 Chats = chats,
                 LastSeenIso = existing?.UserId == userId ? existing.LastSeenIso : DateTimeOffset.UtcNow.ToString("O"),

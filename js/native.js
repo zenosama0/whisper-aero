@@ -49,6 +49,9 @@ export function getNativeStoredSession() {
       const raw = window.WhisperNative.getStoredSession();
       return raw ? JSON.parse(raw) : null;
     }
+    if (isNativeWindows()) {
+      return window.__WHISPER_WINDOWS_STATE__?.storedSession || null;
+    }
   } catch {
     // Ignore
   }

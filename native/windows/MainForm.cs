@@ -239,6 +239,7 @@ public sealed class MainForm : Form
     {
         if (_webView.CoreWebView2 == null) return;
         var appVer = Application.ProductVersion.Split('+')[0];
+        var sess = NativePrefs.LoadSession();
         var payload = JsonSerializer.Serialize(new
         {
             platform = "windows",
@@ -246,6 +247,13 @@ public sealed class MainForm : Form
             notificationsGranted = true,
             launchOnStartup = NativePrefs.IsStartupEnabled(),
             minimizeToTray = _prefs.MinimizeToTray,
+            storedSession = sess == null ? null : new
+            {
+                accessToken = sess.AccessToken,
+                refreshToken = sess.RefreshToken,
+                expiresAt = sess.ExpiresAt,
+                userId = sess.UserId,
+            },
         });
         _ = _webView.CoreWebView2.ExecuteScriptAsync(
             $"if(typeof window.WhisperOnNativeState==='function') window.WhisperOnNativeState({payload});");
