@@ -279,9 +279,11 @@ export async function unlockWithPassphrase(passphrase) {
   return getE2eeStatus();
 }
 
-export async function prefetchPeerPublicKeys(peerIds) {
+export async function prefetchPeerPublicKeys(peerIds, { force = false } = {}) {
   if (!supabase || !peerIds?.length) return;
-  const missing = [...new Set(peerIds.filter((id) => id && !peerPubJwkCache.has(id)))];
+  const missing = [
+    ...new Set(peerIds.filter((id) => id && (force || !peerPubJwkCache.get(id)))),
+  ];
   if (!missing.length) return;
   const { data } = await supabase
     .from('user_e2ee_keys')
@@ -289,7 +291,12 @@ export async function prefetchPeerPublicKeys(peerIds) {
     .in('user_id', missing);
   const found = new Map((data || []).map((r) => [r.user_id, r.public_jwk]));
   for (const id of missing) {
-    peerPubJwkCache.set(id, found.get(id) || null);
+    const jwk = found.get(id);
+    if (jwk) {
+      peerPubJwkCache.set(id, jwk);
+    } else {
+      peerPubJwkCache.delete(id);
+    }
   }
 }
 
@@ -297,14 +304,19 @@ export function canEncryptForPeer(peerId) {
   return Boolean(myPrivateKey && peerId && peerPubJwkCache.get(peerId));
 }
 
-async function getConversationKey(conversationId, peerId) {
+async function getConversationKey(conversationId, peerId, { forceRefresh = false } = {}) {
   if (!conversationId || !peerId || !myPrivateKey) return null;
   const cacheKey = `${conversationId}:${peerId}`;
-  if (convKeyCache.has(cacheKey)) return convKeyCache.get(cacheKey);
+  if (forceRefresh) {
+    convKeyCache.delete(cacheKey);
+    peerPubJwkCache.delete(peerId);
+  } else if (convKeyCache.has(cacheKey)) {
+    return convKeyCache.get(cacheKey);
+  }
 
   let peerJwk = peerPubJwkCache.get(peerId);
-  if (peerJwk === undefined) {
-    await prefetchPeerPublicKeys([peerId]);
+  if (!peerJwk) {
+    await prefetchPeerPublicKeys([peerId], { force: true });
     peerJwk = peerPubJwkCache.get(peerId);
   }
   if (!peerJwk) return null;
@@ -368,17 +380,30 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
   const iv = fromB64Url(rest.slice(0, sep));
   const ct = fromB64Url(rest.slice(sep + 1));
 
-  const aesKey = await getConversationKey(conversationId, peerId);
+  let aesKey = await getConversationKey(conversationId, peerId);
+  if (!aesKey) {
+    aesKey = await getConversationKey(conversationId, peerId, { forceRefresh: true });
+  }
   if (!aesKey) return '🔒 Encrypted message (key unavailable)';
 
-  try {
+  const tryDecrypt = async (key) => {
     const plainBuf = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv, additionalData: textEnc.encode(conversationId) },
-      aesKey,
+      key,
       ct,
     );
     return textDec.decode(plainBuf);
+  };
+
+  try {
+    return await tryDecrypt(aesKey);
   } catch {
+    try {
+      const freshKey = await getConversationKey(conversationId, peerId, { forceRefresh: true });
+      if (freshKey) return await tryDecrypt(freshKey);
+    } catch {
+      // Fall through to fallback label
+    }
     return '🔒 Encrypted message (unable to decrypt)';
   }
 }

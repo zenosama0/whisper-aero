@@ -1,5 +1,5 @@
 import * as api from '../api.js';
-import { canEncryptForPeer } from '../e2ee.js?v=35';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=36';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=35';
+} from '../native.js?v=36';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=35';
+} from '../media.js?v=36';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -310,6 +310,11 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
   updatePeerHeader();
   updateTypingBanner();
   renderChats();
+  if (c.peerId && !canEncryptForPeer(c.peerId)) {
+    prefetchPeerPublicKeys([c.peerId], { force: true }).then(() => {
+      if (state.activeChatId === c.id) updatePeerHeader();
+    }).catch(() => {});
+  }
 
   const needsSync =
     c.loaded &&

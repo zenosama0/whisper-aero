@@ -5,14 +5,14 @@ import {
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
-} from './e2ee.js?v=35';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=35';
+} from './e2ee.js?v=36';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=36';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=35';
+} from './media.js?v=36';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -31,7 +31,7 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=35';
+} from './native.js?v=36';
 import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js';
 import {
   getActiveChat,

@@ -1,1 +1,1 @@
-import './js/main.js?v=35';
+import './js/main.js?v=36';
