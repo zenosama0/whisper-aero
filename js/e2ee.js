@@ -279,7 +279,9 @@ export async function initE2eeForUser(userId) {
     }
   }
 
+  let wasNewlyGenerated = false;
   if (!myKeyEntries.length) {
+    wasNewlyGenerated = true;
     const fresh = await generateEcdhJwkPair();
     saveLocalKeypair(userId, fresh.publicJwk, fresh.privateJwk, local?.previousKeys || []);
     local = loadLocalKeypair(userId);
@@ -288,11 +290,21 @@ export async function initE2eeForUser(userId) {
 
   myFingerprint = await computeFingerprint(myKeyEntries[0].publicJwk);
 
-  const [{ data: backupRow }] = await Promise.all([
-    supabase.from('user_e2ee_backups').select('user_id').eq('user_id', userId).maybeSingle(),
-    publishMyPublicKeys().catch(() => {}),
-  ]);
-  hasCloudBackup = Boolean(backupRow);
+  const backupSync = supabase
+    .from('user_e2ee_backups')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+    .then(({ data }) => {
+      if (currentUserId === userId) hasCloudBackup = Boolean(data);
+    })
+    .catch(() => {});
+
+  if (wasNewlyGenerated) {
+    await publishMyPublicKeys().catch(() => {});
+  } else {
+    void Promise.all([backupSync, publishMyPublicKeys().catch(() => {})]);
+  }
 
   return getE2eeStatus();
 }

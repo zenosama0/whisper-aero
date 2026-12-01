@@ -111,10 +111,14 @@ class BubbleActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        val initialDark = getSharedPreferences("whisper_ui_prefs", MODE_PRIVATE).getBoolean("is_dark", false)
+        val initialBg = Color.parseColor(if (initialDark) "#202B29" else "#EEF6F8")
         rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#EEF6F8"))
+            setBackgroundColor(initialBg)
         }
-        webView = WebView(this)
+        webView = WebView(this).apply {
+            setBackgroundColor(initialBg)
+        }
         rootContainer.addView(
             webView,
             FrameLayout.LayoutParams(
@@ -149,6 +153,7 @@ class BubbleActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             useWideViewPort = true
             loadWithOverviewMode = true
+            cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = userAgentString.replace("; wv", "")
         }
 
@@ -180,7 +185,9 @@ class BubbleActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 if (!initialChatDelivered && activeChatId.isNotBlank() && activeChatId != "whisper-preview") {
                     initialChatDelivered = true
-                    openChatInWeb(activeChatId)
+                    if (!(url ?: "").contains("chat=")) {
+                        openChatInWeb(activeChatId)
+                    }
                 }
                 deliverPendingCameraPhotoIfAny()
             }
@@ -495,10 +502,11 @@ class BubbleActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setTheme(theme: String?) {
             val isDark = theme == "dark"
+            getSharedPreferences("whisper_ui_prefs", MODE_PRIVATE).edit().putBoolean("is_dark", isDark).apply()
             runOnUiThread {
-                rootContainer.setBackgroundColor(
-                    Color.parseColor(if (isDark) "#202B29" else "#EEF6F8"),
-                )
+                val bg = Color.parseColor(if (isDark) "#202B29" else "#EEF6F8")
+                rootContainer.setBackgroundColor(bg)
+                webView.setBackgroundColor(bg)
             }
         }
     }

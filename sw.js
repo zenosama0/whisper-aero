@@ -1,11 +1,11 @@
-const CACHE = 'whisper-shell-v41';
+const CACHE = 'whisper-shell-v42';
 const FILES = [
   './',
   './index.html',
-  './styles.css?v=41',
-  './auth.css?v=41',
-  './overrides.css?v=41',
-  './app.js?v=41',
+  './styles.css?v=42',
+  './auth.css?v=42',
+  './overrides.css?v=42',
+  './app.js?v=42',
   './app-config.js',
   './manifest.webmanifest',
   './icon.svg',
@@ -13,18 +13,18 @@ const FILES = [
   './icon-192.png',
   './icon-512.png',
   './js/config.js',
-  './js/e2ee.js?v=41',
-  './js/emoji.js?v=41',
-  './js/media.js?v=41',
-  './js/native.js?v=41',
+  './js/e2ee.js?v=42',
+  './js/emoji.js?v=42',
+  './js/media.js?v=42',
+  './js/native.js?v=42',
   './js/utils.js',
   './js/state.js',
-  './js/api.js?v=41',
-  './js/realtime.js?v=41',
-  './js/viewOnce.js?v=41',
-  './js/ui/chat.js?v=41',
-  './js/ui/modals.js?v=41',
-  './js/main.js?v=41',
+  './js/api.js?v=42',
+  './js/realtime.js?v=42',
+  './js/viewOnce.js?v=42',
+  './js/ui/chat.js?v=42',
+  './js/ui/modals.js?v=42',
+  './js/main.js?v=42',
 ];
 
 self.addEventListener('install', (event) => {
@@ -47,6 +47,45 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/version.json')) return;
+
+  if (
+    event.request.mode === 'navigate'
+    || url.pathname.endsWith('/')
+    || url.pathname.endsWith('/index.html')
+  ) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match('./index.html');
+      const networkPromise = fetch('./index.html', { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.ok) cache.put('./index.html', res.clone());
+          return res;
+        })
+        .catch(() => null);
+      return cached || (await networkPromise) || new Response('Offline', { status: 503 });
+    })());
+    return;
+  }
+
+  const isImmutableAsset = url.search.includes('v=')
+    || /\.(png|svg|webmanifest)$/i.test(url.pathname)
+    || url.pathname.endsWith('/app-config.js');
+
+  if (isImmutableAsset) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      try {
+        const res = await fetch(event.request, { cache: 'no-cache' });
+        if (res && res.ok) cache.put(event.request, res.clone());
+        return res;
+      } catch {
+        return caches.match('./index.html');
+      }
+    })());
+    return;
+  }
 
   event.respondWith(
     fetch(event.request, { cache: 'no-cache' })

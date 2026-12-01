@@ -1,19 +1,19 @@
 import { config, configured, supabase } from './config.js';
-import * as api from './api.js?v=41';
+import * as api from './api.js?v=42';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=41';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=41';
+} from './e2ee.js?v=42';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=42';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=41';
+} from './media.js?v=42';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=41';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=41';
+} from './native.js?v=42';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=42';
 import {
   getActiveChat,
   getChat,
@@ -63,7 +63,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=41';
+} from './ui/chat.js?v=42';
 import {
   closeAvatarLightbox,
   closeWorkspacePanel,
@@ -77,7 +77,7 @@ import {
   openRequestsPage,
   openSettingsPage,
   refreshRequestsPageIfOpen,
-} from './ui/modals.js?v=41';
+} from './ui/modals.js?v=42';
 import {
   $,
   $$,
@@ -135,6 +135,7 @@ function readWebStoredSessionMeta() {
     const sess = parsed?.currentSession || parsed?.session || parsed;
     if (!sess?.access_token || !sess?.refresh_token) return null;
     return {
+      userId: String(sess.user?.id || ''),
       accessToken: sess.access_token,
       refreshToken: sess.refresh_token,
       expiresAt: Number(sess.expires_at || 0),
@@ -142,6 +143,103 @@ function readWebStoredSessionMeta() {
   } catch {
     return null;
   }
+}
+
+const INBOX_CACHE_PREFIX = 'whisper-inbox-cache:';
+let inboxCacheTimer = 0;
+
+function sanitizeCachedMsg(m) {
+  if (!m) return null;
+  const copy = {
+    id: m.id,
+    conversationId: m.conversationId,
+    senderId: m.senderId,
+    from: m.from,
+    text: m.text,
+    createdAt: m.createdAt,
+    time: m.time,
+    editedAt: m.editedAt || null,
+    deletedAt: m.deletedAt || null,
+    replyToId: m.replyToId || null,
+    replyPreview: m.replyPreview || null,
+    reactions: Array.isArray(m.reactions) ? m.reactions : [],
+    file: m.file
+      ? {
+          id: m.file.id,
+          name: m.file.name,
+          size: m.file.size,
+          type: m.file.type,
+          isViewOnce: Boolean(m.file.isViewOnce),
+          viewedAt: m.file.viewedAt || null,
+        }
+      : null,
+  };
+  return copy;
+}
+
+function saveInboxCache(userId) {
+  if (!userId || !Array.isArray(state.chats)) return;
+  try {
+    const compact = state.chats.slice(0, 40).map((c, idx) => {
+      const keepMessages = Boolean(c.loaded) && (c.id === state.activeChatId || idx < 3);
+      return {
+        id: c.id,
+        peerId: c.peerId,
+        name: c.name,
+        username: c.username,
+        about: c.about || '',
+        avatar: c.avatar || '',
+        avatarPath: c.avatarPath || '',
+        lastSeen: c.lastSeen || null,
+        unread: Number(c.unread) || 0,
+        muted: Boolean(c.muted),
+        favorite: Boolean(c.favorite),
+        lastReadAt: c.lastReadAt || null,
+        latestMessage: sanitizeCachedMsg(c.latestMessage),
+        loaded: keepMessages,
+        messages: keepMessages
+          ? (c.messages || []).slice(-25).map(sanitizeCachedMsg).filter(Boolean)
+          : [],
+      };
+    });
+    localStorage.setItem(`${INBOX_CACHE_PREFIX}${userId}`, JSON.stringify(compact));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function scheduleSaveInboxCache(userId) {
+  if (!userId) return;
+  if (inboxCacheTimer) clearTimeout(inboxCacheTimer);
+  inboxCacheTimer = setTimeout(() => {
+    inboxCacheTimer = 0;
+    saveInboxCache(userId);
+  }, 400);
+}
+
+function loadInboxCache(userId) {
+  if (!userId) return [];
+  try {
+    const raw = localStorage.getItem(`${INBOX_CACHE_PREFIX}${userId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((c) => ({
+      ...c,
+      messages: Array.isArray(c.messages) ? c.messages : [],
+      loaded: Boolean(c.loaded && Array.isArray(c.messages) && c.messages.length),
+      sharedMedia: [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function clearInboxCache(userId) {
+  if (!userId) return;
+  try {
+    localStorage.removeItem(`${INBOX_CACHE_PREFIX}${userId}`);
+  } catch {}
 }
 
 async function syncNewerNativeSessionToWeb() {
@@ -681,6 +779,7 @@ async function refreshInbox({ preserveActive = true } = {}) {
 
       renderChats();
       pushNativeSession();
+      scheduleSaveInboxCache(state.user.id);
       refreshRequestsPageIfOpen();
       if (state.activeChatId) {
         updatePeerHeader();
@@ -769,6 +868,7 @@ async function handleMessageRealtime(payload) {
     }
 
     renderChats();
+    scheduleSaveInboxCache(state.user.id);
     if (state.activeChatId === chat.id) {
       const nearBottom = isMessagesNearBottom($('#messages'));
       renderMessages({
@@ -786,6 +886,7 @@ async function handleMessageRealtime(payload) {
       };
     }
     renderChats();
+    scheduleSaveInboxCache(state.user.id);
     if (state.activeChatId === chat.id) renderMessages({ preserveScroll: true });
   }
 }
@@ -1020,62 +1121,89 @@ async function enterCloud(user) {
   if (!user?.id || user.id === activeUserId || user.id === enteringUserId) return;
   enteringUserId = user.id;
   try {
-    const mfaStatus = await api.getMfaStatus();
-    if (mfaStatus.nextLevel === 'aal2' && mfaStatus.currentLevel !== 'aal2' && mfaStatus.totpFactors.length) {
-      pendingMfaFactorId = mfaStatus.totpFactors[0].id;
-      mfaUseBackup = false;
-      showAuth('mfa');
-      return;
-    }
-
-    let profileData = null;
     const profCacheKey = `whisper-profile-cache:${user.id}`;
+    let cachedProfile = null;
     try {
-      profileData = await api.getProfile(user.id);
+      const parsed = JSON.parse(localStorage.getItem(profCacheKey) || 'null');
+      if (parsed?.username) cachedProfile = parsed;
+    } catch {}
+
+    const applyUserProfile = (profileData) => {
+      activeUserId = user.id;
+      state.user = {
+        id: user.id,
+        name: profileData.display_name,
+        username: profileData.username,
+        about: profileData.about || '',
+        theme: state.user.theme || 'aero',
+        avatar: profileData.avatar || '',
+      };
+      updateUserBadge();
+      hideBootSplash();
+      authGate.classList.add('hidden');
+      appShell.style.display = 'flex';
+      document.body.classList.add('authenticated');
+      setTheme(state.user.theme);
+    };
+
+    if (cachedProfile) {
+      applyUserProfile(cachedProfile);
+      if (!state.chats.length) {
+        const cachedChats = loadInboxCache(user.id);
+        if (cachedChats.length) {
+          state.chats = cachedChats;
+          renderChats();
+        }
+      }
+      void (async () => {
+        try {
+          const mfaStatus = await api.getMfaStatus();
+          if (mfaStatus.nextLevel === 'aal2' && mfaStatus.currentLevel !== 'aal2' && mfaStatus.totpFactors.length) {
+            pendingMfaFactorId = mfaStatus.totpFactors[0].id;
+            mfaUseBackup = false;
+            activeUserId = null;
+            showAuth('mfa');
+            return;
+          }
+          const fresh = await api.getProfile(user.id);
+          try {
+            localStorage.setItem(profCacheKey, JSON.stringify(fresh));
+          } catch {}
+          if (activeUserId === user.id) applyUserProfile(fresh);
+        } catch {}
+      })();
+    } else {
+      const mfaStatus = await api.getMfaStatus();
+      if (mfaStatus.nextLevel === 'aal2' && mfaStatus.currentLevel !== 'aal2' && mfaStatus.totpFactors.length) {
+        pendingMfaFactorId = mfaStatus.totpFactors[0].id;
+        mfaUseBackup = false;
+        showAuth('mfa');
+        return;
+      }
+
+      const profileData = await api.getProfile(user.id);
       try {
         localStorage.setItem(profCacheKey, JSON.stringify(profileData));
       } catch {}
-    } catch (profErr) {
-      const status = Number(profErr?.status || 0);
-      const isAuthErr = status === 401 || status === 403 || /jwt|token|expired|unauthorized/i.test(String(profErr?.message || ''));
-      if (!isAuthErr) {
-        try {
-          const cached = JSON.parse(localStorage.getItem(profCacheKey) || 'null');
-          if (cached?.username) {
-            profileData = cached;
-            showToast('Slow or offline connection — retrying…');
-          }
-        } catch {}
-      }
-      if (!profileData) throw profErr;
+      applyUserProfile(profileData);
     }
-    activeUserId = user.id;
-    state.user = {
-      id: user.id,
-      name: profileData.display_name,
-      username: profileData.username,
-      about: profileData.about || '',
-      theme: state.user.theme || 'aero',
-      avatar: profileData.avatar || '',
-    };
-    updateUserBadge();
-    hideBootSplash();
-    authGate.classList.add('hidden');
-    appShell.style.display = 'flex';
-    document.body.classList.add('authenticated');
-    setTheme(state.user.theme);
 
     await initE2eeForUser(user.id).catch(() => {});
-    await refreshInbox({ preserveActive: false });
+    window.WhisperSaveInboxCache = () => {
+      if (state.user?.id) scheduleSaveInboxCache(state.user.id);
+    };
+    await refreshInbox({ preserveActive: true });
     if (pendingChatId) {
       const targetId = pendingChatId;
       pendingChatId = '';
       if (getChat(targetId)) {
-        await selectChat(targetId, { allowInBubble: true });
+        await selectChat(targetId, { allowInBubble: true, forceSync: true });
       }
       if (!isBubbleWindow()) {
         history.replaceState(null, '', window.location.pathname);
       }
+    } else if (state.activeChatId) {
+      syncChatMessages(state.activeChatId).catch(() => {});
     }
     if (!isNativeApp() && 'Notification' in window && Notification.permission === 'granted') {
       api.registerWebPush().catch(() => {});
@@ -1107,6 +1235,7 @@ async function handleSignOut() {
   try {
     stopRealtime();
     lockE2eeInMemory();
+    clearInboxCache(activeUserId);
     clearNativeSession();
     await api.signOut();
     activeUserId = null;
@@ -2440,8 +2569,51 @@ async function bootstrap() {
     return;
   }
 
-  appShell.style.display = 'none';
-  authGate.classList.add('hidden');
+  const webMeta = readWebStoredSessionMeta();
+  let paintedOptimistically = false;
+  if (webMeta?.userId) {
+    try {
+      const cachedProf = JSON.parse(localStorage.getItem(`whisper-profile-cache:${webMeta.userId}`) || 'null');
+      if (cachedProf?.username) {
+        state.user = {
+          id: webMeta.userId,
+          name: cachedProf.display_name,
+          username: cachedProf.username,
+          about: cachedProf.about || '',
+          theme: state.user.theme || 'aero',
+          avatar: cachedProf.avatar || '',
+        };
+        const cachedChats = loadInboxCache(webMeta.userId);
+        if (cachedChats.length) {
+          state.chats = cachedChats;
+          renderChats();
+        }
+        updateUserBadge();
+        hideBootSplash();
+        authGate.classList.add('hidden');
+        appShell.style.display = 'flex';
+        document.body.classList.add('authenticated');
+        setTheme(state.user.theme);
+        if (pendingChatId && getChat(pendingChatId)) {
+          state.activeChatId = pendingChatId;
+          $('#empty-state')?.classList.add('hidden');
+          $('#thread')?.classList.remove('hidden');
+          if (window.innerWidth <= 700 || isBubbleWindow()) {
+            $('#conversation')?.classList.add('mobile-open');
+          }
+          updatePeerHeader();
+          renderChats();
+          renderMessages({ forceBottom: true });
+        }
+        paintedOptimistically = true;
+      }
+    } catch {}
+  }
+
+  if (!paintedOptimistically) {
+    appShell.style.display = 'none';
+    authGate.classList.add('hidden');
+  }
 
   const bootGuard = setTimeout(() => {
     if (!bootSplash?.classList.contains('hidden')) {

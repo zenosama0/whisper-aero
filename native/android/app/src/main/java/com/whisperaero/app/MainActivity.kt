@@ -158,10 +158,14 @@ class MainActivity : AppCompatActivity() {
         }
         pendingSharedText = extractSharedText(intent)
 
+        val initialDark = getSharedPreferences("whisper_ui_prefs", MODE_PRIVATE).getBoolean("is_dark", false)
+        val initialBg = Color.parseColor(if (initialDark) "#202B29" else "#EEF6F8")
         rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#EEF6F8"))
+            setBackgroundColor(initialBg)
         }
-        webView = WebView(this)
+        webView = WebView(this).apply {
+            setBackgroundColor(initialBg)
+        }
         rootContainer.addView(
             webView,
             FrameLayout.LayoutParams(
@@ -1026,10 +1030,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setTheme(theme: String?) {
             val isDark = theme == "dark"
+            getSharedPreferences("whisper_ui_prefs", MODE_PRIVATE).edit().putBoolean("is_dark", isDark).apply()
             runOnUiThread {
                 val statusColor = if (isDark) Color.parseColor("#202B29") else Color.parseColor("#EEF6F8")
                 val navColor = if (isDark) Color.parseColor("#17201E") else Color.parseColor("#FFFFFF")
                 rootContainer.setBackgroundColor(statusColor)
+                webView.setBackgroundColor(statusColor)
                 @Suppress("DEPRECATION")
                 window.statusBarColor = statusColor
                 @Suppress("DEPRECATION")

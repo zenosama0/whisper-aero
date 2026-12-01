@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=41';
+import * as api from '../api.js?v=42';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=41';
-import { searchEmojis } from '../emoji.js?v=41';
+} from '../e2ee.js?v=42';
+import { searchEmojis } from '../emoji.js?v=42';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=41';
+} from '../native.js?v=42';
 import {
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
@@ -36,7 +36,7 @@ import {
   state,
 } from '../state.js';
 import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js';
-import { renderChats, selectChat } from './chat.js?v=41';
+import { renderChats, selectChat } from './chat.js?v=42';
 
 const PANEL_CONFIGS = {
   requests: { pageId: '#requests-page', tabId: '#requests-tab' },

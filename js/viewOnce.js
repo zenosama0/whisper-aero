@@ -1,4 +1,4 @@
-import { fetchViewOnceBlob } from './api.js?v=41';
+import { fetchViewOnceBlob } from './api.js?v=42';
 import { state } from './state.js';
 import { $, esc, openModal, showToast } from './utils.js';
 
