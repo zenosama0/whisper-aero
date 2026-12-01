@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=43';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=43';
+import * as api from '../api.js?v=44';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=44';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=43';
+} from '../native.js?v=44';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=43';
+} from '../media.js?v=44';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -44,10 +44,19 @@ import {
   safeImageUrl,
   showToast,
 } from '../utils.js';
-import { openViewOnceMedia } from '../viewOnce.js?v=43';
+import { openViewOnceMedia } from '../viewOnce.js?v=44';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
+
+function streakBadgeHtml(streak) {
+  if (!streak || Number(streak.count) < 3) return '';
+  const lit = Boolean(streak.lit);
+  const title = lit
+    ? `${streak.count}-day streak active`
+    : `${streak.count}-day streak · Both send a message today to keep it lit`;
+  return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.4 3.2-1.5 5.3-3 7-1.7 1.9-3 3.8-3 6.5A6 6 0 0 0 12 21.5a6 6 0 0 0 6-6c0-3.7-2.2-6.5-3.8-8.3-.5 1.7-1.6 2.7-2.7 3.1.8-2.4.9-5.3.5-8.3Z"/></svg><span>${Number(streak.count)}</span></span>`;
+}
 
 export function isMessagesNearBottom(box = $('#messages'), threshold = 110) {
   if (!box) return true;
@@ -76,7 +85,153 @@ export function updateScrollBottomBtn() {
 let callbacks = {
   onChatSelected: null,
   onRefreshInbox: null,
+  onEditNickname: null,
 };
+
+const MANUAL_UNREAD_KEY = 'whisper-manual-unread-v1';
+function getManualUnreadSet() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MANUAL_UNREAD_KEY) || '[]');
+    if (Array.isArray(raw)) return new Set(raw.map(String));
+  } catch {}
+  return new Set();
+}
+function setManualUnread(chatId, flag) {
+  if (!chatId) return;
+  const set = getManualUnreadSet();
+  if (flag) set.add(String(chatId));
+  else set.delete(String(chatId));
+  try {
+    localStorage.setItem(MANUAL_UNREAD_KEY, JSON.stringify([...set]));
+  } catch {}
+}
+
+export function closeChatItemMenu(fromPop = false) {
+  const existing = document.querySelector('.chat-context-backdrop');
+  if (!existing) return;
+  existing.remove();
+  if (!fromPop) popUiLayer();
+}
+
+function openChatItemMenu(chat, anchorRect) {
+  if (!chat) return;
+  closeChatItemMenu();
+  pushUiLayer('chat-item-menu');
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'chat-context-backdrop';
+  backdrop.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  const menu = document.createElement('div');
+  menu.className = 'chat-context-menu';
+  menu.setAttribute('role', 'menu');
+  const displayName = getDisplayName(chat);
+  const showBubbleBtn = isNativeAndroid() && !isBubbleWindow();
+  const isUnread = Number(chat.unread) > 0;
+
+  menu.innerHTML = `
+    <div class="chat-context-title">${esc(displayName)}</div>
+    <button type="button" data-chat-ctx="unread" role="menuitem">
+      <span>${isUnread ? 'Mark as read' : 'Mark as unread'}</span>
+    </button>
+    <button type="button" data-chat-ctx="favorite" role="menuitem">
+      <span>${chat.favorite ? 'Remove favorite' : 'Add to favorites'}</span>
+    </button>
+    <button type="button" data-chat-ctx="mute" role="menuitem">
+      <span>${chat.muted ? 'Unmute notifications' : 'Mute notifications'}</span>
+    </button>
+    <button type="button" data-chat-ctx="nickname" role="menuitem">
+      <span>Edit nickname</span>
+    </button>
+    ${showBubbleBtn ? `
+      <button type="button" data-chat-ctx="bubble" role="menuitem">
+        <span>Pop out bubble</span>
+      </button>
+    ` : ''}
+    <button type="button" class="danger" data-chat-ctx="unfriend" role="menuitem">
+      <span>Remove friend</span>
+    </button>
+  `;
+
+  backdrop.append(menu);
+  document.body.append(backdrop);
+
+  const rect = menu.getBoundingClientRect();
+  const pad = 12;
+  const left = Math.max(pad, Math.min(window.innerWidth - rect.width - pad, (anchorRect?.left || 24) + 12));
+  let top = (anchorRect?.bottom || 120) + 6;
+  if (top + rect.height > window.innerHeight - pad) {
+    top = Math.max(pad, (anchorRect?.top || window.innerHeight / 2) - rect.height - 6);
+  }
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+
+  const openedAt = performance.now();
+  let dismissed = false;
+  backdrop.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.chat-context-menu')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (dismissed || performance.now() - openedAt < 140) return;
+    dismissed = true;
+    closeChatItemMenu();
+  });
+
+  menu.querySelectorAll('[data-chat-ctx]').forEach((btn) => {
+    btn.onclick = async () => {
+      const action = btn.dataset.chatCtx;
+      haptic(10);
+      closeChatItemMenu();
+      if (action === 'unread') {
+        if (isUnread) {
+          chat.unread = 0;
+          setManualUnread(chat.id, false);
+          renderChats();
+          api.markConversationRead(chat.id, state.user.id).then((ts) => {
+            if (ts) chat.lastReadAt = ts;
+          }).catch(() => {});
+        } else {
+          chat.unread = 1;
+          setManualUnread(chat.id, true);
+          renderChats();
+        }
+      } else if (action === 'favorite') {
+        try {
+          await api.setConversationFavorite(chat.id, !chat.favorite);
+          chat.favorite = !chat.favorite;
+          renderChats();
+          updatePeerHeader();
+          showToast(chat.favorite ? 'Added to favorites' : 'Removed from favorites');
+        } catch (err) {
+          showToast(err.message || 'Could not update favorite');
+        }
+      } else if (action === 'mute') {
+        try {
+          await api.setConversationMuted(chat.id, !chat.muted);
+          chat.muted = !chat.muted;
+          renderChats();
+          updatePeerHeader();
+          showToast(chat.muted ? 'Notifications muted' : 'Notifications unmuted');
+        } catch (err) {
+          showToast(err.message || 'Could not update mute');
+        }
+      } else if (action === 'nickname') {
+        callbacks.onEditNickname?.(chat);
+      } else if (action === 'bubble') {
+        openNativeChatBubble(chat.id, displayName, chat.avatar || '');
+      } else if (action === 'unfriend') {
+        if (!window.confirm(`Remove ${displayName} from your friends?`)) return;
+        try {
+          await api.removeFriend(chat.peerId);
+          await callbacks.onRefreshInbox?.();
+          showToast('Friend removed');
+        } catch (err) {
+          showToast(err.message || 'Could not remove friend');
+        }
+      }
+    };
+  });
+}
 
 let lastBubbleTap = { id: '', time: 0 };
 
@@ -101,8 +256,12 @@ export function renderChats() {
     return tB - tA;
   });
 
+  const manualUnread = getManualUnreadSet();
   const q = state.query.trim().toLowerCase();
   const items = sorted.filter((c) => {
+    if (manualUnread.has(c.id) && (!c.unread || c.unread <= 0) && c.id !== state.activeChatId) {
+      c.unread = 1;
+    }
     const displayName = getDisplayName(c);
     const matchesQuery =
       !q
@@ -136,7 +295,7 @@ export function renderChats() {
               </div>
               <div class="chat-main">
                 <div class="chat-row">
-                  <span class="chat-name"><span class="chat-name-text">${esc(displayName)}</span>${c.muted ? MUTE_SVG : ''}</span>
+                  <span class="chat-name"><span class="chat-name-text">${esc(displayName)}</span>${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}</span>
                   <span class="chat-time">${esc(m?.time || '')}</span>
                 </div>
                 <div class="chat-row">
@@ -151,7 +310,55 @@ export function renderChats() {
     : '<div class="empty-list">No conversations match this view.</div>';
 
   list.querySelectorAll('[data-chat]').forEach((el) => {
-    el.onclick = () => selectChat(el.dataset.chat);
+    const chatId = el.dataset.chat;
+    const chatObj = getChat(chatId);
+    let pressTimer = 0;
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+    let longPressFired = false;
+
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (chatObj) openChatItemMenu(chatObj, el.getBoundingClientRect());
+    });
+
+    el.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || !chatObj) return;
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = t.clientY;
+      moved = false;
+      longPressFired = false;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        if (moved) return;
+        longPressFired = true;
+        haptic(20);
+        openChatItemMenu(chatObj, el.getBoundingClientRect());
+      }, 420);
+    }, { passive: true });
+
+    el.addEventListener('touchmove', (e) => {
+      if (!pressTimer || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (Math.abs(t.clientX - startX) > 12 || Math.abs(t.clientY - startY) > 12) {
+        moved = true;
+        clearTimeout(pressTimer);
+      }
+    }, { passive: true });
+
+    el.addEventListener('touchend', () => clearTimeout(pressTimer), { passive: true });
+    el.addEventListener('touchcancel', () => clearTimeout(pressTimer), { passive: true });
+
+    el.onclick = (e) => {
+      if (longPressFired) {
+        longPressFired = false;
+        e.preventDefault();
+        return;
+      }
+      selectChat(chatId);
+    };
   });
 
   const badge = $('#request-count');
@@ -175,7 +382,7 @@ export function updatePeerHeader() {
     peerAvatar.style.backgroundColor = c.color;
   }
   const online = state.onlineUsers.has(c.peerId);
-  $('#peer-name').innerHTML = `<span class="peer-name-text">${esc(displayName)}</span>${c.muted ? MUTE_SVG : ''}`;
+  $('#peer-name').innerHTML = `<span class="peer-name-text">${esc(displayName)}</span>${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}`;
   $('#peer-status').innerHTML = `<i style="background:${online ? '#43b581' : '#94a1a5'}"></i> ${esc(formatLastSeen(c.lastSeenAt, online))}${canEncryptForPeer(c.peerId) ? E2EE_LOCK_SVG : ''}`;
 
   const detAvatar = $('#details-avatar');
@@ -337,6 +544,7 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
     await syncChatMessages(c.id, { reloadSharedMedia: true });
   }
 
+  setManualUnread(c.id, false);
   const wasUnread = c.unread > 0;
   const lastReadAtBefore = c.lastReadAt || '';
   if (c.unread > 0) {
@@ -488,13 +696,14 @@ function openMessageMenu(msg, chat, anchorRect) {
   const backdrop = document.createElement('div');
   backdrop.className = 'msg-context-backdrop';
   backdrop.addEventListener('contextmenu', (e) => e.preventDefault());
-  backdrop.addEventListener('pointerdown', (e) => e.preventDefault());
-  backdrop.addEventListener('mousedown', (e) => e.preventDefault());
 
-  // Keep the top chat header unblurred above the backdrop
+  // Keep the top chat header unblurred above the blur layer while catching taps everywhere
   const headerRect = $('.chat-header')?.getBoundingClientRect();
   const minTop = headerRect ? Math.max(8, Math.round(headerRect.bottom)) : 8;
-  backdrop.style.top = `${minTop}px`;
+  const blurLayer = document.createElement('div');
+  blurLayer.className = 'msg-backdrop-blur';
+  blurLayer.style.top = `${minTop}px`;
+  backdrop.append(blurLayer);
 
   const previewText = msg.file
     ? `${msg.file.isViewOnce ? '1× View once · ' : ''}${msg.file.name}${msg.text ? ` — ${msg.text}` : ''}`
@@ -545,8 +754,8 @@ function openMessageMenu(msg, chat, anchorRect) {
   backdrop.append(menu);
   document.body.append(backdrop);
 
-  // Measure and clamp strictly within the backdrop container below the header (above open keyboard)
-  const bdRect = backdrop.getBoundingClientRect();
+  // Measure and clamp strictly within the blur container below the header (above open keyboard)
+  const bdRect = blurLayer.getBoundingClientRect();
   const rect = menu.getBoundingClientRect();
   const vv = window.visualViewport;
   const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
@@ -561,7 +770,7 @@ function openMessageMenu(msg, chat, anchorRect) {
   top = Math.max(pad, top);
 
   menu.style.left = `${Math.round(left)}px`;
-  menu.style.top = `${Math.round(top)}px`;
+  menu.style.top = `${Math.round(minTop + top)}px`;
 
   const onKey = (e) => {
     if (e.key === 'Escape') {
@@ -572,18 +781,21 @@ function openMessageMenu(msg, chat, anchorRect) {
   };
   document.addEventListener('keydown', onKey);
 
+  const openedAt = performance.now();
   let dismissed = false;
-  const dismissMenu = (e) => {
-    if (e.target !== backdrop || dismissed) return;
-    dismissed = true;
-    if (e.cancelable) e.preventDefault();
+  backdrop.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.msg-react-bar, .msg-action-bar, .msg-spotlight-bubble')) {
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
     e.stopPropagation();
+    if (dismissed || performance.now() - openedAt < 140) return;
+    dismissed = true;
     closeMessageMenu();
     document.removeEventListener('keydown', onKey);
     restoreKeyboardIfNeeded();
-  };
-  backdrop.addEventListener('touchend', dismissMenu, { passive: false });
-  backdrop.addEventListener('click', dismissMenu);
+  });
 
   menu.querySelectorAll('[data-menu-react]').forEach((btn) => {
     let reacted = false;
@@ -799,13 +1011,19 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     const isSeen = mine && c.peerLastReadAt && m.createdAt && new Date(c.peerLastReadAt) >= new Date(m.createdAt);
     const ticks = mine ? (m.pending ? '⏳' : isSeen ? '✓✓' : '✓') : '';
     const showMeta = !clusterNext || Boolean(m.editedAt) || Boolean(m.pending);
-    const avatarHtml = mine ? '' : (clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup(c, 'mini-avatar'));
+    const avatarHtml = mine
+      ? `<span class="cozy-mine-avatar">${clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup(state.user, 'mini-avatar')}</span>`
+      : (clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup(c, 'mini-avatar'));
+    const cozyHeadHtml = !clusterPrev
+      ? `<div class="msg-cozy-head"><strong class="msg-cozy-author">${esc(mine ? (state.user.name || state.user.username) : peerDisplayName)}</strong><span class="msg-cozy-time">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''}</span></div>`
+      : '';
 
     chunks.push(`
       <div class="message-row ${mine ? 'mine' : 'theirs'} ${clusterPrev ? 'cluster-prev' : ''} ${clusterNext ? 'cluster-next' : ''} ${isMatch ? 'search-row-match' : ''}" data-msg-id="${esc(m.id)}">
         <span class="swipe-reply-hint" aria-hidden="true">↩</span>
         ${avatarHtml}
         <div class="message-wrap">
+          ${cozyHeadHtml}
           ${bodyHtml}
           ${reactionsHtml ? `<div class="message-reactions">${reactionsHtml}</div>` : ''}
           ${showMeta ? `<div class="message-meta">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''} ${ticks}</div>` : ''}

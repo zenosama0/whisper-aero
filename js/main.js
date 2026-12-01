@@ -1,19 +1,19 @@
 import { config, configured, supabase } from './config.js';
-import * as api from './api.js?v=43';
+import * as api from './api.js?v=44';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=43';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=43';
+} from './e2ee.js?v=44';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=44';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=43';
+} from './media.js?v=44';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,13 +32,15 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=43';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=43';
+} from './native.js?v=44';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=44';
 import {
   getActiveChat,
   getChat,
+  getCustomThemeById,
   getDisplayName,
   getEffectiveChatTheme,
+  isThemeDark,
   resetState,
   setChatDraft,
   state,
@@ -47,6 +49,7 @@ import {
 import {
   clearComposeContext,
   clearPendingAttachment,
+  closeChatItemMenu,
   closeChatSearch,
   closeMessageMenu,
   initChatUI,
@@ -63,10 +66,12 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=43';
+} from './ui/chat.js?v=44';
 import {
+  HOME_TABS,
   closeAvatarLightbox,
   closeWorkspacePanel,
+  getActiveHomeTab,
   getActiveWorkspacePanel,
   openAvatarLightbox,
   openChatThemeModal,
@@ -76,8 +81,10 @@ import {
   openProfileModal,
   openRequestsPage,
   openSettingsPage,
+  preloadHomePanels,
   refreshRequestsPageIfOpen,
-} from './ui/modals.js?v=43';
+  setHomeTab,
+} from './ui/modals.js?v=44';
 import {
   $,
   $$,
@@ -195,6 +202,8 @@ function saveInboxCache(userId) {
         muted: Boolean(c.muted),
         favorite: Boolean(c.favorite),
         lastReadAt: c.lastReadAt || null,
+        streak: c.streak || null,
+        streakDayMask: c.streakDayMask || null,
         latestMessage: sanitizeCachedMsg(c.latestMessage),
         loaded: keepMessages,
         messages: keepMessages
@@ -288,18 +297,20 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function showUpdateBanner(version) {
+function showUpdateBanner(version, { isQuickWebUpdate = false } = {}) {
   const banner = $('#update-banner');
   const textEl = $('#update-banner-text');
   const progEl = $('#update-banner-progress');
   const barEl = $('#update-banner-bar');
   const btn = $('#update-banner-btn');
   if (!banner || !textEl || !btn) return;
-  textEl.textContent = `Whisper v${version} is available`;
+  textEl.textContent = isQuickWebUpdate
+    ? `New update ready (v${version})`
+    : `App update v${version} available`;
   if (progEl) progEl.classList.add('hidden');
   if (barEl) barEl.style.width = '0%';
   btn.disabled = false;
-  btn.textContent = isNativeApp() ? 'Update' : 'Reload';
+  btn.textContent = isQuickWebUpdate ? 'Apply update' : 'Update app';
   banner.classList.remove('hidden');
 }
 
@@ -313,16 +324,26 @@ async function checkAppUpdate({ manual = false } = {}) {
     }
     const data = await res.json();
     const latest = String(data?.version || '').trim();
-    const installed = getNativeAppVersion() || window.WHISPER_VERSION || '';
-    if (!latest || !installed) return;
-    if (compareVersions(latest, installed) > 0) {
-      availableAppUpdate = { version: latest, installed };
+    const webVersion = window.WHISPER_VERSION || '';
+    const nativeInstalled = getNativeAppVersion() || '';
+    const minNative = String(data?.minNativeVersion || '').trim();
+    const needsNativeInstaller = isNativeApp() && (
+      Boolean(data?.requiresApk)
+      || (Boolean(minNative && nativeInstalled) && compareVersions(minNative, nativeInstalled) > 0)
+    );
+    const needsWebUpdate = Boolean(latest && webVersion && compareVersions(latest, webVersion) > 0);
+    if (!latest) return;
+
+    if (needsNativeInstaller || needsWebUpdate) {
+      availableAppUpdate = { version: latest, minNativeVersion: minNative, needsNativeInstaller };
       if (manual || dismissedUpdateVersion !== latest) {
-        showUpdateBanner(latest);
+        showUpdateBanner(latest, { isQuickWebUpdate: !needsNativeInstaller });
       }
-      if (manual) showToast(`Update v${latest} is ready`);
+      if (manual) {
+        showToast(needsNativeInstaller ? `App update v${latest} is ready` : `In-place update v${latest} is ready`);
+      }
     } else if (manual) {
-      showToast(`You're on the latest version (v${installed})`);
+      showToast(`You're on the latest version (v${webVersion || nativeInstalled})`);
     }
   } catch {
     if (manual) showToast('Could not check for updates right now');
@@ -557,15 +578,49 @@ function closeDetailsPanel(fromPop = false) {
   if (!fromPop && window.innerWidth <= 1050) popUiLayer();
 }
 
+const THEME_CLASS_LIST = [
+  'theme-aero',
+  'theme-minimal',
+  'theme-dark',
+  'theme-amoled',
+  'theme-nord',
+  'theme-rosepine',
+  'theme-ios',
+  'theme-discord',
+  'theme-material',
+  'theme-custom',
+];
+
 function setTheme(theme) {
-  state.user.theme = theme;
-  localStorage.setItem('whisper-theme', theme);
-  document.body.classList.toggle('dark', theme === 'dark');
-  document.body.classList.toggle('minimal', theme === 'minimal');
-  const toggle = $('#theme-toggle');
-  if (toggle) toggle.innerHTML = theme === 'dark' ? SUN_ICON : MOON_ICON;
+  let target = String(theme || 'aero');
+  let custom = null;
+  if (target.startsWith('custom:')) {
+    custom = getCustomThemeById(target);
+    if (!custom) target = 'aero';
+  }
+
+  state.user.theme = target;
+  localStorage.setItem('whisper-theme', target);
+
+  const dark = isThemeDark(target);
+  document.body.classList.remove(...THEME_CLASS_LIST);
+  document.body.classList.toggle('dark', dark);
+  document.body.classList.toggle('minimal', target === 'minimal');
+  document.body.classList.add(custom ? 'theme-custom' : `theme-${target}`);
+
+  const rootStyle = document.documentElement.style;
+  if (custom) {
+    rootStyle.setProperty('--custom-app-bg', custom.appBg || '');
+    rootStyle.setProperty('--custom-panel-bg', custom.panelBg || '');
+    rootStyle.setProperty('--custom-accent', custom.accent || '');
+  } else {
+    rootStyle.removeProperty('--custom-app-bg');
+    rootStyle.removeProperty('--custom-panel-bg');
+    rootStyle.removeProperty('--custom-accent');
+  }
+
   applyChatTheme();
-  syncNativeTheme(theme);
+  syncNativeTheme(dark ? 'dark' : 'aero');
 }
 
 function authNotice(message, isError = false) {
@@ -820,6 +875,8 @@ async function handleMessageRealtime(payload) {
 
     if (chat.loaded) upsertMessage(chat.id, msg);
     chat.latestMessage = msg;
+    api.recordStreakActivity(chat, msg.senderId, msg.createdAt, state.user.id);
+    if (state.activeChatId === chat.id) updatePeerHeader();
 
     if (msg.file && !msg.file.isViewOnce && (msg.file.type?.startsWith('image/') || msg.file.type?.startsWith('video/'))) {
       chat.sharedMedia = [msg.file, ...(chat.sharedMedia || []).filter((x) => x.id !== msg.file.id)];
@@ -1192,6 +1249,12 @@ async function enterCloud(user) {
     window.WhisperSaveInboxCache = () => {
       if (state.user?.id) scheduleSaveInboxCache(state.user.id);
     };
+    preloadHomePanels({
+      onRefreshInbox: () => refreshInbox({ preserveActive: true }),
+      onThemeChange: setTheme,
+      onChatThemeChange: () => applyChatTheme(),
+      onSignOut: handleSignOut,
+    });
     await refreshInbox({ preserveActive: true });
     if (pendingChatId) {
       const targetId = pendingChatId;
@@ -1337,6 +1400,8 @@ async function handleSendText() {
     pending: true,
   };
   upsertMessage(c.id, optimistic);
+  api.recordStreakActivity(c, state.user.id, nowIso, state.user.id);
+  updatePeerHeader();
   renderChats();
   renderMessages();
 
@@ -1392,6 +1457,10 @@ function wireEvents() {
       }
     },
     onRefreshInbox: () => refreshInbox(),
+    onEditNickname: (chatObj) => openNicknameModal(chatObj, () => {
+      renderChats();
+      updatePeerHeader();
+    }),
   });
 
   $('#auth-switch').onclick = async () => {
@@ -2021,7 +2090,10 @@ function wireEvents() {
       });
     }
   };
-  $('#theme-toggle').onclick = () => setTheme(state.user.theme === 'dark' ? 'aero' : 'dark');
+  const themeToggleBtn = $('#theme-toggle');
+  if (themeToggleBtn) {
+    themeToggleBtn.onclick = () => setTheme(state.user.theme === 'dark' ? 'aero' : 'dark');
+  }
 
   $('#peer-avatar')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -2294,6 +2366,16 @@ function wireEvents() {
   const sidebarSearchBox = $('#sidebar-searchbox');
   if (sidebarSearchToggle && sidebarSearchBox) {
     sidebarSearchToggle.onclick = () => {
+      if (getActiveWorkspacePanel()) {
+        closeWorkspacePanel();
+        if (sidebarSearchBox.classList.contains('hidden')) {
+          sidebarSearchBox.classList.remove('hidden');
+          sidebarSearchToggle.classList.add('is-active');
+          sidebarSearchToggle.setAttribute('aria-expanded', 'true');
+          $('#search')?.focus();
+          return;
+        }
+      }
       const opening = sidebarSearchBox.classList.contains('hidden');
       sidebarSearchBox.classList.toggle('hidden', !opening);
       sidebarSearchToggle.classList.toggle('is-active', opening);
@@ -2309,6 +2391,86 @@ function wireEvents() {
         sidebarSearchToggle.blur();
       }
     };
+  }
+
+  const homePager = $('#home-pager');
+  const homeTrack = $('#home-pager-track');
+  if (homePager && homeTrack) {
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    let swipeStartAt = 0;
+    let swipeAxis = '';
+    let swipeBaseIdx = 0;
+    let swipeLastDx = 0;
+
+    homePager.addEventListener('touchstart', (e) => {
+      if (window.innerWidth > 700 || e.touches.length !== 1) return;
+      if ($('#conversation')?.classList.contains('mobile-open') || $('#modal')?.open) return;
+      if (e.target.closest('input[type="range"], input[type="color"], .msg-context-backdrop, .chat-context-backdrop')) return;
+      const t = e.touches[0];
+      swipeStartX = t.clientX;
+      swipeStartY = t.clientY;
+      swipeStartAt = performance.now();
+      swipeAxis = '';
+      swipeLastDx = 0;
+      swipeBaseIdx = Math.max(0, HOME_TABS.indexOf(getActiveHomeTab()));
+    }, { passive: true });
+
+    homePager.addEventListener('touchmove', (e) => {
+      if (window.innerWidth > 700 || e.touches.length !== 1 || !swipeStartAt) return;
+      if (swipeAxis === 'y') return;
+      const t = e.touches[0];
+      const dx = t.clientX - swipeStartX;
+      const dy = t.clientY - swipeStartY;
+      if (!swipeAxis) {
+        if (Math.hypot(dx, dy) < 12) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          swipeAxis = 'y';
+          return;
+        }
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+          swipeAxis = 'x';
+          homeTrack.style.transition = 'none';
+        } else {
+          swipeAxis = 'y';
+          return;
+        }
+      }
+      swipeLastDx = dx;
+      const w = homePager.clientWidth || window.innerWidth || 1;
+      const atStart = swipeBaseIdx === 0 && dx > 0;
+      const atEnd = swipeBaseIdx === HOME_TABS.length - 1 && dx < 0;
+      const effectiveDx = (atStart || atEnd) ? dx * 0.28 : dx;
+      const pct = -(swipeBaseIdx * 25) + (effectiveDx / w) * 25;
+      homeTrack.style.transform = `translate3d(${pct}%, 0, 0)`;
+    }, { passive: true });
+
+    const finishPagerSwipe = () => {
+      if (!swipeStartAt) return;
+      const wasX = swipeAxis === 'x';
+      const dx = swipeLastDx;
+      const dt = Math.max(1, performance.now() - swipeStartAt);
+      swipeStartAt = 0;
+      swipeAxis = '';
+      swipeLastDx = 0;
+      if (!wasX) return;
+      homeTrack.style.transition = '';
+      const w = homePager.clientWidth || window.innerWidth || 1;
+      const velocity = Math.abs(dx) / dt;
+      let nextIdx = swipeBaseIdx;
+      if ((dx < -w * 0.22 || (dx < -28 && velocity > 0.35)) && swipeBaseIdx < HOME_TABS.length - 1) {
+        nextIdx = swipeBaseIdx + 1;
+      } else if ((dx > w * 0.22 || (dx > 28 && velocity > 0.35)) && swipeBaseIdx > 0) {
+        nextIdx = swipeBaseIdx - 1;
+      }
+      setHomeTab(HOME_TABS[nextIdx]);
+    };
+
+    homePager.addEventListener('touchend', finishPagerSwipe, { passive: true });
+    homePager.addEventListener('touchcancel', finishPagerSwipe, { passive: true });
+    window.addEventListener('resize', () => {
+      setHomeTab(getActiveHomeTab(), { fromPop: true });
+    });
   }
 
   $('#search').oninput = (e) => {
@@ -2349,6 +2511,10 @@ function wireEvents() {
     }
     if (document.querySelector('.chat-more-backdrop')) {
       closeChatMoreMenu(true);
+      return;
+    }
+    if (document.querySelector('.chat-context-backdrop')) {
+      closeChatItemMenu(true);
       return;
     }
     if (document.querySelector('.msg-context-backdrop')) {
@@ -2442,15 +2608,18 @@ function wireEvents() {
   $('#update-banner-btn')?.addEventListener('click', async () => {
     const ver = availableAppUpdate?.version;
     if (!ver) return;
-    if (isNativeAndroid()) {
-      const url = `https://github.com/zenosama0/whisper-aero/releases/download/v${encodeURIComponent(ver)}/Whisper-Android.apk`;
-      startNativeAppUpdate(url, ver);
-      return;
-    }
-    if (isNativeWindows()) {
-      const url = `https://github.com/zenosama0/whisper-aero/releases/download/v${encodeURIComponent(ver)}/Whisper.exe`;
-      startNativeAppUpdate(url, ver);
-      return;
+    if (availableAppUpdate?.needsNativeInstaller) {
+      const releaseTag = availableAppUpdate.minNativeVersion || ver;
+      if (isNativeAndroid()) {
+        const url = `https://github.com/zenosama0/whisper-aero/releases/download/v${encodeURIComponent(releaseTag)}/Whisper-Android.apk`;
+        startNativeAppUpdate(url, releaseTag);
+        return;
+      }
+      if (isNativeWindows()) {
+        const url = `https://github.com/zenosama0/whisper-aero/releases/download/v${encodeURIComponent(releaseTag)}/Whisper.exe`;
+        startNativeAppUpdate(url, releaseTag);
+        return;
+      }
     }
     try {
       if ('caches' in window) {
@@ -2514,6 +2683,10 @@ function wireEvents() {
       closeChatMoreMenu();
       return true;
     }
+    if (document.querySelector('.chat-context-backdrop')) {
+      closeChatItemMenu();
+      return true;
+    }
     if (document.querySelector('.msg-context-backdrop')) {
       closeMessageMenu();
       return true;
@@ -2557,6 +2730,7 @@ async function bootstrap() {
     document.body.classList.add('bubble-mode');
   }
   setTheme(state.user.theme || 'aero');
+  document.body.classList.toggle('frosted-bars', Boolean(state.frostedGlass));
   applyChatTheme();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

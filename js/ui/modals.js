@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=43';
+import * as api from '../api.js?v=44';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=43';
-import { searchEmojis } from '../emoji.js?v=43';
+} from '../e2ee.js?v=44';
+import { searchEmojis } from '../emoji.js?v=44';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,24 +19,34 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=43';
+} from '../native.js?v=44';
 import {
+  BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
+  deleteCustomTheme,
   getDisplayName,
   getEffectiveChatTheme,
   resetChatTheme,
   resetPerChatTheme,
+  saveCustomTheme,
   setChatTheme,
   setDoubleTapEmoji,
   setFriendNickname,
+  setFrostedGlass,
   setPerChatTheme,
   setReactionPalette,
   state,
 } from '../state.js';
 import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js';
-import { renderChats, selectChat } from './chat.js?v=43';
+import { renderChats, selectChat } from './chat.js?v=44';
+
+export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
+let activeHomeTab = 'chats';
+let peoplePanelRendered = false;
+let settingsPanelRendered = false;
+let settingsHandlersCache = null;
 
 const PANEL_CONFIGS = {
   requests: { pageId: '#requests-page', tabId: '#requests-tab' },
@@ -47,7 +57,12 @@ const PANEL_CONFIGS = {
 let lastRequestsTab = 'incoming';
 let lastRefreshCb = null;
 
+export function getActiveHomeTab() {
+  return activeHomeTab;
+}
+
 export function getActiveWorkspacePanel() {
+  if (activeHomeTab !== 'chats') return activeHomeTab;
   for (const [key, cfg] of Object.entries(PANEL_CONFIGS)) {
     const el = $(cfg.pageId);
     if (el && !el.classList.contains('hidden')) return key;
@@ -55,30 +70,51 @@ export function getActiveWorkspacePanel() {
   return null;
 }
 
-function activateWorkspacePanel(key) {
-  const hadPanel = Boolean(getActiveWorkspacePanel());
+function syncHomePagerTrack(tabKey) {
+  const track = $('#home-pager-track');
+  if (!track) return;
+  const idx = Math.max(0, HOME_TABS.indexOf(tabKey));
+  if (window.innerWidth <= 700) {
+    track.style.transform = `translate3d(-${idx * 25}%, 0, 0)`;
+  } else {
+    track.style.transform = '';
+  }
+}
+
+export function setHomeTab(tabKey, { fromPop = false } = {}) {
+  const next = HOME_TABS.includes(tabKey) ? tabKey : 'chats';
+  const prev = activeHomeTab;
+  activeHomeTab = next;
+
+  $('#chats-tab')?.classList.toggle('selected', next === 'chats');
   Object.entries(PANEL_CONFIGS).forEach(([k, cfg]) => {
     const el = $(cfg.pageId);
     const tab = $(cfg.tabId);
-    const active = k === key;
+    const active = k === next;
     el?.classList.toggle('hidden', !active);
     tab?.classList.toggle('selected', active);
   });
-  $('#chats-tab')?.classList.remove('selected');
-  $('.workspace')?.classList.add('panel-open');
-  $('.workspace')?.classList.toggle('settings-open', key === 'settings');
-  if (!hadPanel) pushUiLayer(key);
+
+  $('.workspace')?.classList.toggle('panel-open', next !== 'chats');
+  $('.workspace')?.classList.toggle('settings-open', next === 'settings');
+  syncHomePagerTrack(next);
+
+  if (!fromPop) {
+    if (prev === 'chats' && next !== 'chats') {
+      pushUiLayer(next);
+    } else if (prev !== 'chats' && next === 'chats') {
+      popUiLayer();
+    }
+  }
+}
+
+function activateWorkspacePanel(key) {
+  setHomeTab(key);
 }
 
 export function closeWorkspacePanel(fromPop = false) {
-  if (!getActiveWorkspacePanel()) return;
-  Object.values(PANEL_CONFIGS).forEach((cfg) => {
-    $(cfg.pageId)?.classList.add('hidden');
-    $(cfg.tabId)?.classList.remove('selected');
-  });
-  $('.workspace')?.classList.remove('panel-open', 'settings-open');
-  $('#chats-tab')?.classList.add('selected');
-  if (!fromPop) popUiLayer();
+  if (activeHomeTab === 'chats') return;
+  setHomeTab('chats', { fromPop });
 }
 
 export function closeAvatarLightbox(fromPop = false) {
@@ -135,13 +171,12 @@ function panelBackButtonHtml() {
   `;
 }
 
-export function openRequestsPage(activeTab = lastRequestsTab, onRefreshInbox = lastRefreshCb) {
+export function renderRequestsContent(activeTab = lastRequestsTab, onRefreshInbox = lastRefreshCb) {
   lastRequestsTab = activeTab === 'outgoing' ? 'outgoing' : 'incoming';
   if (onRefreshInbox) lastRefreshCb = onRefreshInbox;
 
   const page = $('#requests-page');
   if (!page) return;
-  activateWorkspacePanel('requests');
 
   const incoming = state.incomingRequests || [];
   const outgoing = state.outgoingRequests || [];
@@ -187,7 +222,7 @@ export function openRequestsPage(activeTab = lastRequestsTab, onRefreshInbox = l
   page.querySelector('[data-panel-back]').onclick = () => closeWorkspacePanel();
 
   page.querySelectorAll('[data-req-tab]').forEach((btn) => {
-    btn.onclick = () => openRequestsPage(btn.dataset.reqTab, onRefreshInbox);
+    btn.onclick = () => renderRequestsContent(btn.dataset.reqTab, onRefreshInbox);
   });
 
   page.querySelectorAll('[data-accept]').forEach((btn) => {
@@ -237,17 +272,21 @@ export function openRequestsPage(activeTab = lastRequestsTab, onRefreshInbox = l
   });
 }
 
-export function refreshRequestsPageIfOpen() {
-  if (getActiveWorkspacePanel() === 'requests') {
-    openRequestsPage(lastRequestsTab, lastRefreshCb);
-  }
+export function openRequestsPage(activeTab = lastRequestsTab, onRefreshInbox = lastRefreshCb) {
+  renderRequestsContent(activeTab, onRefreshInbox);
+  activateWorkspacePanel('requests');
 }
 
-export function openPeoplePage(onRefreshInbox = lastRefreshCb) {
+export function refreshRequestsPageIfOpen() {
+  renderRequestsContent(lastRequestsTab, lastRefreshCb);
+}
+
+export function renderPeopleContent(onRefreshInbox = lastRefreshCb) {
   if (onRefreshInbox) lastRefreshCb = onRefreshInbox;
   const page = $('#people-page');
   if (!page) return;
-  activateWorkspacePanel('people');
+  if (peoplePanelRendered && page.querySelector('#people-search')) return;
+  peoplePanelRendered = true;
 
   page.innerHTML = `
     <div class="settings-page-inner">
@@ -393,7 +432,14 @@ export function openPeoplePage(onRefreshInbox = lastRefreshCb) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(lookup, 220);
   };
-  if (window.innerWidth > 700) setTimeout(() => input?.focus(), 30);
+}
+
+export function openPeoplePage(onRefreshInbox = lastRefreshCb) {
+  renderPeopleContent(onRefreshInbox);
+  activateWorkspacePanel('people');
+  if (window.innerWidth > 700) {
+    setTimeout(() => $('#people-search')?.focus(), 30);
+  }
 }
 
 function prepareAvatarUpload(file) {
@@ -765,10 +811,18 @@ function compressWallpaperImage(file) {
   });
 }
 
-export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSignOut }) {
+export async function renderSettingsContent({ onThemeChange, onChatThemeChange, onSignOut } = {}) {
+  if (onThemeChange || onChatThemeChange || onSignOut) {
+    settingsHandlersCache = { onThemeChange, onChatThemeChange, onSignOut };
+  }
+  const handlers = settingsHandlersCache || {};
+  onThemeChange = handlers.onThemeChange;
+  onChatThemeChange = handlers.onChatThemeChange;
+  onSignOut = handlers.onSignOut;
+
   const page = $('#settings-page');
   if (!page) return;
-  activateWorkspacePanel('settings');
+  settingsPanelRendered = true;
 
   const palette = state.reactionPalette?.length ? state.reactionPalette : [...DEFAULT_REACTION_PALETTE];
   const doubleTap = state.doubleTapEmoji || DEFAULT_DOUBLE_TAP_EMOJI;
@@ -788,12 +842,31 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
       <div class="settings-card">
         <div class="settings-card-title">Appearance &amp; alerts</div>
         <div class="settings-row">
-          <span>Appearance</span>
-          <select id="theme-select" class="field" style="width:135px;padding:8px">
-            <option value="aero">Windows Aero</option>
-            <option value="minimal">Minimal</option>
-            <option value="dark">Dark mode</option>
+          <span>Theme</span>
+          <select id="theme-select" class="field" style="width:190px;padding:8px">
+            <optgroup label="Themes">
+              ${BUILT_IN_THEMES.standard.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}
+            </optgroup>
+            <optgroup label="Complete overhauls">
+              ${BUILT_IN_THEMES.overhauls.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}
+            </optgroup>
+            ${state.customThemes?.length ? `
+              <optgroup label="Custom themes">
+                ${state.customThemes.map((t) => `<option value="custom:${esc(t.id)}">${esc(t.name)}</option>`).join('')}
+              </optgroup>
+            ` : ''}
           </select>
+        </div>
+        <div class="settings-row">
+          <span>Frosted glass bars<small>Blur behind top and bottom bars</small></span>
+          <input type="checkbox" id="frosted-toggle" ${state.frostedGlass ? 'checked' : ''}>
+        </div>
+        <div class="settings-row">
+          <span>Custom theme<small>Colors and wallpaper</small></span>
+          <div style="display:flex;gap:6px;flex:none">
+            <button type="button" class="secondary-btn ${String(state.user.theme || '').startsWith('custom:') ? '' : 'hidden'}" id="custom-theme-delete-btn">Delete</button>
+            <button type="button" class="secondary-btn" id="custom-theme-create-btn">Create</button>
+          </div>
         </div>
         <div class="settings-row" id="notify-settings-block">
           ${renderNotificationSettingsInner()}
@@ -943,8 +1016,35 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
   });
 
   const themeSelect = $('#theme-select', page);
+  const customDeleteBtn = $('#custom-theme-delete-btn', page);
   themeSelect.value = state.user.theme;
-  themeSelect.onchange = (e) => onThemeChange?.(e.target.value);
+  themeSelect.onchange = (e) => {
+    const val = e.target.value;
+    onThemeChange?.(val);
+    customDeleteBtn?.classList.toggle('hidden', !String(val || '').startsWith('custom:'));
+  };
+
+  $('#frosted-toggle', page)?.addEventListener('change', (e) => {
+    const enabled = setFrostedGlass(e.target.checked);
+    document.body.classList.toggle('frosted-bars', enabled);
+  });
+
+  $('#custom-theme-create-btn', page)?.addEventListener('click', () => {
+    openCustomThemeStudioModal((created) => {
+      onThemeChange?.(`custom:${created.id}`);
+      renderSettingsContent();
+    });
+  });
+
+  customDeleteBtn?.addEventListener('click', () => {
+    const active = String(state.user.theme || '');
+    if (!active.startsWith('custom:')) return;
+    if (!window.confirm('Delete this custom theme?')) return;
+    deleteCustomTheme(active);
+    onThemeChange?.('aero');
+    renderSettingsContent();
+    showToast('Custom theme deleted');
+  });
 
   $('#sound-toggle', page).onchange = (e) => {
     state.soundEnabled = e.target.checked;
@@ -1494,6 +1594,132 @@ export async function openSettingsPage({ onThemeChange, onChatThemeChange, onSig
   };
 
   refreshSecurityState();
+}
+
+export async function openSettingsPage(handlers = {}) {
+  if (!settingsPanelRendered) {
+    await renderSettingsContent(handlers);
+  } else if (handlers.onThemeChange || handlers.onChatThemeChange || handlers.onSignOut) {
+    settingsHandlersCache = handlers;
+  }
+  activateWorkspacePanel('settings');
+}
+
+export function preloadHomePanels({ onRefreshInbox, onThemeChange, onChatThemeChange, onSignOut } = {}) {
+  if (onRefreshInbox) lastRefreshCb = onRefreshInbox;
+  renderRequestsContent(lastRequestsTab, onRefreshInbox);
+  renderPeopleContent(onRefreshInbox);
+  renderSettingsContent({ onThemeChange, onChatThemeChange, onSignOut });
+  syncHomePagerTrack(activeHomeTab);
+}
+
+export function openCustomThemeStudioModal(onSaved) {
+  let draftBgImage = '';
+  openModal(`
+    <h2>Create custom theme</h2>
+    <p>Pick colors and an optional background image.</p>
+    <label class="field-label" for="ct-name">Theme name</label>
+    <input class="field" id="ct-name" maxlength="32" placeholder="Midnight Mint">
+    <div class="settings-row" style="margin-top:8px">
+      <span>Dark base</span>
+      <input type="checkbox" id="ct-is-dark" checked>
+    </div>
+    <div class="settings-row">
+      <span>App background</span>
+      <input type="color" class="color-swatch-input" id="ct-app-bg" value="#121817">
+    </div>
+    <div class="settings-row">
+      <span>Sidebar &amp; cards</span>
+      <input type="color" class="color-swatch-input" id="ct-panel-bg" value="#1b2422">
+    </div>
+    <div class="settings-row">
+      <span>Accent color</span>
+      <input type="color" class="color-swatch-input" id="ct-accent" value="#5d9b84">
+    </div>
+    <div class="settings-row">
+      <span>Your bubbles</span>
+      <input type="color" class="color-swatch-input" id="ct-mine-bg" value="#4c8c77">
+    </div>
+    <div class="settings-row">
+      <span>Their bubbles</span>
+      <input type="color" class="color-swatch-input" id="ct-theirs-bg" value="#24312e">
+    </div>
+    <div class="settings-row">
+      <span>Wallpaper image<small id="ct-bg-status">Optional</small></span>
+      <div style="display:flex;gap:6px">
+        <input type="file" id="ct-bg-file" accept="image/*" hidden>
+        <button type="button" class="secondary-btn" id="ct-bg-upload">Choose</button>
+        <button type="button" class="secondary-btn hidden" id="ct-bg-clear">Clear</button>
+      </div>
+    </div>
+    <div class="settings-row">
+      <span>Wallpaper dim</span>
+      <input type="range" id="ct-bg-dim" min="0" max="75" value="22" style="width:120px">
+    </div>
+    <div class="modal-actions">
+      <button class="secondary-btn" value="cancel">Cancel</button>
+      <button class="primary-btn" type="button" id="ct-save-btn">Save theme</button>
+    </div>
+  `);
+
+  const darkBox = $('#ct-is-dark');
+  darkBox.onchange = () => {
+    if (darkBox.checked) {
+      $('#ct-app-bg').value = '#121817';
+      $('#ct-panel-bg').value = '#1b2422';
+      $('#ct-theirs-bg').value = '#24312e';
+    } else {
+      $('#ct-app-bg').value = '#eef5f4';
+      $('#ct-panel-bg').value = '#ffffff';
+      $('#ct-theirs-bg').value = '#ffffff';
+    }
+  };
+
+  $('#ct-bg-upload').onclick = () => $('#ct-bg-file').click();
+  $('#ct-bg-file').onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      draftBgImage = await compressWallpaperImage(file);
+      $('#ct-bg-status').textContent = 'Image selected';
+      $('#ct-bg-clear').classList.remove('hidden');
+    } catch (err) {
+      showToast(err.message || 'Could not load image');
+    } finally {
+      e.target.value = '';
+    }
+  };
+  $('#ct-bg-clear').onclick = () => {
+    draftBgImage = '';
+    $('#ct-bg-status').textContent = 'Optional';
+    $('#ct-bg-clear').classList.add('hidden');
+  };
+
+  $('#ct-save-btn').onclick = () => {
+    const name = $('#ct-name').value.trim();
+    if (!name) {
+      showToast('Enter a theme name');
+      return;
+    }
+    try {
+      const created = saveCustomTheme({
+        name,
+        isDark: darkBox.checked,
+        appBg: $('#ct-app-bg').value,
+        panelBg: $('#ct-panel-bg').value,
+        accent: $('#ct-accent').value,
+        mineBg: $('#ct-mine-bg').value,
+        theirsBg: $('#ct-theirs-bg').value,
+        bgImage: draftBgImage,
+        bgDim: Number($('#ct-bg-dim').value) / 100,
+      });
+      closeModal();
+      showToast(`Saved "${created.name}"`);
+      onSaved?.(created);
+    } catch (err) {
+      showToast(err.message || 'Could not save theme');
+    }
+  };
 }
 
 export function openE2eePassphraseModal(onSaved) {

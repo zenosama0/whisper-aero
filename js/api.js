@@ -5,9 +5,61 @@ import {
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=43';
+} from './e2ee.js?v=44';
 import { state } from './state.js';
 import { formatFileSize, formatTime, initials, isUuid } from './utils.js';
+
+function localDateKey(dateOrIso, offsetDays = 0) {
+  const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
+  if (Number.isNaN(d.getTime())) return '';
+  if (offsetDays) d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function computeStreakFromMaskMap(maskMap, nowDate = new Date()) {
+  const map = maskMap && typeof maskMap === 'object' ? maskMap : {};
+  const todayKey = localDateKey(nowDate, 0);
+  const litToday = (Number(map[todayKey]) || 0) === 3;
+  let count = 0;
+  let offset = litToday ? 0 : -1;
+  while (offset >= -365) {
+    const k = localDateKey(nowDate, offset);
+    if ((Number(map[k]) || 0) !== 3) break;
+    count++;
+    offset--;
+  }
+  return { count, lit: litToday && count > 0 };
+}
+
+export function computeStreakFromRows(rows, myUserId, nowDate = new Date()) {
+  const maskMap = {};
+  for (const r of rows || []) {
+    if (r?.deleted_at || !r?.created_at || !r?.sender_id) continue;
+    const k = localDateKey(r.created_at, 0);
+    if (!k) continue;
+    const bit = r.sender_id === myUserId ? 1 : 2;
+    maskMap[k] = (maskMap[k] || 0) | bit;
+  }
+  return {
+    ...computeStreakFromMaskMap(maskMap, nowDate),
+    maskMap,
+  };
+}
+
+export function recordStreakActivity(chat, senderId, createdAt, myUserId) {
+  if (!chat || !senderId || !createdAt || !myUserId) return;
+  const k = localDateKey(createdAt, 0);
+  if (!k) return;
+  if (!chat.streakDayMask || typeof chat.streakDayMask !== 'object') {
+    chat.streakDayMask = {};
+  }
+  const bit = senderId === myUserId ? 1 : 2;
+  chat.streakDayMask[k] = (Number(chat.streakDayMask[k]) || 0) | bit;
+  chat.streak = computeStreakFromMaskMap(chat.streakDayMask);
+}
 
 function requireConversationId(value) {
   if (!isUuid(value)) {
@@ -277,13 +329,30 @@ export async function loadInboxSummary(userId) {
       }
     }
 
-    const { data: recentRows, error: msgError } = await supabase
-      .from('messages')
-      .select('id,conversation_id,sender_id,body,attachment_id,deleted_at,created_at')
-      .in('conversation_id', conversationIds)
-      .order('created_at', { ascending: false })
-      .limit(300);
+    const sixtyDaysAgoIso = new Date(Date.now() - 62 * 86400000).toISOString();
+    const [{ data: recentRows, error: msgError }, { data: streakRows }] = await Promise.all([
+      supabase
+        .from('messages')
+        .select('id,conversation_id,sender_id,body,attachment_id,deleted_at,created_at')
+        .in('conversation_id', conversationIds)
+        .order('created_at', { ascending: false })
+        .limit(300),
+      supabase
+        .from('messages')
+        .select('conversation_id,sender_id,created_at')
+        .in('conversation_id', conversationIds)
+        .is('deleted_at', null)
+        .gte('created_at', sixtyDaysAgoIso)
+        .limit(4000),
+    ]);
     if (msgError) throw msgError;
+
+    const streakRowsByConv = new Map();
+    for (const sr of streakRows || []) {
+      const arr = streakRowsByConv.get(sr.conversation_id) || [];
+      arr.push(sr);
+      streakRowsByConv.set(sr.conversation_id, arr);
+    }
 
     const attachmentIds = [...new Set((recentRows || []).map((m) => m.attachment_id).filter(Boolean))];
     const { data: attachments, error: attError } = attachmentIds.length
@@ -332,6 +401,7 @@ export async function loadInboxSummary(userId) {
         const peer = peerMap.get(row.user_id);
         if (!peer) return null;
         const own = ownMap.get(row.conversation_id);
+        const streakRes = computeStreakFromRows(streakRowsByConv.get(row.conversation_id) || [], userId);
         return {
           id: row.conversation_id,
           peerId: peer.id,
@@ -348,6 +418,8 @@ export async function loadInboxSummary(userId) {
           favorite: Boolean(own?.is_favorite),
           muted: Boolean(own?.is_muted),
           unread: unreadByConv.get(row.conversation_id) || 0,
+          streak: { count: streakRes.count, lit: streakRes.lit },
+          streakDayMask: streakRes.maskMap,
           latestMessage: latestByConv.get(row.conversation_id) || null,
           messages: [],
           hasMore: true,

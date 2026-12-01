@@ -17,7 +17,33 @@ export const CHAT_THEME_PRESETS = [
   { id: 'rose', label: 'Rose Quartz', mineBg: '#a64d79', theirsBg: '#fdf2f7' },
 ];
 
-function computeContrastText(hex) {
+export const BUILT_IN_THEMES = {
+  standard: [
+    { id: 'aero', label: 'Windows Aero', isDark: false },
+    { id: 'minimal', label: 'Minimal Light', isDark: false },
+    { id: 'dark', label: 'Forest Dark', isDark: true },
+    { id: 'amoled', label: 'AMOLED Pitch Black', isDark: true },
+    { id: 'nord', label: 'Nordic Frost', isDark: true },
+    { id: 'rosepine', label: 'Rosé Dusk', isDark: true },
+  ],
+  overhauls: [
+    { id: 'ios', label: 'iOS iMessage (Overhaul)', isDark: false },
+    { id: 'discord', label: 'Discord Cozy (Overhaul)', isDark: true },
+    { id: 'material', label: 'Material You (Overhaul)', isDark: false },
+  ],
+};
+
+function loadSavedCustomThemes() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('whisper-custom-themes-v1') || '[]');
+    if (Array.isArray(raw)) return raw.filter((t) => t && t.id && t.name);
+  } catch {
+    // ignore malformed custom themes
+  }
+  return [];
+}
+
+export function computeContrastText(hex) {
   const clean = String(hex || '').replace('#', '');
   if (!/^[0-9a-f]{6}$/i.test(clean)) return '';
   const r = parseInt(clean.slice(0, 2), 16) / 255;
@@ -93,6 +119,7 @@ function loadSavedDrafts() {
 
 const savedTheme = localStorage.getItem('whisper-theme') || 'aero';
 const savedSound = localStorage.getItem('whisper-sound') !== 'false';
+const savedFrosted = localStorage.getItem('whisper-frosted-glass') === 'true';
 
 export const state = {
   user: {
@@ -116,6 +143,8 @@ export const state = {
   filter: 'all',
   query: '',
   soundEnabled: savedSound,
+  frostedGlass: savedFrosted,
+  customThemes: loadSavedCustomThemes(),
   reactionPalette: loadSavedReactionPalette(),
   doubleTapEmoji: loadSavedDoubleTapEmoji(),
   chatTheme: loadSavedChatTheme(),
@@ -147,6 +176,62 @@ export function setFriendNickname(peerId, nickname) {
   return clean;
 }
 
+export function getCustomThemeById(themeId) {
+  const str = String(themeId || '');
+  if (!str.startsWith('custom:')) return null;
+  const id = str.slice(7);
+  return (state.customThemes || []).find((t) => t.id === id) || null;
+}
+
+export function isThemeDark(themeId) {
+  const str = String(themeId || 'aero');
+  if (str.startsWith('custom:')) {
+    return Boolean(getCustomThemeById(str)?.isDark);
+  }
+  const all = [...BUILT_IN_THEMES.standard, ...BUILT_IN_THEMES.overhauls];
+  return Boolean(all.find((t) => t.id === str)?.isDark);
+}
+
+export function setFrostedGlass(enabled) {
+  state.frostedGlass = Boolean(enabled);
+  try {
+    localStorage.setItem('whisper-frosted-glass', state.frostedGlass ? 'true' : 'false');
+  } catch {}
+  return state.frostedGlass;
+}
+
+export function saveCustomTheme(themeObj) {
+  const id = themeObj.id || `ct-${Date.now().toString(36)}`;
+  const clean = {
+    id,
+    name: String(themeObj.name || 'Custom theme').trim().slice(0, 32) || 'Custom theme',
+    isDark: Boolean(themeObj.isDark),
+    appBg: themeObj.appBg || (themeObj.isDark ? '#121817' : '#eef5f4'),
+    panelBg: themeObj.panelBg || (themeObj.isDark ? '#1b2422' : '#ffffff'),
+    accent: themeObj.accent || '#5d9b84',
+    mineBg: themeObj.mineBg || '#5d9b84',
+    theirsBg: themeObj.theirsBg || (themeObj.isDark ? '#24312e' : '#ffffff'),
+    bgImage: themeObj.bgImage || '',
+    bgDim: Math.max(0, Math.min(0.75, Number(themeObj.bgDim) || 0.22)),
+  };
+  const next = [clean, ...(state.customThemes || []).filter((t) => t.id !== id)].slice(0, 20);
+  state.customThemes = next;
+  try {
+    localStorage.setItem('whisper-custom-themes-v1', JSON.stringify(next));
+  } catch {
+    throw new Error('Theme image is too large to save in browser storage');
+  }
+  return clean;
+}
+
+export function deleteCustomTheme(themeId) {
+  const cleanId = String(themeId || '').replace(/^custom:/, '');
+  state.customThemes = (state.customThemes || []).filter((t) => t.id !== cleanId);
+  try {
+    localStorage.setItem('whisper-custom-themes-v1', JSON.stringify(state.customThemes));
+  } catch {}
+}
+
 export function getEffectiveChatTheme(chatId) {
   const perChat = chatId ? state.chatThemesById?.[chatId] : null;
   if (perChat && typeof perChat === 'object') {
@@ -156,7 +241,20 @@ export function getEffectiveChatTheme(chatId) {
     merged.bgDim = Math.max(0, Math.min(0.75, Number(merged.bgDim) || 0));
     return merged;
   }
-  return state.chatTheme || { ...DEFAULT_CHAT_THEME };
+  const activeCustom = getCustomThemeById(state.user?.theme);
+  const base = state.chatTheme || { ...DEFAULT_CHAT_THEME };
+  if (activeCustom && !base.mineBg && !base.theirsBg && !base.bgImage) {
+    const merged = {
+      mineBg: activeCustom.mineBg || '',
+      mineText: activeCustom.mineBg ? computeContrastText(activeCustom.mineBg) : '',
+      theirsBg: activeCustom.theirsBg || '',
+      theirsText: activeCustom.theirsBg ? computeContrastText(activeCustom.theirsBg) : '',
+      bgImage: activeCustom.bgImage || '',
+      bgDim: Math.max(0, Math.min(0.75, Number(activeCustom.bgDim) || 0)),
+    };
+    return merged;
+  }
+  return base;
 }
 
 export function setPerChatTheme(chatId, patch) {

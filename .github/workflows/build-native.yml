@@ -7,7 +7,6 @@ on:
     paths:
       - 'native/**'
       - 'icon-512.png'
-      - 'version.json'
       - '.github/workflows/build-native.yml'
 
 permissions:
