@@ -1,19 +1,19 @@
 import { config, configured, supabase } from './config.js';
-import * as api from './api.js?v=40';
+import * as api from './api.js?v=41';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=40';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=40';
+} from './e2ee.js?v=41';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=41';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=40';
+} from './media.js?v=41';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=40';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=40';
+} from './native.js?v=41';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=41';
 import {
   getActiveChat,
   getChat,
@@ -63,7 +63,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=40';
+} from './ui/chat.js?v=41';
 import {
   closeAvatarLightbox,
   closeWorkspacePanel,
@@ -77,7 +77,7 @@ import {
   openRequestsPage,
   openSettingsPage,
   refreshRequestsPageIfOpen,
-} from './ui/modals.js?v=40';
+} from './ui/modals.js?v=41';
 import {
   $,
   $$,
@@ -862,6 +862,7 @@ async function handleRequestRealtime(payload) {
         title: 'New friend request',
         body: 'Someone would like to connect on Whisper.',
         tag: 'whisper-request',
+        messageId: payload.new?.id ? `req-${payload.new.id}` : '',
       });
       if (!handledNative && 'Notification' in window && Notification.permission === 'granted') {
         new Notification('New friend request', {

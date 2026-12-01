@@ -88,6 +88,21 @@ export function sendNativeNotification({
 } = {}) {
   try {
     if (isNativeAndroid()) {
+      const cleanId = String(messageId || '');
+      if (typeof window.WhisperNative.showNotificationWithId === 'function') {
+        window.WhisperNative.showNotificationWithId(
+          String(conversationId || ''),
+          String(title || 'Whisper'),
+          String(body || ''),
+          String(icon || ''),
+          String(tag || 'whisper'),
+          cleanId,
+        );
+        return true;
+      }
+      if (cleanId) {
+        return true;
+      }
       window.WhisperNative.showNotification(
         String(conversationId || ''),
         String(title || 'Whisper'),

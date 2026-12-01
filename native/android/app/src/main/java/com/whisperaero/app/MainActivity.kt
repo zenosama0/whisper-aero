@@ -977,6 +977,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun showNotificationWithId(
+            conversationId: String?,
+            title: String?,
+            body: String?,
+            iconUrl: String?,
+            tag: String?,
+            messageId: String?,
+        ) {
+            NotificationHelper.show(
+                this@MainActivity,
+                conversationId ?: "",
+                title ?: "Whisper",
+                body ?: "",
+                iconUrl ?: "",
+                tag ?: "whisper",
+                messageId = messageId ?: "",
+            )
+        }
+
+        @JavascriptInterface
         fun clearNotification(conversationId: String?) {
             NotificationHelper.clearChat(this@MainActivity, conversationId ?: "")
         }

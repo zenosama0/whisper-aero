@@ -56,6 +56,7 @@ object NotificationHelper {
     private val chatHistory = ConcurrentHashMap<String, MutableList<BufferedMsgLine>>()
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
     private val seenIds = LinkedHashSet<String>()
+    private var seenIdsLoaded = false
     private val ioPool = Executors.newCachedThreadPool()
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
@@ -230,19 +231,33 @@ object NotificationHelper {
 
         if (messageId.isNotBlank()) {
             synchronized(seenIds) {
+                val prefs = context.getSharedPreferences("whisper_notif_dedup", Context.MODE_PRIVATE)
+                if (!seenIdsLoaded) {
+                    seenIdsLoaded = true
+                    val saved = prefs.getString("seen_ids", "") ?: ""
+                    if (saved.isNotBlank()) {
+                        saved.split(',').filter { it.isNotBlank() }.forEach { seenIds.add(it) }
+                    }
+                }
                 if (!seenIds.add(messageId)) return
-                while (seenIds.size > 120) {
+                while (seenIds.size > 150) {
                     val oldest = seenIds.firstOrNull() ?: break
                     seenIds.remove(oldest)
                 }
+                prefs.edit().putString("seen_ids", seenIds.joinToString(",")).apply()
             }
         }
 
         val key = conversationId.ifBlank { tag.ifBlank { "whisper" } }
+        val cleanBody = body.ifBlank { "New message" }.trim()
         val nowMs = System.currentTimeMillis()
         val lines = synchronized(chatHistory) {
             val list = chatHistory.getOrPut(key) { mutableListOf() }
-            list.add(BufferedMsgLine(body.ifBlank { "New message" }, nowMs))
+            val last = list.lastOrNull()
+            if (last != null && last.text.trim() == cleanBody && (nowMs - last.timestamp) < 10_000L) {
+                return
+            }
+            list.add(BufferedMsgLine(cleanBody, nowMs))
             if (list.size > 6) {
                 list.subList(0, list.size - 6).clear()
             }
