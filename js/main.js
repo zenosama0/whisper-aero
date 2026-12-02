@@ -1,19 +1,19 @@
 import { config, configured, supabase } from './config.js';
-import * as api from './api.js?v=44';
+import * as api from './api.js?v=45';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=44';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=44';
+} from './e2ee.js?v=45';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=45';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=44';
+} from './media.js?v=45';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=44';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=44';
+} from './native.js?v=45';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=45';
 import {
   getActiveChat,
   getChat,
@@ -66,7 +66,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=44';
+} from './ui/chat.js?v=45';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -84,7 +84,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=44';
+} from './ui/modals.js?v=45';
 import {
   $,
   $$,

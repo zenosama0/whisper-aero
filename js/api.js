@@ -5,7 +5,7 @@ import {
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=44';
+} from './e2ee.js?v=45';
 import { state } from './state.js';
 import { formatFileSize, formatTime, initials, isUuid } from './utils.js';
 
@@ -867,6 +867,22 @@ export async function getAttachmentUrl(attachmentId) {
 }
 
 export async function downloadAttachment(attachmentId, fileName) {
+  if (typeof window !== 'undefined' && window.WhisperNative) {
+    const signedUrl = await getAttachmentUrl(attachmentId);
+    if (signedUrl && signedUrl.startsWith('https://')) {
+      const cleanName = String(fileName || 'voice-message.webm').trim() || 'voice-message.webm';
+      const sep = signedUrl.includes('?') ? '&' : '?';
+      const downloadUrl = `${signedUrl}${sep}download=${encodeURIComponent(cleanName)}`;
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = cleanName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      return true;
+    }
+  }
+
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Sign in again to download this file.');
   const endpoint = `${config.supabaseUrl}/functions/v1/attachments?id=${encodeURIComponent(attachmentId)}`;
