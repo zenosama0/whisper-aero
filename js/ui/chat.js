@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=45';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=45';
+import * as api from '../api.js?v=46';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=46';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=45';
+} from '../native.js?v=46';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=45';
+} from '../media.js?v=46';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -44,7 +44,7 @@ import {
   safeImageUrl,
   showToast,
 } from '../utils.js';
-import { openViewOnceMedia } from '../viewOnce.js?v=45';
+import { openViewOnceMedia } from '../viewOnce.js?v=46';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
