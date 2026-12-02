@@ -2332,11 +2332,6 @@ body.has-custom-chat-bg .message-meta {
 }
 
 /* Android Floating Bubble Compact Window */
-body.bubble-mode .topbar,
-body.bubble-mode .rail {
-  display: none !important;
-}
-
 body.bubble-mode .app-shell {
   height: 100dvh;
   max-width: none;

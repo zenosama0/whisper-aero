@@ -420,3 +420,19 @@ export function triggerNativeCallAlarm({ conversationId = '', title = 'Whisper c
   }
   return false;
 }
+
+export function downloadNativeFile(url, fileName, mimeType = '') {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.downloadFile === 'function') {
+      window.WhisperNative.downloadFile(
+        String(url || ''),
+        String(fileName || ''),
+        String(mimeType || ''),
+      );
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}

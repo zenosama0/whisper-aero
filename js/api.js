@@ -5,8 +5,9 @@ import {
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=46';
+} from './e2ee.js?v=47';
 import { state } from './state.js';
+import { downloadNativeFile } from './native.js?v=47';
 import { formatFileSize, formatTime, initials, isUuid } from './utils.js';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
@@ -866,11 +867,14 @@ export async function getAttachmentUrl(attachmentId) {
   return result.url;
 }
 
-export async function downloadAttachment(attachmentId, fileName) {
+export async function downloadAttachment(attachmentId, fileName, mimeType = '') {
   if (typeof window !== 'undefined' && window.WhisperNative) {
     const signedUrl = await getAttachmentUrl(attachmentId);
     if (signedUrl && signedUrl.startsWith('https://')) {
       const cleanName = String(fileName || 'voice-message.webm').trim() || 'voice-message.webm';
+      if (downloadNativeFile(signedUrl, cleanName, mimeType)) {
+        return 'native';
+      }
       const sep = signedUrl.includes('?') ? '&' : '?';
       const downloadUrl = `${signedUrl}${sep}download=${encodeURIComponent(cleanName)}`;
       const link = document.createElement('a');
@@ -879,7 +883,7 @@ export async function downloadAttachment(attachmentId, fileName) {
       document.body.append(link);
       link.click();
       link.remove();
-      return true;
+      return 'link';
     }
   }
 
@@ -996,4 +1000,75 @@ export async function triggerPushNotification({ conversationId = '', targetUserI
   } catch {
     // Background push is best-effort and must not block foreground messaging.
   }
+}
+
+const LINK_PREVIEW_LS_KEY = 'whisper-link-previews-v1';
+const linkPreviewMem = new Map();
+const linkPreviewInflight = new Map();
+
+function loadLinkPreviewStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LINK_PREVIEW_LS_KEY) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  } catch {}
+  return {};
+}
+
+function saveLinkPreviewStore(url, preview) {
+  try {
+    const store = loadLinkPreviewStore();
+    store[url] = { preview, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+    const entries = Object.entries(store)
+      .sort((a, b) => (b[1]?.expiresAt || 0) - (a[1]?.expiresAt || 0))
+      .slice(0, 80);
+    localStorage.setItem(LINK_PREVIEW_LS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {}
+}
+
+export async function fetchLinkPreview(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!/^https?:\/\//i.test(url)) return null;
+
+  const memHit = linkPreviewMem.get(url);
+  if (memHit && memHit.expiresAt > Date.now()) return memHit.preview;
+
+  const stored = loadLinkPreviewStore()[url];
+  if (stored && stored.expiresAt > Date.now()) {
+    linkPreviewMem.set(url, stored);
+    return stored.preview;
+  }
+
+  if (linkPreviewInflight.has(url)) return linkPreviewInflight.get(url);
+
+  const p = (async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return null;
+      const endpoint = `${config.supabaseUrl}/functions/v1/link-preview?url=${encodeURIComponent(url)}`;
+      const resp = await fetch(endpoint, {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          apikey: config.supabaseAnonKey,
+        },
+      });
+      if (!resp.ok) {
+        linkPreviewMem.set(url, { preview: null, expiresAt: Date.now() + 10 * 60 * 1000 });
+        return null;
+      }
+      const data = await resp.json().catch(() => ({}));
+      const preview = data?.preview || null;
+      const ttl = preview ? 24 * 60 * 60 * 1000 : 10 * 60 * 1000;
+      linkPreviewMem.set(url, { preview, expiresAt: Date.now() + ttl });
+      if (preview) saveLinkPreviewStore(url, preview);
+      return preview;
+    } catch {
+      linkPreviewMem.set(url, { preview: null, expiresAt: Date.now() + 10 * 60 * 1000 });
+      return null;
+    } finally {
+      linkPreviewInflight.delete(url);
+    }
+  })();
+
+  linkPreviewInflight.set(url, p);
+  return p;
 }

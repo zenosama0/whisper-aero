@@ -500,6 +500,16 @@ class BubbleActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun downloadFile(url: String?, fileName: String?, mimeType: String?) {
+            DownloadSaver.saveToDownloads(
+                this@BubbleActivity,
+                url ?: "",
+                fileName ?: "",
+                mimeType ?: "",
+            )
+        }
+
+        @JavascriptInterface
         fun setTheme(theme: String?) {
             val isDark = theme == "dark"
             getSharedPreferences("whisper_ui_prefs", MODE_PRIVATE).edit().putBoolean("is_dark", isDark).apply()

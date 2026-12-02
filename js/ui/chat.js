@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=46';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=46';
+import * as api from '../api.js?v=47';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=47';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=46';
+} from '../native.js?v=47';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=46';
+} from '../media.js?v=47';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -44,7 +44,7 @@ import {
   safeImageUrl,
   showToast,
 } from '../utils.js';
-import { openViewOnceMedia } from '../viewOnce.js?v=46';
+import { openViewOnceMedia } from '../viewOnce.js?v=47';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
@@ -244,6 +244,12 @@ function highlightMatch(text, term) {
   const safe = esc(text);
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return safe.replace(new RegExp(`(${escaped})`, 'gi'), '<mark class="search-hit">$1</mark>');
+}
+
+function extractFirstUrl(text) {
+  const m = String(text || '').match(/https?:\/\/[^\s<>"'`]+/i);
+  if (!m) return '';
+  return m[0].replace(/[.,!?;:)\]]+$/, '');
 }
 
 export function renderChats() {
@@ -876,7 +882,7 @@ function buildDownloadCard(id, name, size = '') {
       btn.disabled = true;
       try {
         await api.downloadAttachment(id, name);
-        if (isNativeAndroid()) showToast('Saving to Downloads…');
+        if (isNativeAndroid()) showToast('Downloading…');
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {
@@ -969,7 +975,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
                   <span class="audio-size">${esc(m.file.size)}</span>
                 </div>
               </div>
-              <button class="audio-dl-btn" type="button" data-download="${esc(m.file.id)}" data-filename="${esc(m.file.name)}" title="Download audio" aria-label="Download audio">
+              <button class="audio-dl-btn" type="button" data-download="${esc(m.file.id)}" data-filename="${esc(m.file.name)}" data-mimetype="${esc(m.file.type || 'audio/webm')}" title="Download audio" aria-label="Download audio">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
               </button>
               <audio preload="metadata"></audio>
@@ -995,14 +1001,18 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
                 <span class="file-name">${esc(m.file.name)}</span><br>
                 <span class="file-size">${esc(m.file.size)}</span>
               </span>
-              <button class="download-btn" type="button" data-download="${esc(m.file.id)}" data-filename="${esc(m.file.name)}">Download</button>
+              <button class="download-btn" type="button" data-download="${esc(m.file.id)}" data-filename="${esc(m.file.name)}" data-mimetype="${esc(m.file.type || '')}">Download</button>
             </div>
           `;
         }
       }
 
       const textHtml = m.text ? `<div class="message-text">${highlightMatch(m.text, searchTerm)}</div>` : '';
-      bodyHtml = `<div class="message-bubble ${isActiveMatch ? 'search-active-bubble' : ''}">${replyHtml}${mediaHtml}${textHtml}</div>`;
+      const firstUrl = m.text ? extractFirstUrl(m.text) : '';
+      const previewSlotHtml = firstUrl
+        ? `<div class="link-preview-slot" data-link-preview="${esc(firstUrl)}"></div>`
+        : '';
+      bodyHtml = `<div class="message-bubble ${isActiveMatch ? 'search-active-bubble' : ''}">${replyHtml}${mediaHtml}${textHtml}${previewSlotHtml}</div>`;
     }
 
     const reactionsHtml = (m.reactions || [])
@@ -1180,14 +1190,45 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     btn.onclick = async () => {
       btn.disabled = true;
       try {
-        await api.downloadAttachment(btn.dataset.download, btn.dataset.filename);
-        if (isNativeAndroid()) showToast('Saving to Downloads…');
+        await api.downloadAttachment(btn.dataset.download, btn.dataset.filename, btn.dataset.mimetype || '');
+        if (isNativeAndroid()) showToast('Downloading…');
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {
         btn.disabled = false;
       }
     };
+  });
+
+  box.querySelectorAll('[data-link-preview]').forEach(async (slot) => {
+    const targetUrl = slot.dataset.linkPreview;
+    if (!targetUrl) return;
+    const meta = await api.fetchLinkPreview(targetUrl);
+    if (!slot.isConnected) return;
+    if (!meta || (!meta.title && !meta.description && !meta.image)) {
+      slot.remove();
+      return;
+    }
+    const safeHref = safeImageUrl(meta.url || targetUrl) || targetUrl;
+    const safeImg = meta.image && /^https:\/\//i.test(meta.image) ? meta.image : '';
+    const card = document.createElement('a');
+    card.className = 'link-preview-card';
+    card.href = safeHref;
+    card.target = '_blank';
+    card.rel = 'noopener noreferrer';
+    card.innerHTML = `
+      ${safeImg ? `<img class="link-preview-img" src="${esc(safeImg)}" alt="" loading="lazy">` : ''}
+      <div class="link-preview-body">
+        <div class="link-preview-site">${esc(meta.siteName || meta.domain || '')}</div>
+        ${meta.title ? `<div class="link-preview-title">${esc(meta.title)}</div>` : ''}
+        ${meta.description ? `<div class="link-preview-desc">${esc(meta.description)}</div>` : ''}
+      </div>
+    `;
+    const imgEl = card.querySelector('.link-preview-img');
+    if (imgEl) {
+      imgEl.onerror = () => imgEl.remove();
+    }
+    slot.replaceWith(card);
   });
 
   box.querySelectorAll('[data-reaction-message]').forEach((btn) => {
