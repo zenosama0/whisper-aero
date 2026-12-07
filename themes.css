@@ -1397,3 +1397,305 @@ body.theme-material .settings-row input[type="checkbox"]:checked::after {
   from { opacity: 0; transform: scale(0.93) translateY(14px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
+
+/* =====================================================================
+   FULL ARCHITECTURAL LAYOUTS (Topbar, Navbar, Filters, Chat List, Modals)
+   ===================================================================== */
+
+/* ---- iOS iMessage: Topbar, Tab Bar, Segmented Control, Inset Dividers ---- */
+body.theme-ios .topbar {
+  background: rgba(249, 249, 251, 0.9) !important;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-bottom: 0.5px solid rgba(60, 60, 67, 0.2) !important;
+}
+
+body.theme-ios .brand-mark {
+  display: none !important;
+}
+
+body.theme-ios .brand span:last-child {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.65px;
+  color: #000000;
+}
+
+body.theme-ios .topbar .icon-btn {
+  color: #007aff;
+}
+
+body.theme-ios .rail {
+  background: rgba(249, 249, 251, 0.9) !important;
+  border-top: 0.5px solid rgba(60, 60, 67, 0.2) !important;
+}
+
+body.theme-ios .rail-btn {
+  color: #8e8e93 !important;
+  background: transparent !important;
+}
+
+body.theme-ios .rail-btn.selected {
+  color: #007aff !important;
+  background: transparent !important;
+}
+
+body.theme-ios .rail-btn small {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+body.theme-ios .filter-row {
+  background: #eeeeef;
+  padding: 3px !important;
+  border-radius: 10px;
+  margin: 2px 14px 10px;
+  gap: 2px;
+}
+
+body.theme-ios .filter {
+  flex: 1;
+  background: transparent !important;
+  border-radius: 8px !important;
+  color: #3a3a3c;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+body.theme-ios .filter.active {
+  background: #ffffff !important;
+  color: #000000 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+body.theme-ios .searchbox {
+  background: rgba(118, 118, 128, 0.12) !important;
+  border-radius: 10px !important;
+  border: 0 !important;
+}
+
+body.theme-ios .chat-item {
+  position: relative;
+  margin: 0 !important;
+  padding: 11px 16px !important;
+  border-bottom: 0 !important;
+}
+
+body.theme-ios .chat-item::after {
+  content: '';
+  position: absolute;
+  left: 72px;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  background: rgba(60, 60, 67, 0.16);
+}
+
+body.theme-ios .modal-card,
+body.theme-ios .theme-picker-option {
+  border-radius: 16px !important;
+  background: #f2f2f7 !important;
+}
+
+body.theme-ios .theme-picker-option {
+  background: #ffffff !important;
+  border: 0 !important;
+}
+
+body.theme-ios .theme-picker-option.active {
+  background: rgba(0, 122, 255, 0.1) !important;
+}
+
+/* ---- Discord Cozy: Dark Titlebar, Underline Filter Tabs, Dock ---- */
+body.theme-discord .topbar {
+  background: #1e1f22 !important;
+  border-bottom: 1px solid #111214 !important;
+  height: 48px !important;
+}
+
+body.theme-discord.native-android .topbar {
+  height: 48px !important;
+}
+
+body.theme-discord .brand span:last-child {
+  color: #f2f3f5;
+  font-weight: 800;
+}
+
+body.theme-discord .topbar .icon-btn {
+  color: #b5bac1;
+}
+
+body.theme-discord .profile-chip {
+  background: #2b2d31 !important;
+  border-color: #111214 !important;
+  color: #f2f3f5 !important;
+}
+
+body.theme-discord .filter-row {
+  border-bottom: 1px solid #1f2023;
+  padding: 0 14px !important;
+  margin-bottom: 8px;
+  gap: 16px;
+}
+
+body.theme-discord .filter {
+  background: transparent !important;
+  border-radius: 0 !important;
+  padding: 8px 2px;
+  color: #949ba4;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+}
+
+body.theme-discord .filter.active {
+  color: #ffffff !important;
+  border-bottom-color: #5865f2;
+  background: transparent !important;
+}
+
+body.theme-discord .fab-new-chat {
+  border-radius: 12px !important;
+}
+
+body.theme-discord .theme-picker-option {
+  background: #1e1f22 !important;
+  border-color: #111214 !important;
+  color: #dbdee1 !important;
+}
+
+body.theme-discord .theme-picker-option.active {
+  background: rgba(88, 101, 242, 0.22) !important;
+  border-color: #5865f2 !important;
+}
+
+/* ---- Material 3 Expressive: Borderless Tonal Topbar, Nav Bar Pill, Filter Chips ---- */
+body.theme-material .topbar {
+  background: #e8f2ec !important;
+  border-bottom: 0 !important;
+}
+
+body.theme-material .brand span:last-child {
+  color: #00382d;
+  font-weight: 800;
+}
+
+body.theme-material .topbar .icon-btn {
+  background: #dce9e1;
+  color: #00382d;
+  border-radius: 50%;
+}
+
+body.theme-material .profile-chip {
+  background: #dce9e1 !important;
+  border: 0 !important;
+  color: #072711 !important;
+}
+
+@media (max-width: 700px) {
+  body.theme-material .rail,
+  body.theme-material.native-android .rail {
+    height: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-top: 8px !important;
+    background: #e8f2ec !important;
+    border-top: 0 !important;
+  }
+
+  body.theme-material .rail-btn {
+    height: 54px !important;
+  }
+
+  body.theme-material .rail-btn.selected svg {
+    width: 64px;
+    height: 32px;
+    animation: m3PillExpand 0.24s cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
+@keyframes m3PillExpand {
+  from { transform: scaleX(0.55); opacity: 0.7; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+body.theme-material .filter-row {
+  padding: 2px 14px 10px !important;
+  gap: 8px;
+}
+
+body.theme-material .filter {
+  border-radius: 8px !important;
+  border: 1px solid #707973 !important;
+  background: transparent !important;
+  color: #3f4944;
+  padding: 5px 12px;
+  font-weight: 600;
+}
+
+body.theme-material .filter.active {
+  background: #c4eed0 !important;
+  border-color: transparent !important;
+  color: #072711 !important;
+}
+
+body.theme-material .chat-item {
+  margin: 3px 10px !important;
+  border-radius: 20px !important;
+  padding: 11px 14px !important;
+}
+
+body.theme-material .chat-item.active {
+  background: #c4eed0 !important;
+  color: #072711 !important;
+}
+
+body.theme-material .theme-picker-option {
+  background: #f5fbf6 !important;
+  border-color: #d3e2d9 !important;
+  border-radius: 16px !important;
+}
+
+body.theme-material .theme-picker-option.active {
+  background: #c4eed0 !important;
+  border-color: #006b58 !important;
+}
+
+/* =====================================================================
+   HIGH-SPECIFICITY CHAT THEME OVERRIDES (Always wins over Appearance themes)
+   ===================================================================== */
+body.has-custom-chat-canvas.has-custom-chat-canvas .conversation,
+body.has-custom-chat-canvas.has-custom-chat-canvas .messages {
+  background-color: var(--custom-chat-canvas-bg) !important;
+  background-image: none !important;
+}
+
+body.has-custom-chat-bg.has-custom-chat-bg .conversation,
+body.has-custom-chat-bg.has-custom-chat-bg .messages {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+body.has-custom-chat-bg.has-custom-chat-bg #thread {
+  background-image: linear-gradient(var(--custom-chat-dim-rgba, rgba(0, 0, 0, 0.2)), var(--custom-chat-dim-rgba, rgba(0, 0, 0, 0.2))), var(--custom-chat-bg) !important;
+  background-size: cover !important;
+  background-position: center !important;
+}
+
+body.has-custom-mine-bubble.has-custom-mine-bubble .message-row.mine .message-bubble {
+  background: var(--custom-mine-bg) !important;
+  color: var(--custom-mine-text, #f7fbfa) !important;
+}
+
+body.has-custom-theirs-bubble.has-custom-theirs-bubble .message-row.theirs .message-bubble {
+  background: var(--custom-theirs-bg) !important;
+  color: var(--custom-theirs-text, #1d2a29) !important;
+}
+
+body.theme-discord.has-custom-mine-bubble .message-row.mine .message-bubble,
+body.theme-discord.has-custom-theirs-bubble .message-row.theirs .message-bubble {
+  padding: 7px 12px !important;
+  border-radius: 10px !important;
+  margin-top: 2px;
+}

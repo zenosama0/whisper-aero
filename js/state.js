@@ -242,31 +242,34 @@ export const DEFAULT_CHAT_THEME = {
   mineText: '',
   theirsBg: '',
   theirsText: '',
+  chatBg: '',
   bgImage: '',
   bgDim: 0.22,
 };
 export const CHAT_THEME_PRESETS = [
-  { id: 'default', label: 'Default', mineBg: '', theirsBg: '' },
-  { id: 'sage', label: 'Sage Glass', mineBg: '#2f7a64', theirsBg: '#f2f7f5' },
-  { id: 'dusk', label: 'Dusk Slate', mineBg: '#395b85', theirsBg: '#27313d' },
-  { id: 'sand', label: 'Warm Sand', mineBg: '#b86843', theirsBg: '#fbf4ee' },
-  { id: 'indigo', label: 'Midnight', mineBg: '#5b4dc7', theirsBg: '#222436' },
-  { id: 'rose', label: 'Rose Quartz', mineBg: '#a64d79', theirsBg: '#fdf2f7' },
+  { id: 'default', label: 'Default', mineBg: '', theirsBg: '', chatBg: '' },
+  { id: 'sage', label: 'Sage Glass', mineBg: '#2f7a64', theirsBg: '#f2f7f5', chatBg: '#e8f1ee' },
+  { id: 'dusk', label: 'Dusk Slate', mineBg: '#3b6ea5', theirsBg: '#283342', chatBg: '#18202a' },
+  { id: 'sand', label: 'Warm Sand', mineBg: '#b86843', theirsBg: '#fbf4ee', chatBg: '#f4ebe1' },
+  { id: 'indigo', label: 'Midnight', mineBg: '#5b4dc7', theirsBg: '#23263a', chatBg: '#141624' },
+  { id: 'rose', label: 'Rose Quartz', mineBg: '#a64d79', theirsBg: '#fdf2f7', chatBg: '#f7eaf1' },
+  { id: 'ocean', label: 'Deep Ocean', mineBg: '#1c7d8c', theirsBg: '#1c2f3b', chatBg: '#0f1c24' },
+  { id: 'forest', label: 'Pine Canopy', mineBg: '#2d6e52', theirsBg: '#1f2d27', chatBg: '#121b17' },
 ];
 
 export const BUILT_IN_THEMES = {
   standard: [
-    { id: 'aero', label: 'Windows Aero', isDark: false },
-    { id: 'minimal', label: 'Minimal Light', isDark: false },
-    { id: 'dark', label: 'Forest Dark', isDark: true },
-    { id: 'amoled', label: 'AMOLED Pitch Black', isDark: true },
-    { id: 'nord', label: 'Nordic Frost', isDark: true },
-    { id: 'rosepine', label: 'Rosé Dusk', isDark: true },
+    { id: 'aero', label: 'Windows Aero', tagline: 'Soft teal glass workspace', swatches: ['#e9f2f5', '#ffffff', '#66a7aa'], isDark: false },
+    { id: 'minimal', label: 'Minimal Light', tagline: 'Clean neutral surfaces', swatches: ['#f1f2f2', '#ffffff', '#424f4d'], isDark: false },
+    { id: 'dark', label: 'Forest Dark', tagline: 'Deep slate green', swatches: ['#151d1c', '#202b29', '#4e987f'], isDark: true },
+    { id: 'amoled', label: 'AMOLED Pitch Black', tagline: 'True zero-glow black', swatches: ['#000000', '#0b0f0e', '#348b72'], isDark: true },
+    { id: 'nord', label: 'Nordic Frost', tagline: 'Cool arctic slate', swatches: ['#242933', '#3b4252', '#88c0d0'], isDark: true },
+    { id: 'rosepine', label: 'Rosé Dusk', tagline: 'Muted plum & lavender', swatches: ['#191724', '#26233a', '#c4a7e7'], isDark: true },
   ],
   overhauls: [
-    { id: 'ios', label: 'iOS iMessage (Overhaul)', isDark: false },
-    { id: 'discord', label: 'Discord Cozy (Overhaul)', isDark: true },
-    { id: 'material', label: 'Material You (Overhaul)', isDark: false },
+    { id: 'ios', label: 'iOS iMessage', tagline: 'Segmented tabs, Apple sheets & push motion', swatches: ['#f2f2f7', '#ffffff', '#007aff'], isDark: false },
+    { id: 'discord', label: 'Discord Cozy', tagline: 'Server dock, @/# channels & flat feed', swatches: ['#1e1f22', '#313338', '#5865f2'], isDark: true },
+    { id: 'material', label: 'Material You', tagline: 'M3 pill navbar, tonal cards & spring lift', swatches: ['#e8f2ec', '#f5fbf6', '#006b58'], isDark: false },
   ],
 };
 

@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=51';
+import * as api from '../api.js?v=52';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=51';
-import { searchEmojis } from '../emoji.js?v=51';
+} from '../e2ee.js?v=52';
+import { searchEmojis } from '../emoji.js?v=52';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=51';
+} from '../native.js?v=52';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -43,16 +43,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=51';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=51';
+} from '../state.js?v=52';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=52';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=51';
-import { renderChats, selectChat } from './chat.js?v=51';
+} from '../features.js?v=52';
+import { renderChats, selectChat } from './chat.js?v=52';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -632,6 +632,10 @@ export function openChatThemeModal(chat, onThemeChange) {
       <input type="color" class="color-swatch-input" id="m-theirs-color" value="${esc(t.theirsBg || '#ffffff')}">
     </div>
     <div class="settings-row">
+      <span>Chat canvas<small>Background color</small></span>
+      <input type="color" class="color-swatch-input" id="m-canvas-color" value="${esc(t.chatBg || '#f7f9f8')}">
+    </div>
+    <div class="settings-row">
       <span>Wallpaper<small id="m-bg-status">${t.bgImage ? 'Custom photo active' : 'Optional chat background'}</small></span>
       <div style="display:flex;gap:8px;flex:none">
         <input type="file" id="m-bg-file" accept="image/*" hidden>
@@ -658,6 +662,7 @@ export function openChatThemeModal(chat, onThemeChange) {
     const safeBg = safeImageUrl(cur.bgImage);
     if (prev) {
       prev.style.backgroundImage = safeBg ? `url("${safeBg}")` : '';
+      prev.style.backgroundColor = safeBg ? '' : (cur.chatBg || '');
       prev.classList.toggle('has-bg', Boolean(safeBg));
     }
     if (dimEl) dimEl.style.opacity = cur.bgImage ? String(cur.bgDim ?? 0.22) : '0';
@@ -669,13 +674,22 @@ export function openChatThemeModal(chat, onThemeChange) {
       theirsEl.style.background = cur.theirsBg || '';
       theirsEl.style.color = cur.theirsText || '';
     }
+    const mineInput = $('#m-mine-color');
+    const theirsInput = $('#m-theirs-color');
+    const canvasInput = $('#m-canvas-color');
+    if (mineInput) mineInput.value = cur.mineBg || '#70a993';
+    if (theirsInput) theirsInput.value = cur.theirsBg || '#ffffff';
+    if (canvasInput) canvasInput.value = cur.chatBg || '#f7f9f8';
     const bgStatus = $('#m-bg-status');
     const bgClear = $('#m-bg-clear');
     if (bgStatus) bgStatus.textContent = cur.bgImage ? 'Custom photo active' : 'Optional chat background';
     if (bgClear) bgClear.classList.toggle('hidden', !cur.bgImage);
     document.querySelectorAll('[data-m-preset]').forEach((pill) => {
       const p = CHAT_THEME_PRESETS.find((x) => x.id === pill.dataset.mPreset);
-      pill.classList.toggle('active', Boolean(p && (cur.mineBg || '') === p.mineBg && (cur.theirsBg || '') === p.theirsBg));
+      pill.classList.toggle(
+        'active',
+        Boolean(p && (cur.mineBg || '') === p.mineBg && (cur.theirsBg || '') === p.theirsBg && (cur.chatBg || '') === (p.chatBg || '')),
+      );
     });
     onThemeChange?.();
   };
@@ -686,7 +700,7 @@ export function openChatThemeModal(chat, onThemeChange) {
     pill.onclick = () => {
       const p = CHAT_THEME_PRESETS.find((x) => x.id === pill.dataset.mPreset);
       if (!p) return;
-      setPerChatTheme(chat.id, { mineBg: p.mineBg, theirsBg: p.theirsBg });
+      setPerChatTheme(chat.id, { mineBg: p.mineBg, theirsBg: p.theirsBg, chatBg: p.chatBg || '' });
       syncModalPreview();
     };
   });
@@ -697,6 +711,10 @@ export function openChatThemeModal(chat, onThemeChange) {
   };
   $('#m-theirs-color').oninput = (e) => {
     setPerChatTheme(chat.id, { theirsBg: e.target.value });
+    syncModalPreview();
+  };
+  $('#m-canvas-color').oninput = (e) => {
+    setPerChatTheme(chat.id, { chatBg: e.target.value });
     syncModalPreview();
   };
   $('#m-bg-upload').onclick = () => $('#m-bg-file')?.click();
@@ -823,6 +841,73 @@ function compressWallpaperImage(file) {
   });
 }
 
+function getThemeMeta(themeId) {
+  const id = String(themeId || 'aero');
+  if (id.startsWith('custom:')) {
+    const c = (state.customThemes || []).find((x) => `custom:${x.id}` === id);
+    if (c) {
+      return {
+        id,
+        label: c.name,
+        tagline: 'Custom palette',
+        swatches: [c.appBg || '#121817', c.panelBg || '#1b2422', c.accent || '#5d9b84'],
+      };
+    }
+  }
+  const all = [...BUILT_IN_THEMES.standard, ...BUILT_IN_THEMES.overhauls];
+  return all.find((t) => t.id === id) || BUILT_IN_THEMES.standard[0];
+}
+
+function swatchesHtml(swatches = ['#e9f2f5', '#ffffff', '#66a7aa']) {
+  return `<span class="theme-swatch-trio" aria-hidden="true">${swatches.slice(0, 3).map((hex) => `<i style="background:${esc(hex)}"></i>`).join('')}</span>`;
+}
+
+function openThemePickerModal(onPick) {
+  const activeId = String(state.user.theme || 'aero');
+  const renderOption = (item) => {
+    const active = item.id === activeId;
+    return `
+      <button type="button" class="theme-picker-option ${active ? 'active' : ''}" data-pick-theme="${esc(item.id)}">
+        ${swatchesHtml(item.swatches)}
+        <span class="theme-picker-opt-meta">
+          <strong>${esc(item.label)}</strong>
+          ${item.tagline ? `<small>${esc(item.tagline)}</small>` : ''}
+        </span>
+        ${active ? '<svg class="theme-picker-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+      </button>
+    `;
+  };
+  const customItems = (state.customThemes || []).map((c) => ({
+    id: `custom:${c.id}`,
+    label: c.name,
+    tagline: c.isDark ? 'Custom dark theme' : 'Custom light theme',
+    swatches: [c.appBg || '#121817', c.panelBg || '#1b2422', c.accent || '#5d9b84'],
+  }));
+
+  openModal(`
+    <h2>Choose theme</h2>
+    <p>Pick a color scheme or a complete layout overhaul.</p>
+    <div class="theme-picker-list">
+      <div class="theme-picker-group-label">Complete overhauls</div>
+      ${BUILT_IN_THEMES.overhauls.map(renderOption).join('')}
+      <div class="theme-picker-group-label">Standard themes</div>
+      ${BUILT_IN_THEMES.standard.map(renderOption).join('')}
+      ${customItems.length ? `<div class="theme-picker-group-label">Custom themes</div>${customItems.map(renderOption).join('')}` : ''}
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="secondary-btn" id="theme-picker-close">Close</button>
+    </div>
+  `);
+  $('#theme-picker-close').onclick = () => closeModal();
+  document.querySelectorAll('[data-pick-theme]').forEach((btn) => {
+    btn.onclick = () => {
+      const val = btn.dataset.pickTheme;
+      closeModal();
+      onPick?.(val);
+    };
+  });
+}
+
 export async function renderSettingsContent({ onThemeChange, onChatThemeChange, onSignOut, onFeatureFlagChange } = {}) {
   if (onThemeChange || onChatThemeChange || onSignOut || onFeatureFlagChange) {
     settingsHandlersCache = { onThemeChange, onChatThemeChange, onSignOut, onFeatureFlagChange };
@@ -855,19 +940,11 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
         <div class="settings-card-title">Appearance &amp; alerts</div>
         <div class="settings-row">
           <span>Theme</span>
-          <select id="theme-select" class="field" style="width:190px;padding:8px">
-            <optgroup label="Themes">
-              ${BUILT_IN_THEMES.standard.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}
-            </optgroup>
-            <optgroup label="Complete overhauls">
-              ${BUILT_IN_THEMES.overhauls.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}
-            </optgroup>
-            ${state.customThemes?.length ? `
-              <optgroup label="Custom themes">
-                ${state.customThemes.map((t) => `<option value="custom:${esc(t.id)}">${esc(t.name)}</option>`).join('')}
-              </optgroup>
-            ` : ''}
-          </select>
+          <button type="button" class="theme-picker-trigger" id="theme-picker-btn" aria-label="Choose app theme">
+            ${swatchesHtml(getThemeMeta(state.user.theme).swatches)}
+            <span id="theme-picker-label">${esc(getThemeMeta(state.user.theme).label)}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
         </div>
         <div class="settings-row">
           <span>Frosted glass bars<small>Blur behind top and bottom bars</small></span>
@@ -899,7 +976,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
         </div>
         <div class="theme-presets" id="chat-theme-presets">
           ${CHAT_THEME_PRESETS.map((p) => {
-            const active = (ct.mineBg || '') === p.mineBg && (ct.theirsBg || '') === p.theirsBg;
+            const active = (ct.mineBg || '') === p.mineBg && (ct.theirsBg || '') === p.theirsBg && (ct.chatBg || '') === (p.chatBg || '');
             return `<button type="button" class="theme-preset-pill ${active ? 'active' : ''}" data-theme-preset="${esc(p.id)}">${esc(p.label)}</button>`;
           }).join('')}
         </div>
@@ -910,6 +987,10 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
         <div class="settings-row">
           <span>Their bubble color</span>
           <input type="color" class="color-swatch-input" id="chat-theirs-color" value="${esc(ct.theirsBg || '#ffffff')}">
+        </div>
+        <div class="settings-row">
+          <span>Chat background color</span>
+          <input type="color" class="color-swatch-input" id="chat-canvas-color" value="${esc(ct.chatBg || '#f7f9f8')}">
         </div>
         <div class="settings-row">
           <span>Chat wallpaper<small id="chat-bg-status">${ct.bgImage ? 'Custom photo set' : 'None'}</small></span>
@@ -1123,14 +1204,23 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     }
   });
 
-  const themeSelect = $('#theme-select', page);
+  const themePickerBtn = $('#theme-picker-btn', page);
   const customDeleteBtn = $('#custom-theme-delete-btn', page);
-  themeSelect.value = state.user.theme;
-  themeSelect.onchange = (e) => {
-    const val = e.target.value;
-    onThemeChange?.(val);
-    customDeleteBtn?.classList.toggle('hidden', !String(val || '').startsWith('custom:'));
-  };
+  if (themePickerBtn) {
+    themePickerBtn.onclick = () => {
+      openThemePickerModal((val) => {
+        onThemeChange?.(val);
+        const meta = getThemeMeta(val);
+        const labelEl = $('#theme-picker-label', page);
+        const trioEl = themePickerBtn.querySelector('.theme-swatch-trio');
+        if (labelEl) labelEl.textContent = meta.label;
+        if (trioEl) {
+          trioEl.innerHTML = (meta.swatches || []).slice(0, 3).map((hex) => `<i style="background:${esc(hex)}"></i>`).join('');
+        }
+        customDeleteBtn?.classList.toggle('hidden', !String(val || '').startsWith('custom:'));
+      });
+    };
+  }
 
   $('#frosted-toggle', page)?.addEventListener('change', (e) => {
     const enabled = setFrostedGlass(e.target.checked);
@@ -1269,6 +1359,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     const safeBg = safeImageUrl(t.bgImage);
     if (prev) {
       prev.style.backgroundImage = safeBg ? `url("${safeBg}")` : '';
+      prev.style.backgroundColor = safeBg ? '' : (t.chatBg || '');
       prev.classList.toggle('has-bg', Boolean(safeBg));
     }
     if (dimEl) {
@@ -1284,15 +1375,20 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     }
     const mineInput = $('#chat-mine-color', page);
     const theirsInput = $('#chat-theirs-color', page);
-    if (mineInput && t.mineBg) mineInput.value = t.mineBg;
-    if (theirsInput && t.theirsBg) theirsInput.value = t.theirsBg;
+    const canvasInput = $('#chat-canvas-color', page);
+    if (mineInput) mineInput.value = t.mineBg || '#70a993';
+    if (theirsInput) theirsInput.value = t.theirsBg || '#ffffff';
+    if (canvasInput) canvasInput.value = t.chatBg || '#f7f9f8';
     const bgStatus = $('#chat-bg-status', page);
     const bgClear = $('#chat-bg-clear', page);
     if (bgStatus) bgStatus.textContent = t.bgImage ? 'Custom background photo active' : 'Optional image behind conversations';
     if (bgClear) bgClear.classList.toggle('hidden', !t.bgImage);
     page.querySelectorAll('[data-theme-preset]').forEach((pill) => {
       const p = CHAT_THEME_PRESETS.find((x) => x.id === pill.dataset.themePreset);
-      pill.classList.toggle('active', Boolean(p && (t.mineBg || '') === p.mineBg && (t.theirsBg || '') === p.theirsBg));
+      pill.classList.toggle(
+        'active',
+        Boolean(p && (t.mineBg || '') === p.mineBg && (t.theirsBg || '') === p.theirsBg && (t.chatBg || '') === (p.chatBg || '')),
+      );
     });
     onChatThemeChange?.();
   };
@@ -1303,7 +1399,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     pill.onclick = () => {
       const p = CHAT_THEME_PRESETS.find((x) => x.id === pill.dataset.themePreset);
       if (!p) return;
-      setChatTheme({ mineBg: p.mineBg, theirsBg: p.theirsBg });
+      setChatTheme({ mineBg: p.mineBg, theirsBg: p.theirsBg, chatBg: p.chatBg || '' });
       syncThemePreview();
     };
   });
@@ -1315,6 +1411,11 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
 
   $('#chat-theirs-color', page).oninput = (e) => {
     setChatTheme({ theirsBg: e.target.value });
+    syncThemePreview();
+  };
+
+  $('#chat-canvas-color', page).oninput = (e) => {
+    setChatTheme({ chatBg: e.target.value });
     syncThemePreview();
   };
 
@@ -1348,9 +1449,11 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     resetChatTheme();
     const mineInput = $('#chat-mine-color', page);
     const theirsInput = $('#chat-theirs-color', page);
+    const canvasInput = $('#chat-canvas-color', page);
     const dimInput = $('#chat-bg-dim', page);
     if (mineInput) mineInput.value = '#70a993';
     if (theirsInput) theirsInput.value = '#ffffff';
+    if (canvasInput) canvasInput.value = '#f7f9f8';
     if (dimInput) dimInput.value = '22';
     syncThemePreview();
     showToast('Chat theme reset to default');

@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=51';
-import * as api from './api.js?v=51';
+import { config, configured, supabase } from './config.js?v=52';
+import * as api from './api.js?v=52';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=51';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=51';
+} from './e2ee.js?v=52';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=52';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=51';
+} from './media.js?v=52';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=51';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=51';
+} from './native.js?v=52';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=52';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -48,8 +48,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=51';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=51';
+} from './features.js?v=52';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=52';
 import {
   getActiveChat,
   getChat,
@@ -62,7 +62,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=51';
+} from './state.js?v=52';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -83,7 +83,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=51';
+} from './ui/chat.js?v=52';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -101,7 +101,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=51';
+} from './ui/modals.js?v=52';
 import {
   $,
   $$,
@@ -122,7 +122,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=51';
+} from './utils.js?v=52';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -616,10 +616,12 @@ function applyChatTheme(theme = getEffectiveChatTheme(state.activeChatId)) {
   rootStyle.setProperty('--custom-mine-text', t.mineText || '');
   rootStyle.setProperty('--custom-theirs-bg', t.theirsBg || '');
   rootStyle.setProperty('--custom-theirs-text', t.theirsText || '');
+  rootStyle.setProperty('--custom-chat-canvas-bg', t.chatBg || '');
   rootStyle.setProperty('--custom-chat-bg', safeBg ? `url("${safeBg}")` : 'none');
   const dim = safeBg ? Math.max(0, Math.min(0.75, Number(t.bgDim) || 0)) : 0;
   rootStyle.setProperty('--custom-chat-dim-rgba', `rgba(14, 20, 19, ${dim})`);
   document.body.classList.toggle('has-custom-chat-bg', Boolean(safeBg));
+  document.body.classList.toggle('has-custom-chat-canvas', Boolean(t.chatBg && !safeBg));
   document.body.classList.toggle('has-custom-mine-bubble', Boolean(t.mineBg));
   document.body.classList.toggle('has-custom-theirs-bubble', Boolean(t.theirsBg));
 }
