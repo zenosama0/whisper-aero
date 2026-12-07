@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,8 +21,10 @@ import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.ServiceWorkerController
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -46,6 +50,30 @@ class BubbleActivity : AppCompatActivity() {
     private var pendingWebPermRequest: PermissionRequest? = null
     private var activeChatId: String = ""
     private var initialChatDelivered = false
+    private var retriedFromCache = false
+
+    private fun isNetworkAvailable(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun updateWebViewCacheMode() {
+        val mode = if (isNetworkAvailable()) {
+            WebSettings.LOAD_DEFAULT
+        } else {
+            WebSettings.LOAD_CACHE_ELSE_NETWORK
+        }
+        if (::webView.isInitialized) {
+            webView.settings.cacheMode = mode
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching {
+                ServiceWorkerController.getInstance().serviceWorkerWebSettings.cacheMode = mode
+            }
+        }
+    }
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -181,8 +209,28 @@ class BubbleActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?,
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && !retriedFromCache) {
+                    retriedFromCache = true
+                    view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                    view?.loadUrl(
+                        request.url?.toString()
+                            ?: "https://zenosama0.github.io/whisper-aero/?bubble=1",
+                    )
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (isNetworkAvailable()) {
+                    retriedFromCache = false
+                    view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
+                }
                 if (!initialChatDelivered && activeChatId.isNotBlank() && activeChatId != "whisper-preview") {
                     initialChatDelivered = true
                     if (!(url ?: "").contains("chat=")) {
@@ -309,6 +357,7 @@ class BubbleActivity : AppCompatActivity() {
             }
         }
 
+        updateWebViewCacheMode()
         val restored = if (savedInstanceState != null) webView.restoreState(savedInstanceState) else null
         if (restored == null) {
             val url = if (activeChatId.isNotBlank() && activeChatId != "whisper-preview") {
@@ -343,6 +392,7 @@ class BubbleActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) {
+            updateWebViewCacheMode()
             webView.onResume()
             webView.evaluateJavascript(
                 "if(typeof window.WhisperOnNativeResume==='function') window.WhisperOnNativeResume();",

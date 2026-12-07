@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js';
-import * as api from './api.js?v=47';
+import { config, configured, supabase } from './config.js?v=48';
+import * as api from './api.js?v=48';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=47';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=47';
+} from './e2ee.js?v=48';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=48';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=47';
+} from './media.js?v=48';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=47';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=47';
+} from './native.js?v=48';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=48';
 import {
   getActiveChat,
   getChat,
@@ -66,7 +66,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=47';
+} from './ui/chat.js?v=48';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -84,7 +84,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=47';
+} from './ui/modals.js?v=48';
 import {
   $,
   $$,
@@ -132,6 +132,21 @@ function withTimeout(promise, ms, fallback = null) {
   ]);
 }
 
+function isInvalidAuthError(error) {
+  if (!error || navigator.onLine === false) return false;
+  const status = Number(error.status || error.code || 0);
+  const name = String(error.name || '');
+  const msg = String(error.message || '');
+  if (name === 'AuthRetryableFetchError' || status === 0 || status >= 500) return false;
+  if (/failed to fetch|networkerror|load failed|timeout|timed out|offline/i.test(msg)) return false;
+  if (status === 400 || status === 401 || status === 403) return true;
+  return /invalid.*(refresh|token|jwt|grant|claim)|refresh_token_not_found|session_not_found|user_not_found|bad_jwt|not authenticated/i.test(msg);
+}
+
+function updateOfflineBanner() {
+  $('#offline-banner')?.classList.toggle('hidden', navigator.onLine !== false);
+}
+
 function readWebStoredSessionMeta() {
   try {
     const ref = new URL(config.supabaseUrl).hostname.split('.')[0];
@@ -146,6 +161,8 @@ function readWebStoredSessionMeta() {
       accessToken: sess.access_token,
       refreshToken: sess.refresh_token,
       expiresAt: Number(sess.expires_at || 0),
+      userMeta: sess.user?.user_metadata || {},
+      email: sess.user?.email || '',
     };
   } catch {
     return null;
@@ -188,7 +205,7 @@ function saveInboxCache(userId) {
   if (!userId || !Array.isArray(state.chats)) return;
   try {
     const compact = state.chats.slice(0, 40).map((c, idx) => {
-      const keepMessages = Boolean(c.loaded) && (c.id === state.activeChatId || idx < 3);
+      const keepMessages = Boolean(c.loaded) && (c.id === state.activeChatId || idx < 8);
       return {
         id: c.id,
         peerId: c.peerId,
@@ -207,7 +224,7 @@ function saveInboxCache(userId) {
         latestMessage: sanitizeCachedMsg(c.latestMessage),
         loaded: keepMessages,
         messages: keepMessages
-          ? (c.messages || []).slice(-25).map(sanitizeCachedMsg).filter(Boolean)
+          ? (c.messages || []).slice(-30).map(sanitizeCachedMsg).filter(Boolean)
           : [],
       };
     });
@@ -316,6 +333,10 @@ function showUpdateBanner(version, { isQuickWebUpdate = false } = {}) {
 
 async function checkAppUpdate({ manual = false } = {}) {
   if (isBubbleWindow()) return;
+  if (navigator.onLine === false) {
+    if (manual) showToast('You are offline');
+    return;
+  }
   try {
     const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) {
@@ -327,9 +348,16 @@ async function checkAppUpdate({ manual = false } = {}) {
     const webVersion = window.WHISPER_VERSION || '';
     const nativeInstalled = getNativeAppVersion() || '';
     const minNative = String(data?.minNativeVersion || '').trim();
-    const needsNativeInstaller = isNativeApp() && (
+    const targetNative = minNative || latest;
+    const nativeBehind = Boolean(
+      isNativeApp()
+      && nativeInstalled
+      && targetNative
+      && compareVersions(targetNative, nativeInstalled) > 0,
+    );
+    const needsNativeInstaller = nativeBehind && (
       Boolean(data?.requiresApk)
-      || (Boolean(minNative && nativeInstalled) && compareVersions(minNative, nativeInstalled) > 0)
+      || Boolean(minNative && compareVersions(minNative, nativeInstalled) > 0)
     );
     const needsWebUpdate = Boolean(latest && webVersion && compareVersions(latest, webVersion) > 0);
     if (!latest) return;
@@ -342,8 +370,12 @@ async function checkAppUpdate({ manual = false } = {}) {
       if (manual) {
         showToast(needsNativeInstaller ? `App update v${latest} is ready` : `In-place update v${latest} is ready`);
       }
-    } else if (manual) {
-      showToast(`You're on the latest version (v${webVersion || nativeInstalled})`);
+    } else {
+      availableAppUpdate = null;
+      $('#update-banner')?.classList.add('hidden');
+      if (manual) {
+        showToast(`You're on the latest version (v${webVersion || nativeInstalled})`);
+      }
     }
   } catch {
     if (manual) showToast('Could not check for updates right now');
@@ -1227,7 +1259,17 @@ async function enterCloud(user) {
             localStorage.setItem(profCacheKey, JSON.stringify(fresh));
           } catch {}
           if (activeUserId === user.id) applyUserProfile(fresh);
-        } catch {}
+        } catch (err) {
+          if (isInvalidAuthError(err)) {
+            stopRealtime();
+            lockE2eeInMemory();
+            activeUserId = null;
+            enteringUserId = null;
+            resetState();
+            showAuth('login');
+            authNotice('Your session expired. Sign in again.', true);
+          }
+        }
       })();
     } else {
       const mfaStatus = await api.getMfaStatus();
@@ -1255,12 +1297,17 @@ async function enterCloud(user) {
       onChatThemeChange: () => applyChatTheme(),
       onSignOut: handleSignOut,
     });
-    await refreshInbox({ preserveActive: true });
+    try {
+      await refreshInbox({ preserveActive: true });
+    } catch (inboxErr) {
+      if (isInvalidAuthError(inboxErr)) throw inboxErr;
+      updateOfflineBanner();
+    }
     if (pendingChatId) {
       const targetId = pendingChatId;
       pendingChatId = '';
       if (getChat(targetId)) {
-        await selectChat(targetId, { allowInBubble: true, forceSync: true });
+        await selectChat(targetId, { allowInBubble: true, forceSync: true }).catch(() => {});
       }
       if (!isBubbleWindow()) {
         history.replaceState(null, '', window.location.pathname);
@@ -1285,6 +1332,10 @@ async function enterCloud(user) {
     };
     checkAppUpdate();
   } catch (error) {
+    if (activeUserId === user.id && !isInvalidAuthError(error)) {
+      updateOfflineBanner();
+      return;
+    }
     activeUserId = null;
     showAuth('login');
     authNotice(error.message || 'Your account profile could not be loaded.', true);
@@ -1985,6 +2036,23 @@ function wireEvents() {
     if (!fromPop && window.innerWidth <= 700) popUiLayer();
   };
 
+  let chatPinnedToBottom = true;
+  let lastMessagesBoxHeight = 0;
+  let keyboardScrollTimers = [];
+  const clearKeyboardScrollTimers = () => {
+    keyboardScrollTimers.forEach((id) => clearTimeout(id));
+    keyboardScrollTimers = [];
+  };
+  const scrollToBottomIfPinned = () => {
+    const box = $('#messages');
+    if (!box || !chatPinnedToBottom) return;
+    box.scrollTop = box.scrollHeight;
+    updateScrollBottomBtn();
+  };
+  window.__whisperOnChatPinned = (pinned) => {
+    chatPinnedToBottom = Boolean(pinned);
+  };
+
   const openEmojiTray = () => {
     if (!emojiTray) return;
     if (window.innerWidth <= 700) {
@@ -1996,8 +2064,12 @@ function wireEvents() {
     renderEmojiGrid('');
     emojiTray.classList.remove('hidden');
     if (emojiBtn && window.innerWidth <= 700) emojiBtn.innerHTML = KEYBOARD_ICON;
-    const box = $('#messages');
-    if (box) box.scrollTop = box.scrollHeight;
+    if (chatPinnedToBottom) {
+      scrollToBottomIfPinned();
+      requestAnimationFrame(scrollToBottomIfPinned);
+    } else {
+      updateScrollBottomBtn();
+    }
   };
 
   emojiBtn?.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -2022,7 +2094,16 @@ function wireEvents() {
   };
   $('#message-input')?.addEventListener('pointerdown', dismissTrayOnInputTap);
   $('#message-input')?.addEventListener('touchstart', dismissTrayOnInputTap, { passive: true });
-  $('#message-input')?.addEventListener('focus', dismissTrayOnInputTap);
+  $('#message-input')?.addEventListener('focus', () => {
+    dismissTrayOnInputTap();
+    clearKeyboardScrollTimers();
+    if (!chatPinnedToBottom) return;
+    requestAnimationFrame(scrollToBottomIfPinned);
+    keyboardScrollTimers.push(
+      setTimeout(scrollToBottomIfPinned, 160),
+      setTimeout(scrollToBottomIfPinned, 320),
+    );
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isEmojiTrayOpen()) {
@@ -2048,13 +2129,15 @@ function wireEvents() {
       const conv = $('#conversation');
       if (!conv) return;
       if (window.innerWidth <= 700 && conv.classList.contains('mobile-open')) {
+        const shouldStick = chatPinnedToBottom;
         const vv = window.visualViewport;
         conv.style.height = `${Math.round(vv.height)}px`;
         conv.style.top = `${Math.round(vv.offsetTop)}px`;
         conv.style.bottom = 'auto';
         const box = $('#messages');
-        if (box && isMessagesNearBottom(box, 160)) {
+        if (box && shouldStick) {
           box.scrollTop = box.scrollHeight;
+          requestAnimationFrame(scrollToBottomIfPinned);
         }
         updateScrollBottomBtn();
       } else {
@@ -2066,6 +2149,24 @@ function wireEvents() {
     window.visualViewport.addEventListener('resize', syncViewport);
     window.visualViewport.addEventListener('scroll', syncViewport);
     window.addEventListener('resize', syncViewport);
+  }
+
+  const msgBoxEl = $('#messages');
+  if (msgBoxEl && typeof ResizeObserver !== 'undefined') {
+    lastMessagesBoxHeight = msgBoxEl.clientHeight;
+    const ro = new ResizeObserver(() => {
+      const curH = msgBoxEl.clientHeight;
+      const shrank = lastMessagesBoxHeight > 0 && curH < lastMessagesBoxHeight - 4;
+      if (shrank) {
+        if (chatPinnedToBottom) {
+          msgBoxEl.scrollTop = msgBoxEl.scrollHeight;
+          requestAnimationFrame(scrollToBottomIfPinned);
+        }
+        updateScrollBottomBtn();
+      }
+      lastMessagesBoxHeight = curH;
+    });
+    ro.observe(msgBoxEl);
   }
 
   $('#new-chat').onclick = $('#empty-add').onclick = () => openPeoplePage(() => refreshInbox());
@@ -2130,7 +2231,14 @@ function wireEvents() {
   $('#messages')?.addEventListener('scroll', () => {
     const c = getActiveChat();
     const box = $('#messages');
-    if (c && box && isMessagesNearBottom(box, 65)) {
+    if (!box) return;
+    const curH = box.clientHeight;
+    const heightShrank = lastMessagesBoxHeight > 0 && curH < lastMessagesBoxHeight - 6;
+    if (!heightShrank) {
+      chatPinnedToBottom = isMessagesNearBottom(box, 48);
+    }
+    lastMessagesBoxHeight = curH;
+    if (c && isMessagesNearBottom(box, 65)) {
       c.scrolledUnread = 0;
     }
     updateScrollBottomBtn();
@@ -2142,6 +2250,7 @@ function wireEvents() {
     const box = $('#messages');
     const c = getActiveChat();
     if (c) c.scrolledUnread = 0;
+    chatPinnedToBottom = true;
     if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
     updateScrollBottomBtn();
   });
@@ -2633,7 +2742,13 @@ function wireEvents() {
     } catch {
       // Ignore cache clear error before reload
     }
-    window.location.reload();
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('_u', ver);
+      window.location.replace(nextUrl.toString());
+    } catch {
+      window.location.reload();
+    }
   });
   $('#update-banner-close')?.addEventListener('click', () => {
     if (availableAppUpdate?.version) dismissedUpdateVersion = availableAppUpdate.version;
@@ -2732,6 +2847,12 @@ async function bootstrap() {
   setTheme(state.user.theme || 'aero');
   document.body.classList.toggle('frosted-bars', Boolean(state.frostedGlass));
   applyChatTheme();
+  updateOfflineBanner();
+  window.addEventListener('offline', () => updateOfflineBanner());
+  window.addEventListener('online', () => {
+    updateOfflineBanner();
+    if (state.user?.id) resumeSync();
+  });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
@@ -2747,17 +2868,23 @@ async function bootstrap() {
   let paintedOptimistically = false;
   if (webMeta?.userId) {
     try {
-      const cachedProf = JSON.parse(localStorage.getItem(`whisper-profile-cache:${webMeta.userId}`) || 'null');
-      if (cachedProf?.username) {
+      let cachedProf = null;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(`whisper-profile-cache:${webMeta.userId}`) || 'null');
+        if (parsed?.username) cachedProf = parsed;
+      } catch {}
+      const fallbackName = webMeta.userMeta?.display_name || webMeta.userMeta?.full_name || webMeta.email?.split('@')[0] || 'Whisper user';
+      const fallbackUser = webMeta.userMeta?.username || (webMeta.email ? webMeta.email.split('@')[0] : 'user');
+      const cachedChats = loadInboxCache(webMeta.userId);
+      if (cachedProf || cachedChats.length) {
         state.user = {
           id: webMeta.userId,
-          name: cachedProf.display_name,
-          username: cachedProf.username,
-          about: cachedProf.about || '',
+          name: cachedProf?.display_name || fallbackName,
+          username: cachedProf?.username || fallbackUser,
+          about: cachedProf?.about || '',
           theme: state.user.theme || 'aero',
-          avatar: cachedProf.avatar || '',
+          avatar: cachedProf?.avatar || '',
         };
-        const cachedChats = loadInboxCache(webMeta.userId);
         if (cachedChats.length) {
           state.chats = cachedChats;
           renderChats();
@@ -2768,6 +2895,12 @@ async function bootstrap() {
         appShell.style.display = 'flex';
         document.body.classList.add('authenticated');
         setTheme(state.user.theme);
+        preloadHomePanels({
+          onRefreshInbox: () => refreshInbox({ preserveActive: true }),
+          onThemeChange: setTheme,
+          onChatThemeChange: () => applyChatTheme(),
+          onSignOut: handleSignOut,
+        });
         if (pendingChatId && getChat(pendingChatId)) {
           state.activeChatId = pendingChatId;
           $('#empty-state')?.classList.add('hidden');
@@ -2790,7 +2923,7 @@ async function bootstrap() {
   }
 
   const bootGuard = setTimeout(() => {
-    if (!bootSplash?.classList.contains('hidden')) {
+    if (!paintedOptimistically && !bootSplash?.classList.contains('hidden')) {
       showAuth('login');
       authNotice('Connection timed out. Please sign in or retry.', true);
     }
@@ -2802,6 +2935,10 @@ async function bootstrap() {
       showAuth('recovery');
     } else if (event === 'SIGNED_OUT') {
       setTimeout(async () => {
+        if (!isExplicitSignOut && navigator.onLine === false && paintedOptimistically) {
+          updateOfflineBanner();
+          return;
+        }
         if (!isExplicitSignOut && isNativeApp()) {
           const recovered = await syncNewerNativeSessionToWeb();
           if (recovered?.user) {
@@ -2858,12 +2995,20 @@ async function bootstrap() {
       showAuth('recovery');
     } else if (activeUser) {
       await enterCloud(activeUser);
+    } else if (paintedOptimistically && navigator.onLine === false) {
+      activeUserId = webMeta.userId;
+      updateOfflineBanner();
     } else {
       showAuth('login');
     }
   } catch (error) {
-    showAuth('login');
-    authNotice(error.message || 'Could not connect to the account service.', true);
+    if (paintedOptimistically && !isInvalidAuthError(error)) {
+      activeUserId = webMeta.userId;
+      updateOfflineBanner();
+    } else {
+      showAuth('login');
+      authNotice(error.message || 'Could not connect to the account service.', true);
+    }
   } finally {
     clearTimeout(bootGuard);
   }

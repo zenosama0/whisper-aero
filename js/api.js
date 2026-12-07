@@ -1,13 +1,13 @@
-import { config, supabase } from './config.js';
+import { config, supabase } from './config.js?v=48';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=47';
+} from './e2ee.js?v=48';
 import { state } from './state.js';
-import { downloadNativeFile } from './native.js?v=47';
+import { downloadNativeFile } from './native.js?v=48';
 import { formatFileSize, formatTime, initials, isUuid } from './utils.js';
 
 function localDateKey(dateOrIso, offsetDays = 0) {

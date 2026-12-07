@@ -1,4 +1,4 @@
-import { supabase } from './config.js';
+import { supabase } from './config.js?v=48';
 
 export const E2EE_PREFIX = 'e2ee:v1:';
 const E2EE_M2_PREFIX = 'e2ee:v1:m2:';

@@ -1,31 +1,32 @@
-const CACHE = 'whisper-shell-v47';
+const CACHE = 'whisper-shell-v48';
 const FILES = [
   './',
   './index.html',
-  './styles.css?v=47',
-  './auth.css?v=47',
-  './overrides.css?v=47',
-  './themes.css?v=47',
-  './app.js?v=47',
+  './styles.css?v=48',
+  './auth.css?v=48',
+  './overrides.css?v=48',
+  './themes.css?v=48',
+  './app.js?v=48',
   './app-config.js',
   './manifest.webmanifest',
   './icon.svg',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './js/config.js',
-  './js/e2ee.js?v=47',
-  './js/emoji.js?v=47',
-  './js/media.js?v=47',
-  './js/native.js?v=47',
+  './js/vendor/supabase.min.js?v=48',
+  './js/config.js?v=48',
+  './js/e2ee.js?v=48',
+  './js/emoji.js?v=48',
+  './js/media.js?v=48',
+  './js/native.js?v=48',
   './js/utils.js',
   './js/state.js',
-  './js/api.js?v=47',
-  './js/realtime.js?v=47',
-  './js/viewOnce.js?v=47',
-  './js/ui/chat.js?v=47',
-  './js/ui/modals.js?v=47',
-  './js/main.js?v=47',
+  './js/api.js?v=48',
+  './js/realtime.js?v=48',
+  './js/viewOnce.js?v=48',
+  './js/ui/chat.js?v=48',
+  './js/ui/modals.js?v=48',
+  './js/main.js?v=48',
 ];
 
 self.addEventListener('install', (event) => {
@@ -56,13 +57,17 @@ self.addEventListener('fetch', (event) => {
   ) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const cached = await cache.match('./index.html');
+      const cached = (await cache.match('./index.html')) || (await cache.match('./'));
+      const forceFresh = url.searchParams.has('_u');
       const networkPromise = fetch('./index.html', { cache: 'no-cache' })
         .then((res) => {
           if (res && res.ok) cache.put('./index.html', res.clone());
           return res;
         })
         .catch(() => null);
+      if (forceFresh) {
+        return (await networkPromise) || cached || new Response('Offline', { status: 503 });
+      }
       return cached || (await networkPromise) || new Response('Offline', { status: 503 });
     })());
     return;
@@ -82,7 +87,8 @@ self.addEventListener('fetch', (event) => {
         if (res && res.ok) cache.put(event.request, res.clone());
         return res;
       } catch {
-        return caches.match('./index.html');
+        const loose = await cache.match(event.request, { ignoreSearch: true });
+        return loose || new Response('', { status: 504 });
       }
     })());
     return;
@@ -97,7 +103,7 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html'))),
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || new Response('', { status: 504 }))),
   );
 });
 

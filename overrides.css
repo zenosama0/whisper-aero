@@ -3360,6 +3360,35 @@ body.bubble-mode .update-banner {
   display: none !important;
 }
 
+.offline-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 5px 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6b4e16;
+  background: rgba(246, 206, 114, 0.24);
+  border-bottom: 1px solid rgba(199, 148, 43, 0.28);
+}
+
+.offline-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d18d22;
+  flex: none;
+}
+
+body.dark .offline-banner {
+  color: #f3d28a;
+  background: rgba(199, 148, 43, 0.18);
+  border-bottom-color: rgba(199, 148, 43, 0.28);
+}
+
 /* UI craft & hierarchy pass */
 .peer-e2ee-lock {
   display: inline-flex;
