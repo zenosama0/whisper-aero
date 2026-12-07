@@ -1220,32 +1220,6 @@ body.theme-discord .msg-action-bar button.danger:hover {
 }
 
 @media (max-width: 700px) {
-  body.theme-discord .rail {
-    background: #1e1f22 !important;
-    border-top: 1px solid #111214 !important;
-  }
-
-  body.theme-discord .rail-btn {
-    border-radius: 8px !important;
-    background: transparent !important;
-  }
-
-  body.theme-discord .rail-btn.selected {
-    background: transparent !important;
-    color: #ffffff !important;
-  }
-
-  body.theme-discord .rail-btn.selected::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 22%;
-    right: 22%;
-    height: 3px;
-    border-radius: 0 0 4px 4px;
-    background: #5865f2;
-  }
-
   body.theme-discord .conversation.mobile-open {
     animation: discordPop 0.14s ease-out !important;
   }
@@ -1595,26 +1569,6 @@ body.theme-material .profile-chip {
   color: #072711 !important;
 }
 
-@media (max-width: 700px) {
-  body.theme-material .rail,
-  body.theme-material.native-android .rail {
-    height: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
-    padding-top: 8px !important;
-    background: #e8f2ec !important;
-    border-top: 0 !important;
-  }
-
-  body.theme-material .rail-btn {
-    height: 54px !important;
-  }
-
-  body.theme-material .rail-btn.selected svg {
-    width: 64px;
-    height: 32px;
-    animation: m3PillExpand 0.24s cubic-bezier(0.2, 0, 0, 1);
-  }
-}
-
 @keyframes m3PillExpand {
   from { transform: scaleX(0.55); opacity: 0.7; }
   to { transform: scaleX(1); opacity: 1; }
@@ -1660,6 +1614,502 @@ body.theme-material .theme-picker-option {
 body.theme-material .theme-picker-option.active {
   background: #c4eed0 !important;
   border-color: #006b58 !important;
+}
+
+/* =====================================================================
+   REWORKED BOTTOM BAR & THEME-SPECIFIC NAVIGATION (v53)
+   ===================================================================== */
+.m3-drawer-btn,
+#ios-top-nav,
+.discord-add-friends-btn,
+.discord-you-avatar-wrap,
+.tab-label-discord,
+.m3-nav-drawer,
+.m3-drawer-backdrop {
+  display: none;
+}
+
+.tab-label-default {
+  display: inline;
+}
+
+@media (max-width: 700px) {
+  /* 1. Standard Themes: Floating Glass Pill Dock */
+  .rail,
+  body.native-android .rail {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: auto !important;
+    height: 58px !important;
+    padding: 5px 6px !important;
+    border-radius: 22px !important;
+    border: 1px solid var(--line) !important;
+    background: rgba(255, 255, 255, 0.88) !important;
+    backdrop-filter: blur(18px) saturate(1.45);
+    -webkit-backdrop-filter: blur(18px) saturate(1.45);
+    box-shadow: 0 10px 28px rgba(15, 32, 30, 0.14), 0 2px 8px rgba(15, 32, 30, 0.08);
+    z-index: 6;
+  }
+
+  body.native-android .rail {
+    bottom: 10px !important;
+  }
+
+  body.dark .rail {
+    background: rgba(26, 36, 34, 0.9) !important;
+    border-color: rgba(140, 175, 165, 0.16) !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  }
+
+  body.theme-amoled .rail {
+    background: rgba(14, 18, 17, 0.94) !important;
+    border-color: #202d29 !important;
+  }
+
+  body.theme-nord .rail {
+    background: rgba(46, 52, 64, 0.92) !important;
+    border-color: #434c5e !important;
+  }
+
+  body.theme-rosepine .rail {
+    background: rgba(31, 29, 46, 0.92) !important;
+    border-color: #393552 !important;
+  }
+
+  body.theme-custom .rail {
+    background: var(--custom-panel-bg, #ffffff) !important;
+  }
+
+  .rail-btn {
+    flex: 1;
+    max-width: none;
+    height: 46px;
+    border-radius: 16px;
+  }
+
+  .rail-btn.selected {
+    border-radius: 16px;
+  }
+
+  #sidebar .chat-list {
+    padding-bottom: 94px !important;
+  }
+
+  .workspace-panel {
+    padding-bottom: 84px !important;
+  }
+
+  .fab-new-chat {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    right: 16px;
+  }
+
+  body.native-android .fab-new-chat {
+    bottom: 80px;
+  }
+
+  /* 2. Overhaul 1 — iOS iMessage: No Bottom Bar, Top Navigation Cluster */
+  body.theme-ios .rail,
+  body.theme-ios.native-android .rail {
+    display: none !important;
+  }
+
+  body.theme-ios #ios-top-nav {
+    display: flex !important;
+    align-items: center;
+    gap: 2px;
+  }
+
+  body.theme-ios .ios-top-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 8px 4px 4px;
+    border: 0;
+    background: transparent;
+    color: #007aff;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 8px;
+  }
+
+  body.theme-ios .ios-top-back.hidden {
+    display: none !important;
+  }
+
+  body.theme-ios .ios-top-btn {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: #007aff;
+  }
+
+  body.theme-ios .ios-top-btn.selected {
+    background: rgba(0, 122, 255, 0.14);
+  }
+
+  body.theme-ios .nav-dot-badge {
+    display: none;
+  }
+
+  body.theme-ios .nav-dot-badge.has-count {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ff3b30;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+
+  body.theme-ios #sidebar .chat-list {
+    padding-bottom: 84px !important;
+  }
+
+  body.theme-ios .workspace-panel {
+    padding-bottom: 24px !important;
+  }
+
+  body.theme-ios .fab-new-chat,
+  body.theme-ios.native-android .fab-new-chat {
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 18px !important;
+    width: 54px;
+    height: 54px;
+    border-radius: 50% !important;
+  }
+
+  body.theme-ios.native-android .fab-new-chat {
+    bottom: 20px !important;
+  }
+
+  @media (max-width: 400px) {
+    body.theme-ios .brand span:last-child {
+      font-size: 19px;
+    }
+  }
+
+  /* 3. Overhaul 2 — Discord Mobile: 3-Tab Dock (Messages | Alerts | You) + Topbar Add Friends */
+  body.theme-discord .rail {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 0 !important;
+    background: #18191c !important;
+    border: 0 !important;
+    border-top: 1px solid #111214 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body.theme-discord.native-android .rail {
+    height: 58px !important;
+    padding-bottom: 4px !important;
+  }
+
+  body.theme-discord #contacts-tab {
+    display: none !important;
+  }
+
+  body.theme-discord #discord-add-friends-btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: #2b2d31;
+    color: #dbdee1;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  body.theme-discord #discord-add-friends-btn.selected {
+    background: #5865f2;
+    color: #ffffff;
+  }
+
+  body.theme-discord .rail-btn {
+    border-radius: 10px !important;
+    background: transparent !important;
+    color: #949ba4 !important;
+  }
+
+  body.theme-discord .rail-btn.selected {
+    background: transparent !important;
+    color: #ffffff !important;
+  }
+
+  body.theme-discord #settings-open > svg {
+    display: none !important;
+  }
+
+  body.theme-discord .discord-you-avatar-wrap {
+    display: inline-flex !important;
+    position: relative;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.theme-discord .discord-you-avatar {
+    width: 24px !important;
+    height: 24px !important;
+    font-size: 10px !important;
+    border-radius: 50%;
+    background: #5865f2;
+    color: #ffffff;
+  }
+
+  body.theme-discord #settings-open.selected .discord-you-avatar {
+    box-shadow: 0 0 0 2px #ffffff;
+  }
+
+  body.theme-discord .discord-online-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #23a55a;
+    border: 2px solid #18191c;
+  }
+
+  body.theme-discord .tab-label-default {
+    display: none !important;
+  }
+
+  body.theme-discord .tab-label-discord {
+    display: inline !important;
+  }
+
+  body.theme-discord #sidebar .chat-list {
+    padding-bottom: 78px !important;
+  }
+
+  body.theme-discord .workspace-panel {
+    padding-bottom: 20px !important;
+  }
+
+  body.theme-discord .fab-new-chat,
+  body.theme-discord.native-android .fab-new-chat {
+    bottom: 16px !important;
+    right: 16px !important;
+  }
+
+  /* 4. Overhaul 3 — Material 3 Expressive: Floating Toolbar (3 tabs) + Detached FAB + Nav Drawer */
+  body.theme-material #m3-drawer-btn {
+    display: inline-flex !important;
+    margin-right: -4px;
+  }
+
+  body.theme-material .m3-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 28;
+    background: rgba(12, 26, 22, 0.36);
+  }
+
+  body.theme-material .m3-drawer-backdrop.hidden {
+    display: none !important;
+  }
+
+  body.theme-material .m3-nav-drawer {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(290px, 82vw);
+    z-index: 29;
+    background: #edf6f0;
+    border-radius: 0 28px 28px 0;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 12px 20px;
+    box-shadow: 0 16px 40px rgba(0, 45, 36, 0.24);
+    transform: translateX(-104%);
+    transition: transform 0.28s cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  body.theme-material.native-android .m3-nav-drawer {
+    padding-top: 18px;
+  }
+
+  body.theme-material .m3-nav-drawer.open {
+    transform: translateX(0);
+  }
+
+  body.theme-material .m3-drawer-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px 18px;
+    border-bottom: 1px solid #d3e2d9;
+    margin-bottom: 10px;
+  }
+
+  body.theme-material .m3-drawer-brand-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  body.theme-material .m3-drawer-brand-meta strong {
+    font-size: 16px;
+    color: #00382d;
+  }
+
+  body.theme-material .m3-drawer-brand-meta small {
+    font-size: 12px;
+    color: #52635b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  body.theme-material .m3-drawer-items {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  body.theme-material .m3-drawer-item {
+    height: 52px;
+    border-radius: 999px;
+    padding: 0 18px;
+    gap: 14px;
+    border: 0;
+    background: transparent;
+    color: #3f4944;
+    font-weight: 600;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    text-align: left;
+  }
+
+  body.theme-material .m3-drawer-item.selected {
+    background: #c4eed0;
+    color: #072711;
+    font-weight: 700;
+  }
+
+  body.theme-material .m3-drawer-badge {
+    display: none;
+  }
+
+  body.theme-material .m3-drawer-badge.has-count {
+    margin-left: auto;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #006b58;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+
+  body.theme-material .rail,
+  body.theme-material.native-android .rail {
+    position: fixed !important;
+    left: 16px !important;
+    right: auto !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    height: 60px !important;
+    padding: 6px 8px !important;
+    border-radius: 999px !important;
+    background: #dce9e1 !important;
+    border: 0 !important;
+    box-shadow: 0 8px 24px rgba(0, 56, 45, 0.18), 0 2px 6px rgba(0, 56, 45, 0.08) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    gap: 4px !important;
+    justify-content: center !important;
+    z-index: 6;
+  }
+
+  body.theme-material.native-android .rail {
+    bottom: 14px !important;
+  }
+
+  body.theme-material #settings-open {
+    display: none !important;
+  }
+
+  body.theme-material .rail-btn {
+    flex: none !important;
+    width: 68px !important;
+    height: 48px !important;
+    border-radius: 999px !important;
+    padding: 4px 6px !important;
+    gap: 2px !important;
+    color: #3f4944 !important;
+    background: transparent !important;
+  }
+
+  body.theme-material .rail-btn svg {
+    width: 20px !important;
+    height: 20px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  body.theme-material .rail-btn small {
+    font-size: 10px !important;
+    font-weight: 600 !important;
+  }
+
+  body.theme-material .rail-btn.selected {
+    background: #006b58 !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(0, 107, 88, 0.28);
+  }
+
+  body.theme-material .rail-btn.selected svg,
+  body.theme-material .rail-btn.selected small {
+    color: #ffffff !important;
+    background: transparent !important;
+  }
+
+  body.theme-material .fab-new-chat,
+  body.theme-material.native-android .fab-new-chat {
+    bottom: 16px !important;
+    right: 16px !important;
+    width: 56px !important;
+    height: 56px !important;
+    border-radius: 18px !important;
+  }
+
+  body.theme-material #sidebar .chat-list {
+    padding-bottom: 94px !important;
+  }
+
+  body.theme-material .workspace-panel {
+    padding-bottom: 88px !important;
+  }
 }
 
 /* =====================================================================

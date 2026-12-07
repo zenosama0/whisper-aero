@@ -1,14 +1,14 @@
-import { config, supabase } from './config.js?v=52';
+import { config, supabase } from './config.js?v=53';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=52';
-import { state } from './state.js?v=52';
-import { downloadNativeFile } from './native.js?v=52';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=52';
+} from './e2ee.js?v=53';
+import { state } from './state.js?v=53';
+import { downloadNativeFile } from './native.js?v=53';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=53';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -372,12 +372,12 @@ export async function loadInboxSummary(userId) {
         .in('conversation_id', conversationIds)
         .order('created_at', { ascending: false })
         .limit(300),
-      supabase
-        .rpc('get_conversation_streak_days', {
+      Promise.resolve(
+        supabase.rpc('get_conversation_streak_days', {
           conv_ids: conversationIds,
           tz_offset_minutes: tzOffsetMinutes,
-        })
-        .catch(() => ({ data: null, error: true })),
+        }),
+      ).catch(() => ({ data: null, error: true })),
     ]);
     if (msgError) throw msgError;
 

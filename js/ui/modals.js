@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=52';
+import * as api from '../api.js?v=53';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=52';
-import { searchEmojis } from '../emoji.js?v=52';
+} from '../e2ee.js?v=53';
+import { searchEmojis } from '../emoji.js?v=53';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=52';
+} from '../native.js?v=53';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -43,16 +43,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=52';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=52';
+} from '../state.js?v=53';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=53';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=52';
-import { renderChats, selectChat } from './chat.js?v=52';
+} from '../features.js?v=53';
+import { renderChats, selectChat } from './chat.js?v=53';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -109,6 +109,14 @@ export function setHomeTab(tabKey, { fromPop = false } = {}) {
 
   $('.workspace')?.classList.toggle('panel-open', next !== 'chats');
   $('.workspace')?.classList.toggle('settings-open', next === 'settings');
+  document.querySelectorAll('[data-m3-tab]').forEach((el) => {
+    el.classList.toggle('selected', el.dataset.m3Tab === next);
+  });
+  document.querySelectorAll('[data-ios-tab]').forEach((el) => {
+    el.classList.toggle('selected', el.dataset.iosTab === next);
+  });
+  $('#ios-nav-chats')?.classList.toggle('hidden', next === 'chats');
+  $('#discord-add-friends-btn')?.classList.toggle('selected', next === 'people');
   syncHomePagerTrack(next);
 
   if (!fromPop) {

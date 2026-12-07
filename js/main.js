@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=52';
-import * as api from './api.js?v=52';
+import { config, configured, supabase } from './config.js?v=53';
+import * as api from './api.js?v=53';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=52';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=52';
+} from './e2ee.js?v=53';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=53';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=52';
+} from './media.js?v=53';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=52';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=52';
+} from './native.js?v=53';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=53';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -48,8 +48,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=52';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=52';
+} from './features.js?v=53';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=53';
 import {
   getActiveChat,
   getChat,
@@ -62,7 +62,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=52';
+} from './state.js?v=53';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -83,7 +83,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=52';
+} from './ui/chat.js?v=53';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -101,7 +101,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=52';
+} from './ui/modals.js?v=53';
 import {
   $,
   $$,
@@ -122,7 +122,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=52';
+} from './utils.js?v=53';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -1001,20 +1001,28 @@ function showAuth(mode = 'login') {
 
 function updateUserBadge() {
   const button = $('#profile-open');
-  if (!button) return;
-  button.querySelector('.profile-name').textContent = state.user.name || state.user.username;
-  const avatar = button.querySelector('.avatar');
+  const displayName = state.user.name || state.user.username;
+  if (button) {
+    button.querySelector('.profile-name').textContent = displayName;
+  }
   const safeAvatar = safeImageUrl(state.user.avatar)
     || safeImageUrl(state.user.avatarThumb)
     || safeImageUrl(state.user.id ? getCachedAvatarThumb(`me:${state.user.id}`) : '');
-  if (safeAvatar) {
-    avatar.style.backgroundImage = `url('${safeAvatar}')`;
-    avatar.style.backgroundSize = 'cover';
-    avatar.style.backgroundPosition = 'center';
-    avatar.textContent = '';
-  } else {
-    avatar.style.backgroundImage = '';
-    avatar.textContent = initials(state.user.name || state.user.username);
+  const avatars = [button?.querySelector('.avatar'), $('#discord-you-avatar')].filter(Boolean);
+  avatars.forEach((avatar) => {
+    if (safeAvatar) {
+      avatar.style.backgroundImage = `url('${safeAvatar}')`;
+      avatar.style.backgroundSize = 'cover';
+      avatar.style.backgroundPosition = 'center';
+      avatar.textContent = '';
+    } else {
+      avatar.style.backgroundImage = '';
+      avatar.textContent = initials(displayName);
+    }
+  });
+  const m3User = $('#m3-drawer-user');
+  if (m3User) {
+    m3User.textContent = state.user.username ? `@${state.user.username}` : (state.user.name || '');
   }
 }
 
@@ -2496,6 +2504,69 @@ function wireEvents() {
     }
     openPeoplePage(() => refreshInbox());
   };
+  const openHomeTabFromNav = (tab) => {
+    if (tab === 'chats') {
+      closeWorkspacePanel();
+    } else if (tab === 'requests') {
+      openRequestsPage('incoming', () => refreshInbox());
+    } else if (tab === 'people') {
+      openPeoplePage(() => refreshInbox());
+    } else if (tab === 'settings') {
+      openSettingsPage({
+        onThemeChange: setTheme,
+        onChatThemeChange: () => applyChatTheme(),
+        onSignOut: handleSignOut,
+        onFeatureFlagChange: handleFeatureFlagChange,
+      });
+    }
+  };
+  const openM3Drawer = () => {
+    const drawer = $('#m3-nav-drawer');
+    if (!drawer || drawer.classList.contains('open')) return;
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    $('#m3-drawer-backdrop')?.classList.remove('hidden');
+    $('#m3-drawer-btn')?.setAttribute('aria-expanded', 'true');
+    pushUiLayer('m3-drawer');
+  };
+  const closeM3Drawer = (fromPop = false) => {
+    const drawer = $('#m3-nav-drawer');
+    if (!drawer || !drawer.classList.contains('open')) return;
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    $('#m3-drawer-backdrop')?.classList.add('hidden');
+    $('#m3-drawer-btn')?.setAttribute('aria-expanded', 'false');
+    if (!fromPop) popUiLayer();
+  };
+  $('#m3-drawer-btn')?.addEventListener('click', () => {
+    if ($('#m3-nav-drawer')?.classList.contains('open')) closeM3Drawer();
+    else openM3Drawer();
+  });
+  $('#m3-drawer-backdrop')?.addEventListener('click', () => closeM3Drawer());
+  $$('[data-m3-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeM3Drawer(false);
+      openHomeTabFromNav(btn.dataset.m3Tab);
+    });
+  });
+  $('#ios-nav-chats')?.addEventListener('click', () => openHomeTabFromNav('chats'));
+  $('#ios-nav-requests')?.addEventListener('click', () => {
+    if (getActiveWorkspacePanel() === 'requests') openHomeTabFromNav('chats');
+    else openHomeTabFromNav('requests');
+  });
+  $('#ios-nav-people')?.addEventListener('click', () => {
+    if (getActiveWorkspacePanel() === 'people') openHomeTabFromNav('chats');
+    else openHomeTabFromNav('people');
+  });
+  $('#ios-nav-settings')?.addEventListener('click', () => {
+    if (getActiveWorkspacePanel() === 'settings') openHomeTabFromNav('chats');
+    else openHomeTabFromNav('settings');
+  });
+  $('#discord-add-friends-btn')?.addEventListener('click', () => {
+    if (getActiveWorkspacePanel() === 'people') openHomeTabFromNav('chats');
+    else openHomeTabFromNav('people');
+  });
+
   $('#contacts-tab').onclick = () => {
     if (getActiveWorkspacePanel() === 'people') closeWorkspacePanel();
     else openPeoplePage(() => refreshInbox());
@@ -2510,12 +2581,7 @@ function wireEvents() {
     if (getActiveWorkspacePanel() === 'settings') {
       closeWorkspacePanel();
     } else {
-      openSettingsPage({
-        onThemeChange: setTheme,
-        onChatThemeChange: () => applyChatTheme(),
-        onSignOut: handleSignOut,
-        onFeatureFlagChange: handleFeatureFlagChange,
-      });
+      openHomeTabFromNav('settings');
     }
   };
   const themeToggleBtn = $('#theme-toggle');
@@ -2992,6 +3058,10 @@ function wireEvents() {
       closeMessageMenu(true);
       return;
     }
+    if ($('#m3-nav-drawer')?.classList.contains('open')) {
+      closeM3Drawer(true);
+      return;
+    }
     if ($('#modal')?.open) {
       closingModalFromPop = true;
       closeModal();
@@ -3166,6 +3236,10 @@ function wireEvents() {
     }
     if (document.querySelector('.msg-context-backdrop')) {
       closeMessageMenu();
+      return true;
+    }
+    if ($('#m3-nav-drawer')?.classList.contains('open')) {
+      closeM3Drawer(false);
       return true;
     }
     if ($('#modal')?.open) {

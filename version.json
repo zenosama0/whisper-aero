@@ -1,1 +1,6 @@
-{"version":"2026.11.27.52","minNativeVersion":"2026.11.27.48","requiresApk":false}
+{
+  "version": "2026.11.27.53",
+  "minNativeVersion": "2026.11.27.48",
+  "requiresApk": false,
+  "notes": "Fixed launch streak RPC error toast and reworked the mobile bottom bar and navigation for standard, iOS, Discord, and Material 3 themes."
+}
