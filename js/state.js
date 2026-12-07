@@ -1,5 +1,234 @@
 export const DEFAULT_REACTION_PALETTE = ['✨', '😆', '💖', '😢', '😭', '💀', '💜'];
 export const DEFAULT_DOUBLE_TAP_EMOJI = '❤️';
+
+export const FEATURE_FLAG_PHASES = [
+  {
+    id: 1,
+    title: 'Messaging comfort & privacy',
+    summary: 'Core typing, formatting, density, and privacy toggles.',
+    status: 'live',
+  },
+  {
+    id: 2,
+    title: 'Chat organization & power tools',
+    summary: 'Pinned chats, archive, starred messages, and folders.',
+    status: 'planned',
+  },
+  {
+    id: 3,
+    title: 'Expressive media & richer threads',
+    summary: 'Pinned messages, disappearing timers, voice speed, and scheduling.',
+    status: 'planned',
+  },
+  {
+    id: 4,
+    title: 'Groups, live calling & security',
+    summary: 'Encrypted groups, WebRTC calls, export, and app lock.',
+    status: 'planned',
+  },
+];
+
+export const FEATURE_FLAGS = [
+  // Phase 1 (Live in v49)
+  {
+    id: 'enterToSend',
+    phase: 1,
+    label: 'Enter sends message',
+    description: 'Shift+Enter adds a new line; turn off to use Ctrl/Cmd+Enter to send',
+    defaultValue: true,
+    status: 'live',
+  },
+  {
+    id: 'markdownFormatting',
+    phase: 1,
+    label: 'Inline text formatting',
+    description: 'Render **bold**, *italic*, ~~strike~~, and `code` in messages',
+    defaultValue: true,
+    status: 'live',
+  },
+  {
+    id: 'privacyReadReceipts',
+    phase: 1,
+    label: 'Send read receipts',
+    description: 'Let contacts see when you have read their messages',
+    defaultValue: true,
+    status: 'live',
+  },
+  {
+    id: 'privacyTypingIndicators',
+    phase: 1,
+    label: 'Send typing indicator',
+    description: 'Show contacts when you are typing in a chat',
+    defaultValue: true,
+    status: 'live',
+  },
+  {
+    id: 'compactDensity',
+    phase: 1,
+    label: 'Compact chat layout',
+    description: 'Tighter spacing in the chat list and message threads',
+    defaultValue: false,
+    status: 'live',
+  },
+  {
+    id: 'linkPreviews',
+    phase: 1,
+    label: 'Rich link previews',
+    description: 'Fetch and show preview cards for links in chat',
+    defaultValue: true,
+    status: 'live',
+  },
+  // Phase 2 (Planned)
+  {
+    id: 'pinnedChats',
+    phase: 2,
+    label: 'Pin chats to top',
+    description: 'Pin up to 5 conversations above recent chats',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'archivedChats',
+    phase: 2,
+    label: 'Archive chats',
+    description: 'Move quiet conversations into a collapsible Archived section',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'starredMessages',
+    phase: 2,
+    label: 'Starred messages',
+    description: 'Bookmark important messages and browse them anytime',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'chatFolders',
+    phase: 2,
+    label: 'Custom chat folders',
+    description: 'Organize chats into custom tabs alongside All and Unread',
+    defaultValue: false,
+    status: 'planned',
+  },
+  // Phase 3 (Planned)
+  {
+    id: 'pinnedMessages',
+    phase: 3,
+    label: 'Pin messages in chat',
+    description: 'Pin a message to the top bar of a conversation',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'disappearingMessages',
+    phase: 3,
+    label: 'Disappearing messages',
+    description: 'Per-chat auto-expire timer (24h, 7d, 30d)',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'voicePlaybackSpeed',
+    phase: 3,
+    label: 'Voice speed & auto-next',
+    description: '1x / 1.5x / 2x voice playback and auto-play next voice note',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'scheduledMessages',
+    phase: 3,
+    label: 'Scheduled messages',
+    description: 'Queue a message to send automatically at a chosen time',
+    defaultValue: false,
+    status: 'planned',
+  },
+  // Phase 4 (Planned)
+  {
+    id: 'groupChats',
+    phase: 4,
+    label: 'Encrypted group chats',
+    description: 'Multi-member conversations with per-device E2EE keys',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'webrtcVoiceCalls',
+    phase: 4,
+    label: 'Live voice & video calls',
+    description: 'Upgrade call alerts to live WebRTC audio and video calling',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'chatExport',
+    phase: 4,
+    label: 'Encrypted chat export',
+    description: 'Export decrypted conversations locally as JSON or Markdown',
+    defaultValue: false,
+    status: 'planned',
+  },
+  {
+    id: 'appLockBiometric',
+    phase: 4,
+    label: 'App lock (PIN / biometrics)',
+    description: 'Require PIN or device biometrics when reopening Whisper',
+    defaultValue: false,
+    status: 'planned',
+  },
+];
+
+const FEATURE_FLAGS_STORAGE_KEY = 'whisper-feature-flags-v1';
+const FEATURE_FLAG_MAP = new Map(FEATURE_FLAGS.map((f) => [f.id, f]));
+
+function loadSavedFeatureFlags() {
+  const result = {};
+  let stored = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(FEATURE_FLAGS_STORAGE_KEY) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) stored = raw;
+  } catch {
+    // ignore malformed feature flags
+  }
+  for (const flag of FEATURE_FLAGS) {
+    if (flag.status === 'live' && typeof stored[flag.id] === 'boolean') {
+      result[flag.id] = stored[flag.id];
+    } else {
+      result[flag.id] = Boolean(flag.defaultValue);
+    }
+  }
+  return result;
+}
+
+export function isFlagEnabled(flagId) {
+  const flag = FEATURE_FLAG_MAP.get(flagId);
+  if (!flag || flag.status !== 'live') return false;
+  return Boolean(state.featureFlags?.[flagId] ?? flag.defaultValue);
+}
+
+export function setFeatureFlag(flagId, enabled) {
+  const flag = FEATURE_FLAG_MAP.get(flagId);
+  if (!flag || flag.status !== 'live') return false;
+  if (!state.featureFlags) state.featureFlags = loadSavedFeatureFlags();
+  state.featureFlags[flagId] = Boolean(enabled);
+  try {
+    localStorage.setItem(FEATURE_FLAGS_STORAGE_KEY, JSON.stringify(state.featureFlags));
+  } catch {
+    // ignore storage errors
+  }
+  return state.featureFlags[flagId];
+}
+
+export function resetFeatureFlags() {
+  try {
+    localStorage.removeItem(FEATURE_FLAGS_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  state.featureFlags = loadSavedFeatureFlags();
+  return state.featureFlags;
+}
 export const DEFAULT_CHAT_THEME = {
   mineBg: '',
   mineText: '',
@@ -144,6 +373,7 @@ export const state = {
   query: '',
   soundEnabled: savedSound,
   frostedGlass: savedFrosted,
+  featureFlags: loadSavedFeatureFlags(),
   customThemes: loadSavedCustomThemes(),
   reactionPalette: loadSavedReactionPalette(),
   doubleTapEmoji: loadSavedDoubleTapEmoji(),

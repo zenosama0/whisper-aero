@@ -21,3 +21,7 @@ The sitemap and robots file use `https://zenosama0.github.io/whisper-aero/`.
 ## Supabase
 
 The live project is `gotwpxxvwolmtieinlmz` in the Mumbai region. Its schema is in `supabase/schema.sql`; the deployed attachment Edge Function is under `supabase/functions/attachments/`. Account confirmation links must be allowed to redirect to the GitHub Pages URL in the Supabase Auth URL configuration. The database uses row-level security for profiles, requests, conversations, messages, reactions, attachments, and call invites.
+
+## Roadmap
+
+Planned features are rolled out phase by phase behind toggleable flags in **Settings -> Feature flags**. See [ROADMAP.md](./ROADMAP.md) for the full 4-phase plan and flag catalog.

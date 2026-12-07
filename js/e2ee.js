@@ -1,4 +1,4 @@
-import { supabase } from './config.js?v=48';
+import { supabase } from './config.js?v=49';
 
 export const E2EE_PREFIX = 'e2ee:v1:';
 const E2EE_M2_PREFIX = 'e2ee:v1:m2:';
@@ -615,12 +615,12 @@ export async function encryptMessageText(conversationId, peerId, plaintext) {
 }
 
 async function decryptM2Message(conversationId, raw) {
-  if (!myKeyEntries.length) return '🔒 Encrypted message (key unavailable)';
+  if (!myKeyEntries.length) return 'ðŸ”’ Encrypted message (key unavailable)';
   try {
     const payload = JSON.parse(textDec.decode(fromB64Url(raw.slice(E2EE_M2_PREFIX.length))));
     const [ex, ey] = Array.isArray(payload?.e) ? payload.e : [];
     if (!ex || !ey || !payload?.i || !payload?.c || !payload?.k) {
-      return '🔒 Encrypted message (invalid format)';
+      return 'ðŸ”’ Encrypted message (invalid format)';
     }
     const ephemPubJwk = { kty: 'EC', crv: 'P-256', x: ex, y: ey, ext: true };
     const aad = textEnc.encode(conversationId);
@@ -666,7 +666,7 @@ async function decryptM2Message(conversationId, raw) {
       }
     }
 
-    if (!cekKey) return '🔒 Encrypted message (unable to decrypt)';
+    if (!cekKey) return 'ðŸ”’ Encrypted message (unable to decrypt)';
     const plainBuf = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: fromB64Url(payload.i), additionalData: aad },
       cekKey,
@@ -674,7 +674,7 @@ async function decryptM2Message(conversationId, raw) {
     );
     return textDec.decode(plainBuf);
   } catch {
-    return '🔒 Encrypted message (unable to decrypt)';
+    return 'ðŸ”’ Encrypted message (unable to decrypt)';
   }
 }
 
@@ -685,10 +685,10 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
     return decryptM2Message(conversationId, raw);
   }
 
-  if (!myKeyEntries.length) return '🔒 Encrypted message (key unavailable)';
+  if (!myKeyEntries.length) return 'ðŸ”’ Encrypted message (key unavailable)';
   const rest = raw.slice(E2EE_PREFIX.length);
   const sep = rest.indexOf(':');
-  if (sep <= 0) return '🔒 Encrypted message (invalid format)';
+  if (sep <= 0) return 'ðŸ”’ Encrypted message (invalid format)';
   const iv = fromB64Url(rest.slice(0, sep));
   const ct = fromB64Url(rest.slice(sep + 1));
   const aad = textEnc.encode(conversationId);
@@ -738,7 +738,7 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
     await prefetchPeerPublicKeys([peerId], { force: true });
     candidates = getCandidatePeerJwks();
   }
-  if (!candidates.length) return '🔒 Encrypted message (key unavailable)';
+  if (!candidates.length) return 'ðŸ”’ Encrypted message (key unavailable)';
 
   const firstAttempt = await tryAllV1Pairs(candidates);
   if (firstAttempt !== null) return firstAttempt;
@@ -753,5 +753,5 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
     }
   }
 
-  return '🔒 Encrypted message (unable to decrypt)';
+  return 'ðŸ”’ Encrypted message (unable to decrypt)';
 }

@@ -24,6 +24,38 @@ export function linkifyEscapedText(value) {
   });
 }
 
+export function formatRichEscapedText(value, { markdown = true } = {}) {
+  let text = esc(value);
+  const links = [];
+  text = text.replace(/https?:\/\/[^\s<>"']+/gi, (rawUrl) => {
+    let url = rawUrl;
+    let trail = '';
+    while (/[.,!?;:)\]]$/.test(url)) {
+      if (url.endsWith(')') && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length) break;
+      trail = url.slice(-1) + trail;
+      url = url.slice(0, -1);
+    }
+    const idx = links.length;
+    links.push(`<a class="msg-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${trail}`);
+    return `\u0000L${idx}\u0000`;
+  });
+
+  if (markdown) {
+    const codeSpans = [];
+    text = text.replace(/`([^`\n]+)`/g, (_m, code) => {
+      const idx = codeSpans.length;
+      codeSpans.push(`<code class="msg-code">${code}</code>`);
+      return `\u0000C${idx}\u0000`;
+    });
+    text = text.replace(/\*\*([^\n*](?:[^\n]*?[^\n*])?)\*\*/g, '<strong>$1</strong>');
+    text = text.replace(/~~([^\n~](?:[^\n]*?[^\n~])?)~~/g, '<del>$1</del>');
+    text = text.replace(/(^|[\s(>])\*([^\s*][^*\n]*?[^\s*]|[^\s*])\*(?=$|[\s.,!?;:)<])/g, '$1<em>$2</em>');
+    text = text.replace(/\u0000C(\d+)\u0000/g, (_m, i) => codeSpans[Number(i)] || '');
+  }
+
+  return text.replace(/\u0000L(\d+)\u0000/g, (_m, i) => links[Number(i)] || '');
+}
+
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const isUuid = (value) => UUID_RE.test(String(value || ''));
 

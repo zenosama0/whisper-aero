@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=48';
-import * as api from './api.js?v=48';
+import { config, configured, supabase } from './config.js?v=49';
+import * as api from './api.js?v=49';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=48';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=48';
+} from './e2ee.js?v=49';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=49';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=48';
+} from './media.js?v=49';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,20 +32,21 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=48';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=48';
+} from './native.js?v=49';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=49';
 import {
   getActiveChat,
   getChat,
   getCustomThemeById,
   getDisplayName,
   getEffectiveChatTheme,
+  isFlagEnabled,
   isThemeDark,
   resetState,
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js';
+} from './state.js?v=49';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -66,7 +67,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=48';
+} from './ui/chat.js?v=49';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -84,7 +85,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=48';
+} from './ui/modals.js?v=49';
 import {
   $,
   $$,
@@ -102,7 +103,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js';
+} from './utils.js?v=49';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -387,6 +388,20 @@ const authGate = $('#auth-gate');
 const appShell = $('.app-shell');
 const authMessage = $('#auth-message');
 
+function applyFeatureFlagClasses() {
+  document.body.classList.toggle('flag-compact', isFlagEnabled('compactDensity'));
+}
+
+function handleFeatureFlagChange(flagId, enabled) {
+  applyFeatureFlagClasses();
+  if (flagId === 'markdownFormatting' || flagId === 'linkPreviews' || flagId === '*') {
+    if (state.activeChatId) renderMessages({ preserveScroll: true });
+  }
+  if (flagId === 'privacyTypingIndicators' && !enabled && state.activeChatId && state.user?.id) {
+    sendTypingSignal(state.activeChatId, state.user.id, false);
+  }
+}
+
 function hideBootSplash() {
   bootSplash?.classList.add('hidden');
 }
@@ -525,7 +540,7 @@ function openChatMoreMenu(anchorEl) {
 
       if (action === 'bubble') {
         const ok = openNativeChatBubble(c);
-        showToast(ok ? 'Opening floating chat bubble…' : 'Enable Bubbles for Whisper in Android settings');
+        showToast(ok ? 'Opening floating chat bubbleâ€¦' : 'Enable Bubbles for Whisper in Android settings');
         restoreKeyboardIfNeeded();
       } else if (action === 'mute') {
         const nextMuted = !c.muted;
@@ -920,15 +935,19 @@ async function handleMessageRealtime(payload) {
       if (state.activeChatId === chat.id && document.visibilityState === 'visible' && nearBottom) {
         chat.unread = 0;
         chat.scrolledUnread = 0;
-        api.markConversationRead(chat.id, state.user.id).then((ts) => {
-          if (ts) chat.lastReadAt = ts;
-        });
+        if (isFlagEnabled('privacyReadReceipts')) {
+          api.markConversationRead(chat.id, state.user.id).then((ts) => {
+            if (ts) chat.lastReadAt = ts;
+          });
+        }
       } else if (state.activeChatId === chat.id && document.visibilityState === 'visible') {
         chat.scrolledUnread = (chat.scrolledUnread || 0) + 1;
         chat.unread = 0;
-        api.markConversationRead(chat.id, state.user.id).then((ts) => {
-          if (ts) chat.lastReadAt = ts;
-        });
+        if (isFlagEnabled('privacyReadReceipts')) {
+          api.markConversationRead(chat.id, state.user.id).then((ts) => {
+            if (ts) chat.lastReadAt = ts;
+          });
+        }
       } else {
         chat.unread = (chat.unread || 0) + 1;
         if (!chat.muted) {
@@ -1122,7 +1141,7 @@ function handleCallInviteRealtime(payload) {
     });
     if (!handledNative && 'Notification' in window && Notification.permission === 'granted') {
       new Notification(`${label} is calling`, {
-        body: 'Incoming Whisper call alert — tap to open chat.',
+        body: 'Incoming Whisper call alert â€” tap to open chat.',
         icon: chat?.avatar || './icon-192.png',
         tag: 'whisper-call',
         requireInteraction: true,
@@ -1156,7 +1175,7 @@ async function stageAttachmentFiles(fileList) {
   if (!Array.isArray(state.pendingAttachments)) state.pendingAttachments = [];
 
   const hasHeic = files.some((f) => isHeicFile(f));
-  if (hasHeic) showToast('Converting HEIC photo for preview…');
+  if (hasHeic) showToast('Converting HEIC photo for previewâ€¦');
 
   let skippedSize = 0;
   let added = 0;
@@ -1296,6 +1315,7 @@ async function enterCloud(user) {
       onThemeChange: setTheme,
       onChatThemeChange: () => applyChatTheme(),
       onSignOut: handleSignOut,
+      onFeatureFlagChange: handleFeatureFlagChange,
     });
     try {
       await refreshInbox({ preserveActive: true });
@@ -1397,8 +1417,8 @@ async function handleSendText() {
     clearPendingAttachment();
     showToast(
       pendingList.length > 1
-        ? `Uploading ${pendingList.length} attachments…`
-        : (pendingList[0].isViewOnce ? 'Sending view-once media…' : 'Uploading attachment…'),
+        ? `Uploading ${pendingList.length} attachmentsâ€¦`
+        : (pendingList[0].isViewOnce ? 'Sending view-once mediaâ€¦' : 'Uploading attachmentâ€¦'),
     );
     let sentCount = 0;
     let lastBody = '';
@@ -1584,7 +1604,7 @@ function wireEvents() {
     const help = $('#auth-username-help');
     if (!help) return;
     if (!/^[a-z0-9_]{3,24}$/.test(val)) {
-      help.textContent = '3–24 letters, numbers, or underscores.';
+      help.textContent = '3â€“24 letters, numbers, or underscores.';
       help.className = 'field-help';
       return;
     }
@@ -1657,7 +1677,7 @@ function wireEvents() {
         const username = $('#auth-username').value.trim().replace(/^@/, '').toLowerCase();
         const displayName = sanitizeFieldText($('#auth-display-name').value, 48);
         if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-          throw new Error('Use 3–24 lowercase letters, numbers, or underscores for your username.');
+          throw new Error('Use 3â€“24 lowercase letters, numbers, or underscores for your username.');
         }
         if (!displayName) throw new Error('Enter the name you want contacts to see.');
         if (password.length < 8 || password.length > 128) throw new Error('Choose a password between 8 and 128 characters.');
@@ -1871,7 +1891,7 @@ function wireEvents() {
       const ext = cleanType.includes('mp4') ? 'm4a' : cleanType.includes('ogg') ? 'ogg' : 'webm';
       const file = new File([blob], `voice-message-${Date.now()}.${ext}`, { type: cleanType });
       clearComposeContext();
-      showToast('Sending voice message…');
+      showToast('Sending voice messageâ€¦');
       try {
         const vmRes = await api.sendAttachment({
           conversationId: c.id,
@@ -1909,7 +1929,8 @@ function wireEvents() {
   });
 
   $('#message-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    const enterSends = isFlagEnabled('enterToSend');
+    if (e.key === 'Enter' && (enterSends ? !e.shiftKey : (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
       $('#composer').requestSubmit();
     } else if (e.key === 'Escape' && (state.replyingTo || state.editingMessage)) {
@@ -1934,7 +1955,9 @@ function wireEvents() {
     const c = getActiveChat();
     if (c) {
       setChatDraft(c.id, el.value);
-      if (el.value.trim()) sendTypingSignal(c.id, state.user.id, true);
+      if (el.value.trim() && isFlagEnabled('privacyTypingIndicators')) {
+        sendTypingSignal(c.id, state.user.id, true);
+      }
     }
   });
 
@@ -2188,6 +2211,7 @@ function wireEvents() {
         onThemeChange: setTheme,
         onChatThemeChange: () => applyChatTheme(),
         onSignOut: handleSignOut,
+        onFeatureFlagChange: handleFeatureFlagChange,
       });
     }
   };
@@ -2437,7 +2461,7 @@ function wireEvents() {
         tag: `whisper-call-${c.id}`,
         kind: 'call',
       });
-      showToast(`Ringing ${getDisplayName(c)}…`);
+      showToast(`Ringing ${getDisplayName(c)}â€¦`);
     } catch (error) {
       showToast(error.message || 'Call notification could not be sent');
     }
@@ -2701,7 +2725,7 @@ function wireEvents() {
       progEl?.classList.remove('hidden');
       if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, Number(percent) || 0))}%`;
       btn.disabled = true;
-      btn.textContent = status === 'installing' ? 'Installing…' : `${percent}%`;
+      btn.textContent = status === 'installing' ? 'Installingâ€¦' : `${percent}%`;
     } else if (status === 'permission_required') {
       progEl?.classList.add('hidden');
       btn.disabled = false;
@@ -2846,6 +2870,7 @@ async function bootstrap() {
   }
   setTheme(state.user.theme || 'aero');
   document.body.classList.toggle('frosted-bars', Boolean(state.frostedGlass));
+  applyFeatureFlagClasses();
   applyChatTheme();
   updateOfflineBanner();
   window.addEventListener('offline', () => updateOfflineBanner());
@@ -2900,6 +2925,7 @@ async function bootstrap() {
           onThemeChange: setTheme,
           onChatThemeChange: () => applyChatTheme(),
           onSignOut: handleSignOut,
+          onFeatureFlagChange: handleFeatureFlagChange,
         });
         if (pendingChatId && getChat(pendingChatId)) {
           state.activeChatId = pendingChatId;

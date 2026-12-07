@@ -3475,3 +3475,77 @@ body.dark .row.them .bubble {
 .settings-disclosure .settings-row:first-of-type {
   margin-top: 6px;
 }
+
+.flag-phase-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.flag-phase-group summary > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flag-phase-badge {
+  margin-left: auto;
+  margin-right: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.flag-phase-badge.is-live {
+  background: rgba(74, 154, 122, 0.16);
+  color: #2f7a64;
+}
+
+body.dark .flag-phase-badge.is-live {
+  background: rgba(93, 185, 146, 0.2);
+  color: #8dd3b9;
+}
+
+.flag-phase-badge.is-planned {
+  background: rgba(128, 142, 146, 0.14);
+  color: var(--muted);
+}
+
+.flag-planned-row {
+  opacity: 0.62;
+}
+
+.msg-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+body.dark .msg-code {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+body.flag-compact .chat-item {
+  padding: 8px 13px;
+  gap: 9px;
+}
+
+body.flag-compact .chat-item .avatar {
+  width: 36px;
+  height: 36px;
+}
+
+body.flag-compact .message-row {
+  margin: 4px 0;
+}
+
+body.flag-compact .message-bubble {
+  padding: 7px 11px;
+  line-height: 1.42;
+}

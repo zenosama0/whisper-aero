@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=48';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=48';
+import * as api from '../api.js?v=49';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=49';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=48';
+} from '../native.js?v=49';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=48';
+} from '../media.js?v=49';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -24,9 +24,10 @@ import {
   getChat,
   getChatDraft,
   getDisplayName,
+  isFlagEnabled,
   setChatDraft,
   state,
-} from '../state.js';
+} from '../state.js?v=49';
 import {
   $,
   avatarMarkup,
@@ -35,6 +36,7 @@ import {
   formatDayLabel,
   formatFileSize,
   formatLastSeen,
+  formatRichEscapedText,
   formatTime,
   haptic,
   linkifyEscapedText,
@@ -43,8 +45,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js';
-import { openViewOnceMedia } from '../viewOnce.js?v=48';
+} from '../utils.js?v=49';
+import { openViewOnceMedia } from '../viewOnce.js?v=49';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
@@ -54,7 +56,7 @@ function streakBadgeHtml(streak) {
   const lit = Boolean(streak.lit);
   const title = lit
     ? `${streak.count}-day streak active`
-    : `${streak.count}-day streak · Both send a message today to keep it lit`;
+    : `${streak.count}-day streak Â· Both send a message today to keep it lit`;
   return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.4 3.2-1.5 5.3-3 7-1.7 1.9-3 3.8-3 6.5A6 6 0 0 0 12 21.5a6 6 0 0 0 6-6c0-3.7-2.2-6.5-3.8-8.3-.5 1.7-1.6 2.7-2.7 3.1.8-2.4.9-5.3.5-8.3Z"/></svg><span>${Number(streak.count)}</span></span>`;
 }
 
@@ -187,9 +189,11 @@ function openChatItemMenu(chat, anchorRect) {
           chat.unread = 0;
           setManualUnread(chat.id, false);
           renderChats();
-          api.markConversationRead(chat.id, state.user.id).then((ts) => {
-            if (ts) chat.lastReadAt = ts;
-          }).catch(() => {});
+          if (isFlagEnabled('privacyReadReceipts')) {
+            api.markConversationRead(chat.id, state.user.id).then((ts) => {
+              if (ts) chat.lastReadAt = ts;
+            }).catch(() => {});
+          }
         } else {
           chat.unread = 1;
           setManualUnread(chat.id, true);
@@ -240,7 +244,7 @@ export function initChatUI(handlers) {
 }
 
 function highlightMatch(text, term) {
-  if (!term) return linkifyEscapedText(text);
+  if (!term) return formatRichEscapedText(text, { markdown: isFlagEnabled('markdownFormatting') });
   const safe = esc(text);
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return safe.replace(new RegExp(`(${escaped})`, 'gi'), '<mark class="search-hit">$1</mark>');
@@ -291,7 +295,7 @@ export function renderChats() {
             : m?.deletedAt
               ? 'Message deleted'
               : m?.file
-                ? `${m.file.isViewOnce ? '1× ' : '▣ '}${esc(m.file.name)}`
+                ? `${m.file.isViewOnce ? '1Ã— ' : 'â–£ '}${esc(m.file.name)}`
                 : esc(m?.text || 'Start a conversation');
           return `
             <div class="chat-item ${c.id === state.activeChatId ? 'active' : ''}" data-chat="${esc(c.id)}">
@@ -305,7 +309,7 @@ export function renderChats() {
                   <span class="chat-time">${esc(m?.time || '')}</span>
                 </div>
                 <div class="chat-row">
-                  <span class="chat-preview">${c.favorite ? '★ ' : ''}${preview}</span>
+                  <span class="chat-preview">${c.favorite ? 'â˜… ' : ''}${preview}</span>
                   ${c.unread > 0 ? `<span class="unread-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
                 </div>
               </div>
@@ -412,7 +416,7 @@ export function updatePeerHeader() {
   }
   $('#details-handle').textContent = `@${c.username}`;
   $('.about-copy').textContent = c.about || 'No bio yet.';
-  $('#favorite-btn').innerHTML = c.favorite ? '★ &nbsp; In favorites' : '☆ &nbsp; Add to favorites';
+  $('#favorite-btn').innerHTML = c.favorite ? 'â˜… &nbsp; In favorites' : 'â˜† &nbsp; Add to favorites';
 }
 
 export async function syncChatMessages(chatId, { reloadSharedMedia = false } = {}) {
@@ -448,9 +452,11 @@ export async function syncChatMessages(chatId, { reloadSharedMedia = false } = {
       const hasUnreadLatest = Boolean(latestAt && (!c.lastReadAt || latestAt > c.lastReadAt));
       if (document.visibilityState === 'visible' && nearBottom && (c.unread > 0 || hasUnreadLatest)) {
         c.unread = 0;
-        api.markConversationRead(c.id, state.user.id).then((ts) => {
-          if (ts) c.lastReadAt = ts;
-        });
+        if (isFlagEnabled('privacyReadReceipts')) {
+          api.markConversationRead(c.id, state.user.id).then((ts) => {
+            if (ts) c.lastReadAt = ts;
+          });
+        }
       }
       renderMessages({ preserveScroll: !nearBottom });
       renderChats();
@@ -532,7 +538,7 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
       (c.latestMessage && c.latestMessage.id !== c.messages.at(-1)?.id));
 
   if (!c.loaded) {
-    $('#messages').innerHTML = '<div class="people-empty">Loading conversation…</div>';
+    $('#messages').innerHTML = '<div class="people-empty">Loading conversationâ€¦</div>';
     try {
       const [{ messages, hasMore }, sharedMedia] = await Promise.all([
         api.loadMessages(c.id, state.user.id, { limit: 50 }),
@@ -555,9 +561,11 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
   const lastReadAtBefore = c.lastReadAt || '';
   if (c.unread > 0) {
     c.unread = 0;
-    api.markConversationRead(c.id, state.user.id).then((ts) => {
-      if (ts) c.lastReadAt = ts;
-    });
+    if (isFlagEnabled('privacyReadReceipts')) {
+      api.markConversationRead(c.id, state.user.id).then((ts) => {
+        if (ts) c.lastReadAt = ts;
+      });
+    }
     renderChats();
   }
   c.firstUnreadMsgId = '';
@@ -583,7 +591,7 @@ export function renderSharedMedia() {
   }
   box.innerHTML = `<div class="shared-grid">${media
     .slice(0, 12)
-    .map((m) => `<button type="button" class="shared-tile" data-shared-id="${esc(m.id)}" data-shared-type="${esc(m.type)}" data-shared-name="${esc(m.name)}" title="${esc(m.name)}">${isVideoFile(m) ? '▶' : '▧'}</button>`)
+    .map((m) => `<button type="button" class="shared-tile" data-shared-id="${esc(m.id)}" data-shared-type="${esc(m.type)}" data-shared-name="${esc(m.name)}" title="${esc(m.name)}">${isVideoFile(m) ? 'â–¶' : 'â–§'}</button>`)
     .join('')}</div>`;
 
   box.querySelectorAll('[data-shared-id]').forEach(async (btn) => {
@@ -605,7 +613,7 @@ export function renderSharedMedia() {
       thumb.alt = name;
       thumb.loading = 'lazy';
       thumb.onerror = () => {
-        btn.textContent = '▤';
+        btn.textContent = 'â–¤';
       };
       btn.replaceChildren(thumb);
     }
@@ -712,7 +720,7 @@ function openMessageMenu(msg, chat, anchorRect) {
   backdrop.append(blurLayer);
 
   const previewText = msg.file
-    ? `${msg.file.isViewOnce ? '1× View once · ' : ''}${msg.file.name}${msg.text ? ` — ${msg.text}` : ''}`
+    ? `${msg.file.isViewOnce ? '1Ã— View once Â· ' : ''}${msg.file.name}${msg.text ? ` â€” ${msg.text}` : ''}`
     : (msg.text || '');
 
   const menu = document.createElement('div');
@@ -882,7 +890,7 @@ function buildDownloadCard(id, name, size = '') {
       btn.disabled = true;
       try {
         await api.downloadAttachment(id, name);
-        if (isNativeAndroid()) showToast('Downloading…');
+        if (isNativeAndroid()) showToast('Downloadingâ€¦');
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {
@@ -917,7 +925,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
   const chunks = [];
 
   if (c.hasMore && c.messages.length >= 50) {
-    chunks.push(`<div class="load-more-wrap"><button type="button" class="secondary-btn load-more-btn" id="load-older-btn">${c.loadingMore ? 'Loading…' : 'Load older messages'}</button></div>`);
+    chunks.push(`<div class="load-more-wrap"><button type="button" class="secondary-btn load-more-btn" id="load-older-btn">${c.loadingMore ? 'Loadingâ€¦' : 'Load older messages'}</button></div>`);
   }
 
   if (!c.messages.length) {
@@ -955,11 +963,11 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       if (m.file) {
         if (m.file.isViewOnce) {
           if (mine) {
-            mediaHtml = `<div class="view-once-card sent"><span>1×</span><div><strong>View-once ${isVideoFile(m.file) ? 'video' : isImageFile(m.file) ? 'photo' : isAudioFile(m.file) ? 'voice note' : 'file'}</strong><small>${m.file.downloaded ? 'Opened by recipient' : 'Sent · waiting to open'}</small></div></div>`;
+            mediaHtml = `<div class="view-once-card sent"><span>1Ã—</span><div><strong>View-once ${isVideoFile(m.file) ? 'video' : isImageFile(m.file) ? 'photo' : isAudioFile(m.file) ? 'voice note' : 'file'}</strong><small>${m.file.downloaded ? 'Opened by recipient' : 'Sent Â· waiting to open'}</small></div></div>`;
           } else if (m.file.downloaded) {
-            mediaHtml = `<div class="view-once-card opened"><span>1×</span><div><strong>Opened</strong><small>View-once media removed</small></div></div>`;
+            mediaHtml = `<div class="view-once-card opened"><span>1Ã—</span><div><strong>Opened</strong><small>View-once media removed</small></div></div>`;
           } else {
-            mediaHtml = `<button type="button" class="view-once-card incoming" data-open-vo="${esc(m.id)}"><span>1×</span><div><strong>Tap to view once</strong><small>${esc(m.file.name)} · ${esc(m.file.size)}</small></div></button>`;
+            mediaHtml = `<button type="button" class="view-once-card incoming" data-open-vo="${esc(m.id)}"><span>1Ã—</span><div><strong>Tap to view once</strong><small>${esc(m.file.name)} Â· ${esc(m.file.size)}</small></div></button>`;
           }
         } else if (isAudioFile(m.file)) {
           mediaHtml = `
@@ -991,7 +999,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
               ? `<video class="attachment-video" src="${esc(url)}" controls preload="metadata" playsinline data-media-fallback-id="${esc(m.file.id)}" data-media-fallback-name="${esc(m.file.name)}" data-media-fallback-size="${esc(m.file.size)}"></video>`
               : `<img class="attachment-image clickable-media" src="${esc(url)}" alt="${esc(m.file.name)}" data-lightbox-id="${esc(m.file.id)}" data-lightbox-type="${esc(m.file.type)}" data-lightbox-name="${esc(m.file.name)}" data-media-fallback-id="${esc(m.file.id)}" data-media-fallback-name="${esc(m.file.name)}" data-media-fallback-size="${esc(m.file.size)}">`;
           } else {
-            mediaHtml = `<div class="media-slot" data-media-id="${esc(m.file.id)}" data-media-type="${esc(m.file.type)}" data-media-name="${esc(m.file.name)}" data-media-size="${esc(m.file.size)}">${isHeic ? 'Converting HEIC photo…' : `Loading ${isVid ? 'video' : 'photo'}…`}</div>`;
+            mediaHtml = `<div class="media-slot" data-media-id="${esc(m.file.id)}" data-media-type="${esc(m.file.type)}" data-media-name="${esc(m.file.name)}" data-media-size="${esc(m.file.size)}">${isHeic ? 'Converting HEIC photoâ€¦' : `Loading ${isVid ? 'video' : 'photo'}â€¦`}</div>`;
           }
         } else {
           mediaHtml = `
@@ -1008,7 +1016,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       }
 
       const textHtml = m.text ? `<div class="message-text">${highlightMatch(m.text, searchTerm)}</div>` : '';
-      const firstUrl = m.text ? extractFirstUrl(m.text) : '';
+      const firstUrl = isFlagEnabled('linkPreviews') && m.text ? extractFirstUrl(m.text) : '';
       const previewSlotHtml = firstUrl
         ? `<div class="link-preview-slot" data-link-preview="${esc(firstUrl)}"></div>`
         : '';
@@ -1020,24 +1028,24 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       .join('');
 
     const isSeen = mine && c.peerLastReadAt && m.createdAt && new Date(c.peerLastReadAt) >= new Date(m.createdAt);
-    const ticks = mine ? (m.pending ? '⏳' : isSeen ? '✓✓' : '✓') : '';
+    const ticks = mine ? (m.pending ? 'â³' : isSeen ? 'âœ“âœ“' : 'âœ“') : '';
     const showMeta = !clusterNext || Boolean(m.editedAt) || Boolean(m.pending);
     const avatarHtml = mine
       ? `<span class="cozy-mine-avatar">${clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup(state.user, 'mini-avatar')}</span>`
       : (clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup(c, 'mini-avatar'));
     const cozyHeadHtml = !clusterPrev
-      ? `<div class="msg-cozy-head"><strong class="msg-cozy-author">${esc(mine ? (state.user.name || state.user.username) : peerDisplayName)}</strong><span class="msg-cozy-time">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''}</span></div>`
+      ? `<div class="msg-cozy-head"><strong class="msg-cozy-author">${esc(mine ? (state.user.name || state.user.username) : peerDisplayName)}</strong><span class="msg-cozy-time">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' Â· edited' : ''}</span></div>`
       : '';
 
     chunks.push(`
       <div class="message-row ${mine ? 'mine' : 'theirs'} ${clusterPrev ? 'cluster-prev' : ''} ${clusterNext ? 'cluster-next' : ''} ${isMatch ? 'search-row-match' : ''}" data-msg-id="${esc(m.id)}">
-        <span class="swipe-reply-hint" aria-hidden="true">↩</span>
+        <span class="swipe-reply-hint" aria-hidden="true">â†©</span>
         ${avatarHtml}
         <div class="message-wrap">
           ${cozyHeadHtml}
           ${bodyHtml}
           ${reactionsHtml ? `<div class="message-reactions">${reactionsHtml}</div>` : ''}
-          ${showMeta ? `<div class="message-meta">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''} ${ticks}</div>` : ''}
+          ${showMeta ? `<div class="message-meta">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' Â· edited' : ''} ${ticks}</div>` : ''}
         </div>
       </div>
     `);
@@ -1191,7 +1199,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       btn.disabled = true;
       try {
         await api.downloadAttachment(btn.dataset.download, btn.dataset.filename, btn.dataset.mimetype || '');
-        if (isNativeAndroid()) showToast('Downloading…');
+        if (isNativeAndroid()) showToast('Downloadingâ€¦');
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {
@@ -1200,36 +1208,38 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     };
   });
 
-  box.querySelectorAll('[data-link-preview]').forEach(async (slot) => {
-    const targetUrl = slot.dataset.linkPreview;
-    if (!targetUrl) return;
-    const meta = await api.fetchLinkPreview(targetUrl);
-    if (!slot.isConnected) return;
-    if (!meta || (!meta.title && !meta.description && !meta.image)) {
-      slot.remove();
-      return;
-    }
-    const safeHref = safeImageUrl(meta.url || targetUrl) || targetUrl;
-    const safeImg = meta.image && /^https:\/\//i.test(meta.image) ? meta.image : '';
-    const card = document.createElement('a');
-    card.className = 'link-preview-card';
-    card.href = safeHref;
-    card.target = '_blank';
-    card.rel = 'noopener noreferrer';
-    card.innerHTML = `
-      ${safeImg ? `<img class="link-preview-img" src="${esc(safeImg)}" alt="" loading="lazy">` : ''}
-      <div class="link-preview-body">
-        <div class="link-preview-site">${esc(meta.siteName || meta.domain || '')}</div>
-        ${meta.title ? `<div class="link-preview-title">${esc(meta.title)}</div>` : ''}
-        ${meta.description ? `<div class="link-preview-desc">${esc(meta.description)}</div>` : ''}
-      </div>
-    `;
-    const imgEl = card.querySelector('.link-preview-img');
-    if (imgEl) {
-      imgEl.onerror = () => imgEl.remove();
-    }
-    slot.replaceWith(card);
-  });
+  if (isFlagEnabled('linkPreviews')) {
+    box.querySelectorAll('[data-link-preview]').forEach(async (slot) => {
+      const targetUrl = slot.dataset.linkPreview;
+      if (!targetUrl) return;
+      const meta = await api.fetchLinkPreview(targetUrl);
+      if (!slot.isConnected) return;
+      if (!meta || (!meta.title && !meta.description && !meta.image)) {
+        slot.remove();
+        return;
+      }
+      const safeHref = safeImageUrl(meta.url || targetUrl) || targetUrl;
+      const safeImg = meta.image && /^https:\/\//i.test(meta.image) ? meta.image : '';
+      const card = document.createElement('a');
+      card.className = 'link-preview-card';
+      card.href = safeHref;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+      card.innerHTML = `
+        ${safeImg ? `<img class="link-preview-img" src="${esc(safeImg)}" alt="" loading="lazy">` : ''}
+        <div class="link-preview-body">
+          <div class="link-preview-site">${esc(meta.siteName || meta.domain || '')}</div>
+          ${meta.title ? `<div class="link-preview-title">${esc(meta.title)}</div>` : ''}
+          ${meta.description ? `<div class="link-preview-desc">${esc(meta.description)}</div>` : ''}
+        </div>
+      `;
+      const imgEl = card.querySelector('.link-preview-img');
+      if (imgEl) {
+        imgEl.onerror = () => imgEl.remove();
+      }
+      slot.replaceWith(card);
+    });
+  }
 
   box.querySelectorAll('[data-reaction-message]').forEach((btn) => {
     btn.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -1246,7 +1256,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     btn.onclick = () => {
       const target = box.querySelector(`[data-msg-id="${CSS.escape(btn.dataset.jumpMsg)}"]`);
       if (!target) {
-        showToast('Original message is further up — load older messages to jump');
+        showToast('Original message is further up â€” load older messages to jump');
         return;
       }
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1405,7 +1415,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     olderBtn.onclick = async () => {
       if (c.loadingMore || !c.hasMore || !c.messages.length) return;
       c.loadingMore = true;
-      olderBtn.textContent = 'Loading…';
+      olderBtn.textContent = 'Loadingâ€¦';
       try {
         const { messages, hasMore } = await api.loadMessages(c.id, state.user.id, {
           before: c.messages[0].createdAt,
@@ -1448,7 +1458,7 @@ export function renderComposeContext() {
     bar.classList.remove('hidden');
     bar.innerHTML = `
       <div class="compose-ctx-text"><strong>Editing message</strong><span>${esc(state.editingMessage.text)}</span></div>
-      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">×</button>
+      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">Ã—</button>
     `;
     const cancelBtn = $('#compose-ctx-cancel', bar);
     keepKeyboard(cancelBtn);
@@ -1464,7 +1474,7 @@ export function renderComposeContext() {
     bar.classList.remove('hidden');
     bar.innerHTML = `
       <div class="compose-ctx-text"><strong>Replying to ${esc(state.replyingTo.senderName)}</strong><span>${esc(state.replyingTo.text)}</span></div>
-      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">×</button>
+      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">Ã—</button>
     `;
     const cancelBtn = $('#compose-ctx-cancel', bar);
     keepKeyboard(cancelBtn);
@@ -1507,12 +1517,12 @@ export function renderAttachmentPreview() {
           ? `<img class="att-card-media" src="${esc(previewUrl)}" alt="${esc(file.name)}">`
           : isVid
             ? `<video class="att-card-media" src="${esc(previewUrl)}" muted playsinline></video>`
-            : `<div class="att-card-file"><span class="att-card-file-ico" aria-hidden="true">▤</span><strong>${esc(file.name)}</strong><small>${esc(formatFileSize(file.size))}</small></div>`;
+            : `<div class="att-card-file"><span class="att-card-file-ico" aria-hidden="true">â–¤</span><strong>${esc(file.name)}</strong><small>${esc(formatFileSize(file.size))}</small></div>`;
         return `
           <div class="att-card ${isVisual ? 'is-visual' : 'is-file'}" role="listitem" data-att-id="${esc(id)}">
             ${mediaHtml}
-            <button type="button" class="att-card-remove" data-att-rm="${esc(id)}" aria-label="Remove ${esc(file.name)}">×</button>
-            ${isVisual ? `<button type="button" class="att-card-vo ${isViewOnce ? 'active' : ''}" data-att-vo="${esc(id)}" title="Toggle View Once (1×)" aria-pressed="${isViewOnce ? 'true' : 'false'}">1×</button>` : ''}
+            <button type="button" class="att-card-remove" data-att-rm="${esc(id)}" aria-label="Remove ${esc(file.name)}">Ã—</button>
+            ${isVisual ? `<button type="button" class="att-card-vo ${isViewOnce ? 'active' : ''}" data-att-vo="${esc(id)}" title="Toggle View Once (1Ã—)" aria-pressed="${isViewOnce ? 'true' : 'false'}">1Ã—</button>` : ''}
           </div>
         `;
       }).join('')}
@@ -1572,7 +1582,7 @@ export function updateTypingBanner() {
   const isTyping = state.typingChats.has(c.id);
   el.classList.toggle('hidden', !isTyping);
   if (isTyping) {
-    el.innerHTML = `${esc(c.name.split(' ')[0])} is typing<span>•••</span>`;
+    el.innerHTML = `${esc(c.name.split(' ')[0])} is typing<span>â€¢â€¢â€¢</span>`;
   }
 }
 
