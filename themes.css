@@ -253,6 +253,23 @@ body.dark .chat-context-menu {
   text-shadow: 0 0 10px rgba(255, 115, 29, 0.25);
 }
 
+.streak-flame-svg {
+  flex: none;
+  overflow: visible;
+}
+
+.streak-badge.is-lit .streak-flame-outer {
+  fill: #ff6a1a;
+}
+
+.streak-badge.is-lit .streak-flame-core {
+  fill: #ffd166;
+}
+
+.streak-badge.is-lit .streak-flame-spark {
+  fill: #ff9f43;
+}
+
 body.dark .streak-badge.is-lit {
   color: #ff8c42;
   background: rgba(255, 130, 46, 0.18);
@@ -261,8 +278,27 @@ body.dark .streak-badge.is-lit {
 .streak-badge.is-dim {
   color: var(--muted, #84919a);
   background: rgba(132, 145, 154, 0.14);
-  opacity: 0.68;
-  filter: grayscale(0.65);
+  opacity: 0.72;
+}
+
+.streak-badge.is-dim .streak-flame-outer {
+  fill: currentColor;
+  opacity: 0.72;
+}
+
+.streak-badge.is-dim .streak-flame-core {
+  fill: var(--panel, #fff);
+  opacity: 0.48;
+}
+
+.streak-badge.is-dim .streak-flame-spark {
+  opacity: 0;
+}
+
+.inline-meta-svg {
+  vertical-align: -1.5px;
+  display: inline-block;
+  flex: none;
 }
 
 /* Subtle animations */

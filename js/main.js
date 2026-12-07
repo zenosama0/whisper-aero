@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=50';
-import * as api from './api.js?v=50';
+import { config, configured, supabase } from './config.js?v=51';
+import * as api from './api.js?v=51';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=50';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=50';
+} from './e2ee.js?v=51';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=51';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=50';
+} from './media.js?v=51';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=50';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=50';
+} from './native.js?v=51';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=51';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -48,8 +48,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=50';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=50';
+} from './features.js?v=51';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=51';
 import {
   getActiveChat,
   getChat,
@@ -62,7 +62,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=50';
+} from './state.js?v=51';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -83,7 +83,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=50';
+} from './ui/chat.js?v=51';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -101,14 +101,16 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=50';
+} from './ui/modals.js?v=51';
 import {
   $,
   $$,
+  cacheAvatarThumbnail,
   closeModal,
   consumePopLayer,
   esc,
   formatTime,
+  getCachedAvatarThumb,
   haptic,
   initials,
   openModal,
@@ -120,7 +122,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=50';
+} from './utils.js?v=51';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -231,6 +233,7 @@ function saveInboxCache(userId) {
         username: c.username,
         about: c.about || '',
         avatar: c.avatar || '',
+        avatarThumb: c.avatarThumb || (c.peerId ? getCachedAvatarThumb(`peer:${c.peerId}`) : '') || '',
         avatarPath: c.avatarPath || '',
         lastSeen: c.lastSeen || null,
         unread: Number(c.unread) || 0,
@@ -261,6 +264,49 @@ function scheduleSaveInboxCache(userId) {
   }, 400);
 }
 
+function saveProfileAndInboxSnapshot(userId) {
+  if (!userId) return;
+  try {
+    if (state.user?.id === userId && state.user?.username) {
+      localStorage.setItem(
+        `whisper-profile-cache:${userId}`,
+        JSON.stringify({
+          id: userId,
+          display_name: state.user.name || state.user.username,
+          username: state.user.username,
+          about: state.user.about || '',
+          avatarPath: state.user.avatarPath || '',
+          avatarThumb: state.user.avatarThumb || getCachedAvatarThumb(`me:${userId}`) || '',
+          updatedAt: Date.now(),
+        }),
+      );
+    }
+  } catch {}
+  saveInboxCache(userId);
+}
+
+async function warmAvatarThumbnails(userId) {
+  if (!userId || navigator.onLine === false) return;
+  try {
+    if (state.user?.avatar) {
+      const thumb = await cacheAvatarThumbnail(`me:${userId}`, state.user.avatar, state.user.avatarPath || '');
+      if (thumb) state.user.avatarThumb = thumb;
+    }
+    const targets = (state.chats || [])
+      .filter((c) => c.peerId && c.avatar && !c.isGroup && !c.isImported)
+      .slice(0, 20);
+    await Promise.all(
+      targets.map(async (c) => {
+        const thumb = await cacheAvatarThumbnail(`peer:${c.peerId}`, c.avatar, c.avatarPath || '');
+        if (thumb) c.avatarThumb = thumb;
+      }),
+    );
+    saveProfileAndInboxSnapshot(userId);
+  } catch {
+    // Ignore background thumbnail caching errors
+  }
+}
+
 function loadInboxCache(userId) {
   if (!userId) return [];
   try {
@@ -270,6 +316,7 @@ function loadInboxCache(userId) {
     if (!Array.isArray(parsed)) return [];
     return parsed.map((c) => ({
       ...c,
+      avatarThumb: c.avatarThumb || (c.peerId ? getCachedAvatarThumb(`peer:${c.peerId}`) : '') || '',
       messages: Array.isArray(c.messages) ? c.messages : [],
       loaded: Boolean(c.loaded && Array.isArray(c.messages) && c.messages.length),
       sharedMedia: [],
@@ -438,7 +485,7 @@ function renderScheduledBar() {
   }
   bar.classList.remove('hidden');
   bar.innerHTML = `
-    <span class="scheduled-bar-label">⏰ ${items.length} scheduled ${items.length === 1 ? 'message' : 'messages'} · Next at ${esc(formatTime(items[0].sendAt))}</span>
+    <span class="scheduled-bar-label"><svg class="inline-meta-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/></svg> ${items.length} scheduled ${items.length === 1 ? 'message' : 'messages'} · Next at ${esc(formatTime(items[0].sendAt))}</span>
     <button type="button" class="secondary-btn" id="scheduled-manage-btn">View</button>
   `;
   $('#scheduled-manage-btn', bar).onclick = () => {
@@ -955,7 +1002,9 @@ function updateUserBadge() {
   if (!button) return;
   button.querySelector('.profile-name').textContent = state.user.name || state.user.username;
   const avatar = button.querySelector('.avatar');
-  const safeAvatar = safeImageUrl(state.user.avatar);
+  const safeAvatar = safeImageUrl(state.user.avatar)
+    || safeImageUrl(state.user.avatarThumb)
+    || safeImageUrl(state.user.id ? getCachedAvatarThumb(`me:${state.user.id}`) : '');
   if (safeAvatar) {
     avatar.style.backgroundImage = `url('${safeAvatar}')`;
     avatar.style.backgroundSize = 'cover';
@@ -984,6 +1033,7 @@ async function pushNativeSession(providedSession = null) {
         peerId: c.peerId || '',
         name: getDisplayName(c),
         avatar: c.avatar || '',
+        avatarThumb: c.avatarThumb || (c.peerId ? getCachedAvatarThumb(`peer:${c.peerId}`) : '') || '',
         avatarPath: c.avatarPath || '',
         muted: Boolean(c.muted),
       })),
@@ -1080,7 +1130,8 @@ async function refreshInbox({ preserveActive = true } = {}) {
 
       renderChats();
       pushNativeSession();
-      scheduleSaveInboxCache(state.user.id);
+      saveProfileAndInboxSnapshot(state.user.id);
+      warmAvatarThumbnails(state.user.id);
       refreshRequestsPageIfOpen();
       if (state.activeChatId) {
         updatePeerHeader();
@@ -1437,6 +1488,7 @@ async function enterCloud(user) {
 
     const applyUserProfile = (profileData) => {
       activeUserId = user.id;
+      const thumb = profileData.avatarThumb || getCachedAvatarThumb(`me:${user.id}`) || '';
       state.user = {
         id: user.id,
         name: profileData.display_name,
@@ -1444,6 +1496,8 @@ async function enterCloud(user) {
         about: profileData.about || '',
         theme: state.user.theme || 'aero',
         avatar: profileData.avatar || '',
+        avatarPath: profileData.avatar_path || profileData.avatarPath || '',
+        avatarThumb: thumb,
       };
       updateUserBadge();
       hideBootSplash();
@@ -1451,6 +1505,14 @@ async function enterCloud(user) {
       appShell.style.display = 'flex';
       document.body.classList.add('authenticated');
       setTheme(state.user.theme);
+      if (state.user.avatar) {
+        cacheAvatarThumbnail(`me:${user.id}`, state.user.avatar, state.user.avatarPath).then((dataUrl) => {
+          if (dataUrl && state.user?.id === user.id) {
+            state.user.avatarThumb = dataUrl;
+            saveProfileAndInboxSnapshot(user.id);
+          }
+        }).catch(() => {});
+      }
     };
 
     if (cachedProfile) {
@@ -3150,10 +3212,19 @@ async function bootstrap() {
     showAppLockOverlay();
   }
   setInterval(flushDueScheduledMessages, 10000);
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && activeUserId) {
+      saveProfileAndInboxSnapshot(activeUserId);
+    }
+  }, 45000);
+  window.addEventListener('pagehide', () => {
+    if (activeUserId) saveProfileAndInboxSnapshot(activeUserId);
+  });
   let lastHiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       lastHiddenAt = Date.now();
+      if (activeUserId) saveProfileAndInboxSnapshot(activeUserId);
     } else if (document.visibilityState === 'visible') {
       flushDueScheduledMessages();
       if (isFlagEnabled('appLockBiometric') && hasAppLockPin() && lastHiddenAt && Date.now() - lastHiddenAt > 60000) {
@@ -3198,6 +3269,8 @@ async function bootstrap() {
           about: cachedProf?.about || '',
           theme: state.user.theme || 'aero',
           avatar: cachedProf?.avatar || '',
+          avatarPath: cachedProf?.avatarPath || '',
+          avatarThumb: cachedProf?.avatarThumb || getCachedAvatarThumb(`me:${webMeta.userId}`) || '',
         };
         if (cachedChats.length) {
           state.chats = cachedChats;

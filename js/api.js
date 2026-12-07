@@ -1,14 +1,14 @@
-import { config, supabase } from './config.js?v=50';
+import { config, supabase } from './config.js?v=51';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=50';
-import { state } from './state.js?v=50';
-import { downloadNativeFile } from './native.js?v=50';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=50';
+} from './e2ee.js?v=51';
+import { state } from './state.js?v=51';
+import { downloadNativeFile } from './native.js?v=51';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=51';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -22,17 +22,44 @@ function localDateKey(dateOrIso, offsetDays = 0) {
 
 export function computeStreakFromMaskMap(maskMap, nowDate = new Date()) {
   const map = maskMap && typeof maskMap === 'object' ? maskMap : {};
-  const todayKey = localDateKey(nowDate, 0);
-  const litToday = (Number(map[todayKey]) || 0) === 3;
-  let count = 0;
-  let offset = litToday ? 0 : -1;
-  while (offset >= -365) {
+  let streak = 0;
+  let hasFreeze = false;
+  let activeSinceFreeze = 0;
+  let freezeSaved = false;
+
+  for (let offset = -365; offset <= -1; offset++) {
     const k = localDateKey(nowDate, offset);
-    if ((Number(map[k]) || 0) !== 3) break;
-    count++;
-    offset--;
+    const active = (Number(map[k]) || 0) > 0;
+    if (active) {
+      streak++;
+      activeSinceFreeze++;
+      if (!hasFreeze && activeSinceFreeze >= 7) {
+        hasFreeze = true;
+        activeSinceFreeze = 0;
+      }
+    } else if (streak > 0 && hasFreeze) {
+      hasFreeze = false;
+      activeSinceFreeze = 0;
+      freezeSaved = true;
+    } else {
+      streak = 0;
+      hasFreeze = false;
+      activeSinceFreeze = 0;
+      freezeSaved = false;
+    }
   }
-  return { count, lit: litToday && count > 0 };
+
+  const todayKey = localDateKey(nowDate, 0);
+  const litToday = (Number(map[todayKey]) || 0) > 0;
+  if (litToday) {
+    streak++;
+  }
+  return {
+    count: streak,
+    lit: litToday && streak > 0,
+    hasFreeze,
+    freezeSaved,
+  };
 }
 
 export function computeStreakFromRows(rows, myUserId, nowDate = new Date()) {
@@ -337,8 +364,8 @@ export async function loadInboxSummary(userId) {
       }
     }
 
-    const sixtyDaysAgoIso = new Date(Date.now() - 62 * 86400000).toISOString();
-    const [{ data: recentRows, error: msgError }, { data: streakRows }] = await Promise.all([
+    const tzOffsetMinutes = -new Date().getTimezoneOffset();
+    const [{ data: recentRows, error: msgError }, streakRpcRes] = await Promise.all([
       supabase
         .from('messages')
         .select('id,conversation_id,sender_id,body,attachment_id,deleted_at,created_at')
@@ -346,20 +373,37 @@ export async function loadInboxSummary(userId) {
         .order('created_at', { ascending: false })
         .limit(300),
       supabase
+        .rpc('get_conversation_streak_days', {
+          conv_ids: conversationIds,
+          tz_offset_minutes: tzOffsetMinutes,
+        })
+        .catch(() => ({ data: null, error: true })),
+    ]);
+    if (msgError) throw msgError;
+
+    const streakMaskByConv = new Map();
+    if (!streakRpcRes?.error && Array.isArray(streakRpcRes?.data)) {
+      for (const sr of streakRpcRes.data) {
+        if (!sr?.conversation_id || !sr?.day_key) continue;
+        const map = streakMaskByConv.get(sr.conversation_id) || {};
+        map[sr.day_key] = (Number(map[sr.day_key]) || 0) | Number(sr.mask || 1);
+        streakMaskByConv.set(sr.conversation_id, map);
+      }
+    } else {
+      const { data: fallbackRows } = await supabase
         .from('messages')
         .select('conversation_id,sender_id,created_at')
         .in('conversation_id', conversationIds)
         .is('deleted_at', null)
-        .gte('created_at', sixtyDaysAgoIso)
-        .limit(4000),
-    ]);
-    if (msgError) throw msgError;
-
-    const streakRowsByConv = new Map();
-    for (const sr of streakRows || []) {
-      const arr = streakRowsByConv.get(sr.conversation_id) || [];
-      arr.push(sr);
-      streakRowsByConv.set(sr.conversation_id, arr);
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      for (const sr of fallbackRows || []) {
+        const k = localDateKey(sr.created_at, 0);
+        if (!k) continue;
+        const map = streakMaskByConv.get(sr.conversation_id) || {};
+        map[k] = (Number(map[k]) || 0) | (sr.sender_id === userId ? 1 : 2);
+        streakMaskByConv.set(sr.conversation_id, map);
+      }
     }
 
     const attachmentIds = [...new Set((recentRows || []).map((m) => m.attachment_id).filter(Boolean))];
@@ -456,7 +500,8 @@ export async function loadInboxSummary(userId) {
         if (!row) return null;
         const peer = peerMap.get(row.user_id);
         if (!peer) return null;
-        const streakRes = computeStreakFromRows(streakRowsByConv.get(convId) || [], userId);
+        const maskMap = streakMaskByConv.get(convId) || {};
+        const streakRes = computeStreakFromMaskMap(maskMap);
         return {
           id: convId,
           isGroup: false,
@@ -479,7 +524,7 @@ export async function loadInboxSummary(userId) {
           muted: Boolean(own?.is_muted),
           unread: unreadByConv.get(convId) || 0,
           streak: { count: streakRes.count, lit: streakRes.lit },
-          streakDayMask: streakRes.maskMap,
+          streakDayMask: maskMap,
           latestMessage: latestByConv.get(convId) || null,
           messages: [],
           hasMore: true,

@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=50';
+import * as api from '../api.js?v=51';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=50';
-import { searchEmojis } from '../emoji.js?v=50';
+} from '../e2ee.js?v=51';
+import { searchEmojis } from '../emoji.js?v=51';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=50';
+} from '../native.js?v=51';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -43,16 +43,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=50';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=50';
+} from '../state.js?v=51';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=51';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=50';
-import { renderChats, selectChat } from './chat.js?v=50';
+} from '../features.js?v=51';
+import { renderChats, selectChat } from './chat.js?v=51';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -618,7 +618,7 @@ export function openChatThemeModal(chat, onThemeChange) {
     <div class="chat-theme-preview" id="m-ctp-preview">
       <div class="chat-theme-preview-dim" id="m-ctp-dim"></div>
       <div class="ctp-bubble theirs" id="m-ctp-theirs">Hey, loving this vibe!</div>
-      <div class="ctp-bubble mine" id="m-ctp-mine">Just for our chat âœ¨</div>
+      <div class="ctp-bubble mine" id="m-ctp-mine">Just for our chat ✨</div>
     </div>
     <div class="theme-presets" id="m-ctp-presets">
       ${CHAT_THEME_PRESETS.map((p) => `<button type="button" class="theme-preset-pill" data-m-preset="${esc(p.id)}">${esc(p.label)}</button>`).join('')}

@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=50';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=50';
+import * as api from '../api.js?v=51';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=51';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=50';
+} from '../native.js?v=51';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=50';
+} from '../media.js?v=51';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -27,7 +27,7 @@ import {
   isFlagEnabled,
   setChatDraft,
   state,
-} from '../state.js?v=50';
+} from '../state.js?v=51';
 import {
   $,
   avatarMarkup,
@@ -45,8 +45,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=50';
-import { openViewOnceMedia } from '../viewOnce.js?v=50';
+} from '../utils.js?v=51';
+import { openViewOnceMedia } from '../viewOnce.js?v=51';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -68,18 +68,22 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=50';
+} from '../features.js?v=51';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
+
+const PIN_MINI_SVG = '<svg class="inline-meta-svg chat-pin-ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+const TIMER_MINI_SVG = '<svg class="inline-meta-svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>';
+const STAR_MINI_SVG = '<svg class="inline-meta-svg msg-star-ico" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
 
 function streakBadgeHtml(streak) {
   if (!streak || Number(streak.count) < 3) return '';
   const lit = Boolean(streak.lit);
   const title = lit
     ? `${streak.count}-day streak active`
-    : `${streak.count}-day streak · Both send a message today to keep it lit`;
-  return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.4 3.2-1.5 5.3-3 7-1.7 1.9-3 3.8-3 6.5A6 6 0 0 0 12 21.5a6 6 0 0 0 6-6c0-3.7-2.2-6.5-3.8-8.3-.5 1.7-1.6 2.7-2.7 3.1.8-2.4.9-5.3.5-8.3Z"/></svg><span>${Number(streak.count)}</span></span>`;
+    : `${streak.count}-day streak · Send a message today to keep it lit`;
+  return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg class="streak-flame-svg" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path class="streak-flame-outer" d="M12.3 2c.5 3.1-1.3 5.2-2.8 7-1.7 2-3.2 3.9-3.2 6.7a5.7 5.7 0 0 0 11.4 0c0-3.5-2-6.2-3.7-8.1-.5 1.5-1.5 2.4-2.6 2.9.8-2.3 1-5.4.9-8.5Z"/><path class="streak-flame-core" d="M12 10.6c-.9 1.6-2.2 2.9-2.2 4.9a2.2 2.2 0 0 0 4.4 0c0-1.9-1-3.3-2.2-4.9Z"/><circle class="streak-flame-spark" cx="16.5" cy="5.5" r="1.1"/></svg><span>${Number(streak.count)}</span></span>`;
 }
 
 export function isMessagesNearBottom(box = $('#messages'), threshold = 110) {
@@ -438,7 +442,7 @@ export function renderChats() {
         <div class="chat-main">
           <div class="chat-row">
             <span class="chat-name"><span class="chat-name-text">${esc(displayName)}</span>${c.isGroup ? '<span class="chat-tag-pill">Group</span>' : ''}${c.isImported ? '<span class="chat-tag-pill">Imported</span>' : ''}${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}</span>
-            <span class="chat-time">${isPinned ? '<span class="chat-pin-ico" title="Pinned">📌</span>' : ''}${esc(m?.time || '')}</span>
+            <span class="chat-time">${isPinned ? PIN_MINI_SVG : ''}${esc(m?.time || '')}</span>
           </div>
           <div class="chat-row">
             <span class="chat-preview">${c.favorite ? '★ ' : ''}${preview}</span>
@@ -543,7 +547,7 @@ export function updatePeerHeader() {
   $('.chat-header')?.classList.toggle('is-group', Boolean(c.isGroup));
   $('#peer-name').innerHTML = `<span class="peer-name-text">${esc(displayName)}</span>${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}`;
   const disappearSec = isFlagEnabled('disappearingMessages') ? getChatDisappearSeconds(c) : 0;
-  const disappearPill = disappearSec > 0 ? ` <span class="disappear-pill" title="Disappearing messages active">⏱ ${esc(formatDisappearLabel(disappearSec))}</span>` : '';
+  const disappearPill = disappearSec > 0 ? ` <span class="disappear-pill" title="Disappearing messages active">${TIMER_MINI_SVG} ${esc(formatDisappearLabel(disappearSec))}</span>` : '';
   const encTarget = c.isGroup ? c.memberIds : c.peerId;
   const statusText = c.isImported
     ? 'Imported local archive (read-only)'
@@ -1277,7 +1281,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
           ${groupSenderTag}
           ${bodyHtml}
           ${reactionsHtml ? `<div class="message-reactions">${reactionsHtml}</div>` : ''}
-          ${showMeta ? `<div class="message-meta">${isStarred ? '<span class="msg-star-ico" title="Starred">★</span>' : ''}${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''} ${ticks}</div>` : ''}
+          ${showMeta ? `<div class="message-meta">${isStarred ? STAR_MINI_SVG : ''}${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''} ${ticks}</div>` : ''}
         </div>
       </div>
     `);

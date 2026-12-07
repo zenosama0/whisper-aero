@@ -92,8 +92,76 @@ export function sanitizeFieldText(value, maxLen = 48) {
     .slice(0, maxLen);
 }
 
+export const AVATAR_THUMB_KEY = 'whisper-avatar-thumbs-v1';
+
+function readThumbStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AVATAR_THUMB_KEY) || '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getCachedAvatarThumb(key) {
+  if (!key) return '';
+  const entry = readThumbStore()[key];
+  return typeof entry?.data === 'string' ? entry.data : '';
+}
+
+export async function cacheAvatarThumbnail(key, signedUrl, versionTag = '') {
+  if (!key || !signedUrl || typeof document === 'undefined') return '';
+  const store = readThumbStore();
+  const existing = store[key];
+  if (
+    existing?.data
+    && (!versionTag || existing.tag === versionTag)
+    && Date.now() - Number(existing.ts || 0) < 12 * 3600 * 1000
+  ) {
+    return existing.data;
+  }
+  let objectUrl = '';
+  try {
+    const res = await fetch(signedUrl);
+    if (!res.ok) return '';
+    const blob = await res.blob();
+    objectUrl = URL.createObjectURL(blob);
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = objectUrl;
+    });
+    const size = 88;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+    const w = img.naturalWidth || size;
+    const h = img.naturalHeight || size;
+    const side = Math.min(w, h);
+    const sx = Math.max(0, (w - side) / 2);
+    const sy = Math.max(0, (h - side) / 2);
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    const data = canvas.toDataURL('image/jpeg', 0.76);
+    if (!data.startsWith('data:image/')) return '';
+    const next = readThumbStore();
+    next[key] = { data, tag: String(versionTag || ''), ts: Date.now() };
+    const entries = Object.entries(next)
+      .sort((a, b) => Number(b[1]?.ts || 0) - Number(a[1]?.ts || 0))
+      .slice(0, 25);
+    localStorage.setItem(AVATAR_THUMB_KEY, JSON.stringify(Object.fromEntries(entries)));
+    return data;
+  } catch {
+    return '';
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function avatarMarkup(person, extraClass = '') {
-  const safeAvatar = safeImageUrl(person?.avatar);
+  const safeAvatar = safeImageUrl(person?.avatar) || safeImageUrl(person?.avatarThumb);
   if (safeAvatar) {
     return `<span class="avatar ${extraClass}" style="background-image:url('${esc(safeAvatar)}');background-size:cover;background-position:center" aria-label="${esc(person.name || '')}"></span>`;
   }
