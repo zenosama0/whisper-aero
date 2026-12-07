@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=49';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=49';
+import * as api from '../api.js?v=50';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=50';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=49';
+} from '../native.js?v=50';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=49';
+} from '../media.js?v=50';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -27,7 +27,7 @@ import {
   isFlagEnabled,
   setChatDraft,
   state,
-} from '../state.js?v=49';
+} from '../state.js?v=50';
 import {
   $,
   avatarMarkup,
@@ -45,8 +45,30 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=49';
-import { openViewOnceMedia } from '../viewOnce.js?v=49';
+} from '../utils.js?v=50';
+import { openViewOnceMedia } from '../viewOnce.js?v=50';
+import {
+  cycleVoicePlaybackSpeed,
+  deleteImportedChat,
+  filterDisappearingMessages,
+  formatDisappearLabel,
+  getArchivedChatIds,
+  getChatDisappearSeconds,
+  getChatFolders,
+  getImportedChats,
+  getLocalPinnedMessageId,
+  getPinnedChatIds,
+  getVoicePlaybackSpeed,
+  isChatArchived,
+  isChatPinned,
+  isMessageStarred,
+  openAssignFolderModal,
+  openFoldersManagerModal,
+  setLocalPinnedMessageId,
+  toggleArchiveChat,
+  togglePinChat,
+  toggleStarMessage,
+} from '../features.js?v=50';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
@@ -56,7 +78,7 @@ function streakBadgeHtml(streak) {
   const lit = Boolean(streak.lit);
   const title = lit
     ? `${streak.count}-day streak active`
-    : `${streak.count}-day streak Â· Both send a message today to keep it lit`;
+    : `${streak.count}-day streak · Both send a message today to keep it lit`;
   return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.4 3.2-1.5 5.3-3 7-1.7 1.9-3 3.8-3 6.5A6 6 0 0 0 12 21.5a6 6 0 0 0 6-6c0-3.7-2.2-6.5-3.8-8.3-.5 1.7-1.6 2.7-2.7 3.1.8-2.4.9-5.3.5-8.3Z"/></svg><span>${Number(streak.count)}</span></span>`;
 }
 
@@ -128,31 +150,58 @@ function openChatItemMenu(chat, anchorRect) {
   menu.className = 'chat-context-menu';
   menu.setAttribute('role', 'menu');
   const displayName = getDisplayName(chat);
-  const showBubbleBtn = isNativeAndroid() && !isBubbleWindow();
+  const showBubbleBtn = isNativeAndroid() && !isBubbleWindow() && !chat.isImported;
   const isUnread = Number(chat.unread) > 0;
+  const pinnedOn = isFlagEnabled('pinnedChats') && isChatPinned(chat.id);
+  const archivedOn = isFlagEnabled('archivedChats') && isChatArchived(chat.id);
 
   menu.innerHTML = `
     <div class="chat-context-title">${esc(displayName)}</div>
-    <button type="button" data-chat-ctx="unread" role="menuitem">
-      <span>${isUnread ? 'Mark as read' : 'Mark as unread'}</span>
-    </button>
-    <button type="button" data-chat-ctx="favorite" role="menuitem">
-      <span>${chat.favorite ? 'Remove favorite' : 'Add to favorites'}</span>
-    </button>
-    <button type="button" data-chat-ctx="mute" role="menuitem">
-      <span>${chat.muted ? 'Unmute notifications' : 'Mute notifications'}</span>
-    </button>
-    <button type="button" data-chat-ctx="nickname" role="menuitem">
-      <span>Edit nickname</span>
-    </button>
-    ${showBubbleBtn ? `
-      <button type="button" data-chat-ctx="bubble" role="menuitem">
-        <span>Pop out bubble</span>
+    ${chat.isImported ? `
+      <button type="button" class="danger" data-chat-ctx="delete-import" role="menuitem">
+        <span>Delete imported archive</span>
       </button>
-    ` : ''}
-    <button type="button" class="danger" data-chat-ctx="unfriend" role="menuitem">
-      <span>Remove friend</span>
-    </button>
+    ` : `
+      <button type="button" data-chat-ctx="unread" role="menuitem">
+        <span>${isUnread ? 'Mark as read' : 'Mark as unread'}</span>
+      </button>
+      ${isFlagEnabled('pinnedChats') ? `
+        <button type="button" data-chat-ctx="pin" role="menuitem">
+          <span>${pinnedOn ? 'Unpin chat' : 'Pin chat'}</span>
+        </button>
+      ` : ''}
+      ${isFlagEnabled('archivedChats') ? `
+        <button type="button" data-chat-ctx="archive" role="menuitem">
+          <span>${archivedOn ? 'Unarchive chat' : 'Archive chat'}</span>
+        </button>
+      ` : ''}
+      ${isFlagEnabled('chatFolders') ? `
+        <button type="button" data-chat-ctx="folder" role="menuitem">
+          <span>Add to folder…</span>
+        </button>
+      ` : ''}
+      <button type="button" data-chat-ctx="favorite" role="menuitem">
+        <span>${chat.favorite ? 'Remove favorite' : 'Add to favorites'}</span>
+      </button>
+      <button type="button" data-chat-ctx="mute" role="menuitem">
+        <span>${chat.muted ? 'Unmute notifications' : 'Mute notifications'}</span>
+      </button>
+      ${!chat.isGroup ? `
+        <button type="button" data-chat-ctx="nickname" role="menuitem">
+          <span>Edit nickname</span>
+        </button>
+      ` : ''}
+      ${showBubbleBtn ? `
+        <button type="button" data-chat-ctx="bubble" role="menuitem">
+          <span>Pop out bubble</span>
+        </button>
+      ` : ''}
+      ${!chat.isGroup ? `
+        <button type="button" class="danger" data-chat-ctx="unfriend" role="menuitem">
+          <span>Remove friend</span>
+        </button>
+      ` : ''}
+    `}
   `;
 
   backdrop.append(menu);
@@ -184,7 +233,31 @@ function openChatItemMenu(chat, anchorRect) {
       const action = btn.dataset.chatCtx;
       haptic(10);
       closeChatItemMenu();
-      if (action === 'unread') {
+      if (action === 'delete-import') {
+        deleteImportedChat(chat.id);
+        state.chats = state.chats.filter((x) => x.id !== chat.id);
+        if (state.activeChatId === chat.id) {
+          state.activeChatId = null;
+          $('#thread')?.classList.add('hidden');
+          $('#empty-state')?.classList.remove('hidden');
+        }
+        renderChats();
+        showToast('Imported archive removed');
+      } else if (action === 'pin') {
+        const res = togglePinChat(chat.id);
+        if (res.limitReached) {
+          showToast('You can pin up to 5 chats');
+        } else {
+          renderChats();
+          showToast(res.pinned ? 'Chat pinned' : 'Chat unpinned');
+        }
+      } else if (action === 'archive') {
+        const archived = toggleArchiveChat(chat.id);
+        renderChats();
+        showToast(archived ? 'Chat archived' : 'Chat unarchived');
+      } else if (action === 'folder') {
+        openAssignFolderModal(chat, () => renderChats());
+      } else if (action === 'unread') {
         if (isUnread) {
           chat.unread = 0;
           setManualUnread(chat.id, false);
@@ -256,11 +329,67 @@ function extractFirstUrl(text) {
   return m[0].replace(/[.,!?;:)\]]+$/, '');
 }
 
+let showArchivedDrawer = false;
+
+export function renderFilterTabs() {
+  const row = $('.filter-row');
+  if (!row) return;
+  const folders = isFlagEnabled('chatFolders') ? getChatFolders() : [];
+  const baseTabs = [
+    { id: 'all', label: 'All' },
+    { id: 'unread', label: 'Unread' },
+    { id: 'favorites', label: 'Favorites' },
+    ...folders.map((f) => ({ id: `folder:${f.id}`, label: f.name })),
+  ];
+  if (!baseTabs.some((t) => t.id === state.filter)) state.filter = 'all';
+  row.innerHTML = baseTabs
+    .map((t) => `<button class="filter ${state.filter === t.id ? 'active' : ''}" data-filter="${esc(t.id)}">${esc(t.label)}</button>`)
+    .join('')
+    + (isFlagEnabled('chatFolders') ? '<button type="button" class="filter filter-manage-btn" id="manage-folders-btn" title="Manage folders">+</button>' : '');
+
+  row.querySelectorAll('[data-filter]').forEach((btn) => {
+    btn.onclick = () => {
+      state.filter = btn.dataset.filter;
+      renderFilterTabs();
+      renderChats();
+    };
+  });
+  $('#manage-folders-btn', row)?.addEventListener('click', () => {
+    openFoldersManagerModal(state.chats, () => {
+      renderFilterTabs();
+      renderChats();
+    });
+  });
+}
+
 export function renderChats() {
   const list = $('#chat-list');
   if (!list) return;
+  renderFilterTabs();
 
-  const sorted = [...state.chats].sort((a, b) => {
+  const baseChats = state.chats.filter((c) => !c.isImported);
+  const imported = isFlagEnabled('chatImport') ? getImportedChats() : [];
+  const merged = [...baseChats];
+  for (const imp of imported) {
+    if (!merged.some((c) => c.id === imp.id)) merged.push(imp);
+  }
+  state.chats = merged;
+
+  const pinIds = isFlagEnabled('pinnedChats') ? getPinnedChatIds() : [];
+  const archivedSet = isFlagEnabled('archivedChats') ? new Set(getArchivedChatIds()) : new Set();
+  const folders = isFlagEnabled('chatFolders') ? getChatFolders() : [];
+  const activeFolder = state.filter.startsWith('folder:')
+    ? folders.find((f) => `folder:${f.id}` === state.filter)
+    : null;
+
+  const sorted = [...merged].sort((a, b) => {
+    const pA = pinIds.indexOf(a.id);
+    const pB = pinIds.indexOf(b.id);
+    if (pA !== -1 || pB !== -1) {
+      if (pA === -1) return 1;
+      if (pB === -1) return -1;
+      return pA - pB;
+    }
     const tA = new Date(a.latestMessage?.createdAt || 0).getTime();
     const tB = new Date(b.latestMessage?.createdAt || 0).getTime();
     return tB - tA;
@@ -268,7 +397,7 @@ export function renderChats() {
 
   const manualUnread = getManualUnreadSet();
   const q = state.query.trim().toLowerCase();
-  const items = sorted.filter((c) => {
+  const filtered = sorted.filter((c) => {
     if (manualUnread.has(c.id) && (!c.unread || c.unread <= 0) && c.id !== state.activeChatId) {
       c.unread = 1;
     }
@@ -279,45 +408,64 @@ export function renderChats() {
     const matchesFilter =
       (state.filter === 'all')
       || (state.filter === 'unread' && c.unread > 0)
-      || (state.filter === 'favorites' && c.favorite);
+      || (state.filter === 'favorites' && c.favorite)
+      || (activeFolder && activeFolder.chatIds.includes(c.id));
     return matchesQuery && matchesFilter;
   });
 
-  list.innerHTML = items.length
-    ? items
-        .map((c) => {
-          const m = c.latestMessage;
-          const online = state.onlineUsers.has(c.peerId);
-          const displayName = getDisplayName(c);
-          const draft = c.id !== state.activeChatId ? getChatDraft(c.id).trim() : '';
-          const preview = draft
-            ? `<span class="chat-draft-tag">Draft:</span> ${esc(draft)}`
-            : m?.deletedAt
-              ? 'Message deleted'
-              : m?.file
-                ? `${m.file.isViewOnce ? '1Ã— ' : 'â–£ '}${esc(m.file.name)}`
-                : esc(m?.text || 'Start a conversation');
-          return `
-            <div class="chat-item ${c.id === state.activeChatId ? 'active' : ''}" data-chat="${esc(c.id)}">
-              <div class="avatar-wrap">
-                ${avatarMarkup({ ...c, name: displayName })}
-                ${online ? '<span class="presence-dot" title="Online"></span>' : ''}
-              </div>
-              <div class="chat-main">
-                <div class="chat-row">
-                  <span class="chat-name"><span class="chat-name-text">${esc(displayName)}</span>${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}</span>
-                  <span class="chat-time">${esc(m?.time || '')}</span>
-                </div>
-                <div class="chat-row">
-                  <span class="chat-preview">${c.favorite ? 'â˜… ' : ''}${preview}</span>
-                  ${c.unread > 0 ? `<span class="unread-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
-                </div>
-              </div>
-            </div>
-          `;
-        })
-        .join('')
-    : '<div class="empty-list">No conversations match this view.</div>';
+  const regularItems = filtered.filter((c) => !archivedSet.has(c.id));
+  const archivedItems = filtered.filter((c) => archivedSet.has(c.id));
+
+  const renderRow = (c) => {
+    const m = c.latestMessage;
+    const online = !c.isGroup && !c.isImported && state.onlineUsers.has(c.peerId);
+    const displayName = getDisplayName(c);
+    const isPinned = pinIds.includes(c.id);
+    const draft = c.id !== state.activeChatId ? getChatDraft(c.id).trim() : '';
+    const preview = draft
+      ? `<span class="chat-draft-tag">Draft:</span> ${esc(draft)}`
+      : m?.deletedAt
+        ? 'Message deleted'
+        : m?.file
+          ? `${m.file.isViewOnce ? '1× ' : '▣ '}${esc(m.file.name)}`
+          : esc(m?.text || 'Start a conversation');
+    return `
+      <div class="chat-item ${c.id === state.activeChatId ? 'active' : ''}" data-chat="${esc(c.id)}">
+        <div class="avatar-wrap">
+          ${avatarMarkup({ ...c, name: displayName })}
+          ${online ? '<span class="presence-dot" title="Online"></span>' : ''}
+        </div>
+        <div class="chat-main">
+          <div class="chat-row">
+            <span class="chat-name"><span class="chat-name-text">${esc(displayName)}</span>${c.isGroup ? '<span class="chat-tag-pill">Group</span>' : ''}${c.isImported ? '<span class="chat-tag-pill">Imported</span>' : ''}${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}</span>
+            <span class="chat-time">${isPinned ? '<span class="chat-pin-ico" title="Pinned">📌</span>' : ''}${esc(m?.time || '')}</span>
+          </div>
+          <div class="chat-row">
+            <span class="chat-preview">${c.favorite ? '★ ' : ''}${preview}</span>
+            ${c.unread > 0 ? `<span class="unread-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  let html = regularItems.map(renderRow).join('');
+  if (archivedItems.length) {
+    html += `
+      <button type="button" class="archived-drawer-toggle" id="archived-drawer-toggle">
+        <span>Archived (${archivedItems.length})</span>
+        <span>${showArchivedDrawer ? '▾' : '▸'}</span>
+      </button>
+    `;
+    if (showArchivedDrawer) {
+      html += archivedItems.map(renderRow).join('');
+    }
+  }
+  list.innerHTML = html || '<div class="empty-list">No conversations match this view.</div>';
+  $('#archived-drawer-toggle', list)?.addEventListener('click', () => {
+    showArchivedDrawer = !showArchivedDrawer;
+    renderChats();
+  });
 
   list.querySelectorAll('[data-chat]').forEach((el) => {
     const chatId = el.dataset.chat;
@@ -391,9 +539,20 @@ export function updatePeerHeader() {
     peerAvatar.style.backgroundPosition = 'center';
     peerAvatar.style.backgroundColor = c.color;
   }
-  const online = state.onlineUsers.has(c.peerId);
+  const online = !c.isGroup && !c.isImported && state.onlineUsers.has(c.peerId);
+  $('.chat-header')?.classList.toggle('is-group', Boolean(c.isGroup));
   $('#peer-name').innerHTML = `<span class="peer-name-text">${esc(displayName)}</span>${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}`;
-  $('#peer-status').innerHTML = `<i style="background:${online ? '#43b581' : '#94a1a5'}"></i> ${esc(formatLastSeen(c.lastSeenAt, online))}${canEncryptForPeer(c.peerId) ? E2EE_LOCK_SVG : ''}`;
+  const disappearSec = isFlagEnabled('disappearingMessages') ? getChatDisappearSeconds(c) : 0;
+  const disappearPill = disappearSec > 0 ? ` <span class="disappear-pill" title="Disappearing messages active">⏱ ${esc(formatDisappearLabel(disappearSec))}</span>` : '';
+  const encTarget = c.isGroup ? c.memberIds : c.peerId;
+  const statusText = c.isImported
+    ? 'Imported local archive (read-only)'
+    : c.isGroup
+      ? `${(c.memberIds?.length || 0) + 1} members`
+      : formatLastSeen(c.lastSeenAt, online);
+  $('#peer-status').innerHTML = `<i style="background:${c.isGroup ? '#6fa591' : (online ? '#43b581' : '#94a1a5')}"></i> ${esc(statusText)}${!c.isImported && canEncryptForPeer(encTarget) ? E2EE_LOCK_SVG : ''}${disappearPill}`;
+  const composerEl = $('#composer');
+  if (composerEl) composerEl.classList.toggle('hidden', Boolean(c.isImported));
 
   const detAvatar = $('#details-avatar');
   if (detAvatar) {
@@ -416,7 +575,7 @@ export function updatePeerHeader() {
   }
   $('#details-handle').textContent = `@${c.username}`;
   $('.about-copy').textContent = c.about || 'No bio yet.';
-  $('#favorite-btn').innerHTML = c.favorite ? 'â˜… &nbsp; In favorites' : 'â˜† &nbsp; Add to favorites';
+  $('#favorite-btn').innerHTML = c.favorite ? '★ &nbsp; In favorites' : '☆ &nbsp; Add to favorites';
 }
 
 export async function syncChatMessages(chatId, { reloadSharedMedia = false } = {}) {
@@ -538,7 +697,7 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
       (c.latestMessage && c.latestMessage.id !== c.messages.at(-1)?.id));
 
   if (!c.loaded) {
-    $('#messages').innerHTML = '<div class="people-empty">Loading conversationâ€¦</div>';
+    $('#messages').innerHTML = '<div class="people-empty">Loading conversation…</div>';
     try {
       const [{ messages, hasMore }, sharedMedia] = await Promise.all([
         api.loadMessages(c.id, state.user.id, { limit: 50 }),
@@ -591,7 +750,7 @@ export function renderSharedMedia() {
   }
   box.innerHTML = `<div class="shared-grid">${media
     .slice(0, 12)
-    .map((m) => `<button type="button" class="shared-tile" data-shared-id="${esc(m.id)}" data-shared-type="${esc(m.type)}" data-shared-name="${esc(m.name)}" title="${esc(m.name)}">${isVideoFile(m) ? 'â–¶' : 'â–§'}</button>`)
+    .map((m) => `<button type="button" class="shared-tile" data-shared-id="${esc(m.id)}" data-shared-type="${esc(m.type)}" data-shared-name="${esc(m.name)}" title="${esc(m.name)}">${isVideoFile(m) ? '▶' : '▧'}</button>`)
     .join('')}</div>`;
 
   box.querySelectorAll('[data-shared-id]').forEach(async (btn) => {
@@ -613,7 +772,7 @@ export function renderSharedMedia() {
       thumb.alt = name;
       thumb.loading = 'lazy';
       thumb.onerror = () => {
-        btn.textContent = 'â–¤';
+        btn.textContent = '▤';
       };
       btn.replaceChildren(thumb);
     }
@@ -720,7 +879,7 @@ function openMessageMenu(msg, chat, anchorRect) {
   backdrop.append(blurLayer);
 
   const previewText = msg.file
-    ? `${msg.file.isViewOnce ? '1Ã— View once Â· ' : ''}${msg.file.name}${msg.text ? ` â€” ${msg.text}` : ''}`
+    ? `${msg.file.isViewOnce ? '1× View once · ' : ''}${msg.file.name}${msg.text ? ` — ${msg.text}` : ''}`
     : (msg.text || '');
 
   const menu = document.createElement('div');
@@ -754,6 +913,16 @@ function openMessageMenu(msg, chat, anchorRect) {
         <button type="button" data-menu-action="edit">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
           <span>Edit</span>
+        </button>
+      ` : ''}
+      ${isFlagEnabled('starredMessages') ? `
+        <button type="button" data-menu-action="star">
+          <span>${isMessageStarred(msg.id) ? '★ Unstar' : '☆ Star'}</span>
+        </button>
+      ` : ''}
+      ${isFlagEnabled('pinnedMessages') && !chat.isImported ? `
+        <button type="button" data-menu-action="pin-msg">
+          <span>${(chat.pinnedMessageId || getLocalPinnedMessageId(chat.id)) === msg.id ? 'Unpin' : 'Pin in chat'}</span>
         </button>
       ` : ''}
       ${mine ? `
@@ -834,7 +1003,20 @@ function openMessageMenu(msg, chat, anchorRect) {
       haptic(10);
       closeMessageMenu();
       document.removeEventListener('keydown', onKey);
-      if (action === 'reply') {
+      if (action === 'star') {
+        const sender = msg.from === 'me' ? 'You' : (msg.senderName || getDisplayName(chat));
+        const starred = toggleStarMessage(msg, getDisplayName(chat), sender);
+        renderMessages({ preserveScroll: true });
+        showToast(starred ? 'Message starred' : 'Removed from starred');
+      } else if (action === 'pin-msg') {
+        const curPinned = chat.pinnedMessageId || getLocalPinnedMessageId(chat.id);
+        const nextPinId = curPinned === msg.id ? null : msg.id;
+        chat.pinnedMessageId = nextPinId;
+        setLocalPinnedMessageId(chat.id, nextPinId);
+        api.setConversationPinnedMessage(chat.id, nextPinId).catch(() => {});
+        renderMessages({ preserveScroll: true });
+        showToast(nextPinId ? 'Message pinned in chat' : 'Message unpinned');
+      } else if (action === 'reply') {
         startReplyTo(msg, chat);
       } else if (action === 'copy') {
         const textToCopy = msg.text || msg.file?.name || '';
@@ -890,7 +1072,7 @@ function buildDownloadCard(id, name, size = '') {
       btn.disabled = true;
       try {
         await api.downloadAttachment(id, name);
-        if (isNativeAndroid()) showToast('Downloadingâ€¦');
+        if (isNativeAndroid()) showToast('Downloading…');
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {
@@ -925,7 +1107,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
   const chunks = [];
 
   if (c.hasMore && c.messages.length >= 50) {
-    chunks.push(`<div class="load-more-wrap"><button type="button" class="secondary-btn load-more-btn" id="load-older-btn">${c.loadingMore ? 'Loadingâ€¦' : 'Load older messages'}</button></div>`);
+    chunks.push(`<div class="load-more-wrap"><button type="button" class="secondary-btn load-more-btn" id="load-older-btn">${c.loadingMore ? 'Loading…' : 'Load older messages'}</button></div>`);
   }
 
   if (!c.messages.length) {
@@ -933,8 +1115,53 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
   }
 
   const peerDisplayName = getDisplayName(c);
-  for (let i = 0; i < c.messages.length; i++) {
-    const m = c.messages[i];
+  const rawMessages = c.messages || [];
+  let visibleMessages = rawMessages;
+  if (isFlagEnabled('disappearingMessages') && !c.isImported) {
+    const { visible, expiredOwnIds } = filterDisappearingMessages(c, rawMessages);
+    visibleMessages = visible;
+    if (expiredOwnIds.length) {
+      expiredOwnIds.slice(0, 5).forEach((mid) => api.deleteMessage(mid).catch(() => {}));
+    }
+  }
+
+  const pinnedBar = $('#pinned-msg-bar');
+  if (pinnedBar) {
+    const pinnedId = isFlagEnabled('pinnedMessages') ? (c.pinnedMessageId || getLocalPinnedMessageId(c.id)) : null;
+    const pinnedMsg = pinnedId ? visibleMessages.find((m) => m.id === pinnedId && !m.deletedAt) : null;
+    if (pinnedMsg) {
+      pinnedBar.classList.remove('hidden');
+      const snippet = pinnedMsg.text || (pinnedMsg.file ? pinnedMsg.file.name : 'Pinned message');
+      pinnedBar.innerHTML = `
+        <button type="button" class="pinned-msg-jump" id="pinned-msg-jump">
+          <strong>Pinned</strong>
+          <span>${esc(snippet)}</span>
+        </button>
+        <button type="button" class="pinned-msg-unpin" id="pinned-msg-unpin" aria-label="Unpin">×</button>
+      `;
+      $('#pinned-msg-jump', pinnedBar).onclick = () => {
+        const el = box.querySelector(`[data-msg-id="${CSS.escape(pinnedMsg.id)}"]`);
+        if (el) {
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          el.classList.add('search-active-bubble');
+          setTimeout(() => el.classList.remove('search-active-bubble'), 1400);
+        }
+      };
+      $('#pinned-msg-unpin', pinnedBar).onclick = () => {
+        c.pinnedMessageId = null;
+        setLocalPinnedMessageId(c.id, null);
+        api.setConversationPinnedMessage(c.id, null).catch(() => {});
+        renderMessages({ preserveScroll: true });
+      };
+    } else {
+      pinnedBar.classList.add('hidden');
+      pinnedBar.innerHTML = '';
+    }
+  }
+
+  const speedVal = getVoicePlaybackSpeed();
+  for (let i = 0; i < visibleMessages.length; i++) {
+    const m = visibleMessages[i];
     if (c.firstUnreadMsgId && m.id === c.firstUnreadMsgId) {
       chunks.push('<div class="unread-divider" id="unread-divider"><span>Unread messages</span></div>');
     }
@@ -945,8 +1172,8 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     }
 
     const mine = m.from === 'me';
-    const clusterPrev = isSameCluster(c.messages[i - 1], m);
-    const clusterNext = isSameCluster(m, c.messages[i + 1]);
+    const clusterPrev = isSameCluster(visibleMessages[i - 1], m);
+    const clusterNext = isSameCluster(m, visibleMessages[i + 1]);
     const isMatch = searchTerm && !m.deletedAt && m.text?.toLowerCase().includes(searchTerm.toLowerCase());
     const activeMatchId = state.chatSearch.matchIds[state.chatSearch.activeIndex];
     const isActiveMatch = activeMatchId === m.id;
@@ -963,11 +1190,11 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       if (m.file) {
         if (m.file.isViewOnce) {
           if (mine) {
-            mediaHtml = `<div class="view-once-card sent"><span>1Ã—</span><div><strong>View-once ${isVideoFile(m.file) ? 'video' : isImageFile(m.file) ? 'photo' : isAudioFile(m.file) ? 'voice note' : 'file'}</strong><small>${m.file.downloaded ? 'Opened by recipient' : 'Sent Â· waiting to open'}</small></div></div>`;
+            mediaHtml = `<div class="view-once-card sent"><span>1×</span><div><strong>View-once ${isVideoFile(m.file) ? 'video' : isImageFile(m.file) ? 'photo' : isAudioFile(m.file) ? 'voice note' : 'file'}</strong><small>${m.file.downloaded ? 'Opened by recipient' : 'Sent · waiting to open'}</small></div></div>`;
           } else if (m.file.downloaded) {
-            mediaHtml = `<div class="view-once-card opened"><span>1Ã—</span><div><strong>Opened</strong><small>View-once media removed</small></div></div>`;
+            mediaHtml = `<div class="view-once-card opened"><span>1×</span><div><strong>Opened</strong><small>View-once media removed</small></div></div>`;
           } else {
-            mediaHtml = `<button type="button" class="view-once-card incoming" data-open-vo="${esc(m.id)}"><span>1Ã—</span><div><strong>Tap to view once</strong><small>${esc(m.file.name)} Â· ${esc(m.file.size)}</small></div></button>`;
+            mediaHtml = `<button type="button" class="view-once-card incoming" data-open-vo="${esc(m.id)}"><span>1×</span><div><strong>Tap to view once</strong><small>${esc(m.file.name)} · ${esc(m.file.size)}</small></div></button>`;
           }
         } else if (isAudioFile(m.file)) {
           mediaHtml = `
@@ -981,6 +1208,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
                 <div class="audio-meta-row">
                   <span class="audio-clock">0:00</span>
                   <span class="audio-size">${esc(m.file.size)}</span>
+                  ${isFlagEnabled('voicePlaybackSpeed') ? `<button type="button" class="audio-speed-btn" title="Playback speed">${speedVal}×</button>` : ''}
                 </div>
               </div>
               <button class="audio-dl-btn" type="button" data-download="${esc(m.file.id)}" data-filename="${esc(m.file.name)}" data-mimetype="${esc(m.file.type || 'audio/webm')}" title="Download audio" aria-label="Download audio">
@@ -999,7 +1227,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
               ? `<video class="attachment-video" src="${esc(url)}" controls preload="metadata" playsinline data-media-fallback-id="${esc(m.file.id)}" data-media-fallback-name="${esc(m.file.name)}" data-media-fallback-size="${esc(m.file.size)}"></video>`
               : `<img class="attachment-image clickable-media" src="${esc(url)}" alt="${esc(m.file.name)}" data-lightbox-id="${esc(m.file.id)}" data-lightbox-type="${esc(m.file.type)}" data-lightbox-name="${esc(m.file.name)}" data-media-fallback-id="${esc(m.file.id)}" data-media-fallback-name="${esc(m.file.name)}" data-media-fallback-size="${esc(m.file.size)}">`;
           } else {
-            mediaHtml = `<div class="media-slot" data-media-id="${esc(m.file.id)}" data-media-type="${esc(m.file.type)}" data-media-name="${esc(m.file.name)}" data-media-size="${esc(m.file.size)}">${isHeic ? 'Converting HEIC photoâ€¦' : `Loading ${isVid ? 'video' : 'photo'}â€¦`}</div>`;
+            mediaHtml = `<div class="media-slot" data-media-id="${esc(m.file.id)}" data-media-type="${esc(m.file.type)}" data-media-name="${esc(m.file.name)}" data-media-size="${esc(m.file.size)}">${isHeic ? 'Converting HEIC photo…' : `Loading ${isVid ? 'video' : 'photo'}…`}</div>`;
           }
         } else {
           mediaHtml = `
@@ -1028,24 +1256,28 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       .join('');
 
     const isSeen = mine && c.peerLastReadAt && m.createdAt && new Date(c.peerLastReadAt) >= new Date(m.createdAt);
-    const ticks = mine ? (m.pending ? 'â³' : isSeen ? 'âœ“âœ“' : 'âœ“') : '';
-    const showMeta = !clusterNext || Boolean(m.editedAt) || Boolean(m.pending);
+    const ticks = mine ? (m.pending ? 'â³' : isSeen ? '✓✓' : '✓') : '';
+    const isStarred = isFlagEnabled('starredMessages') && isMessageStarred(m.id);
+    const showMeta = !clusterNext || Boolean(m.editedAt) || Boolean(m.pending) || isStarred;
+    const senderLabel = mine ? (state.user.name || state.user.username) : (c.isGroup ? (m.senderName || 'Member') : peerDisplayName);
+    const groupSenderTag = !mine && c.isGroup && !clusterPrev ? `<div class="group-sender-name">${esc(senderLabel)}</div>` : '';
     const avatarHtml = mine
       ? `<span class="cozy-mine-avatar">${clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup(state.user, 'mini-avatar')}</span>`
-      : (clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup(c, 'mini-avatar'));
+      : (clusterPrev ? '<span class="mini-avatar-spacer" aria-hidden="true"></span>' : avatarMarkup({ ...c, name: senderLabel }, 'mini-avatar'));
     const cozyHeadHtml = !clusterPrev
-      ? `<div class="msg-cozy-head"><strong class="msg-cozy-author">${esc(mine ? (state.user.name || state.user.username) : peerDisplayName)}</strong><span class="msg-cozy-time">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' Â· edited' : ''}</span></div>`
+      ? `<div class="msg-cozy-head"><strong class="msg-cozy-author">${esc(senderLabel)}</strong><span class="msg-cozy-time">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''}</span></div>`
       : '';
 
     chunks.push(`
       <div class="message-row ${mine ? 'mine' : 'theirs'} ${clusterPrev ? 'cluster-prev' : ''} ${clusterNext ? 'cluster-next' : ''} ${isMatch ? 'search-row-match' : ''}" data-msg-id="${esc(m.id)}">
-        <span class="swipe-reply-hint" aria-hidden="true">â†©</span>
+        <span class="swipe-reply-hint" aria-hidden="true">↩</span>
         ${avatarHtml}
         <div class="message-wrap">
           ${cozyHeadHtml}
+          ${groupSenderTag}
           ${bodyHtml}
           ${reactionsHtml ? `<div class="message-reactions">${reactionsHtml}</div>` : ''}
-          ${showMeta ? `<div class="message-meta">${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' Â· edited' : ''} ${ticks}</div>` : ''}
+          ${showMeta ? `<div class="message-meta">${isStarred ? '<span class="msg-star-ico" title="Starred">★</span>' : ''}${esc(m.time || formatTime(m.createdAt))}${m.editedAt ? ' · edited' : ''} ${ticks}</div>` : ''}
         </div>
       </div>
     `);
@@ -1127,8 +1359,23 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       return;
     }
     audio.src = url;
+    audio.playbackRate = isFlagEnabled('voicePlaybackSpeed') ? getVoicePlaybackSpeed() : 1;
     playBtn.disabled = false;
     seek.disabled = false;
+
+    const speedBtn = card.querySelector('.audio-speed-btn');
+    if (speedBtn) {
+      speedBtn.onclick = (e) => {
+        e.stopPropagation();
+        const nextSpeed = cycleVoicePlaybackSpeed();
+        box.querySelectorAll('.audio-msg-card').forEach((otherCard) => {
+          const a = otherCard.querySelector('audio');
+          const b = otherCard.querySelector('.audio-speed-btn');
+          if (a) a.playbackRate = nextSpeed;
+          if (b) b.textContent = `${nextSpeed}×`;
+        });
+      };
+    }
 
     const syncIcons = (playing) => {
       playBtn.querySelector('.ico-play')?.classList.toggle('hidden', playing);
@@ -1161,6 +1408,14 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       seek.value = '0';
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         clock.textContent = formatAudioClock(audio.duration);
+      }
+      if (isFlagEnabled('voicePlaybackSpeed')) {
+        const allAudio = [...box.querySelectorAll('.audio-msg-card audio')];
+        const nextAudio = allAudio[allAudio.indexOf(audio) + 1];
+        if (nextAudio && nextAudio.src) {
+          nextAudio.playbackRate = getVoicePlaybackSpeed();
+          nextAudio.play().catch(() => {});
+        }
       }
     });
 
@@ -1199,7 +1454,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       btn.disabled = true;
       try {
         await api.downloadAttachment(btn.dataset.download, btn.dataset.filename, btn.dataset.mimetype || '');
-        if (isNativeAndroid()) showToast('Downloadingâ€¦');
+        if (isNativeAndroid()) showToast('Downloading…');
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {
@@ -1256,7 +1511,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     btn.onclick = () => {
       const target = box.querySelector(`[data-msg-id="${CSS.escape(btn.dataset.jumpMsg)}"]`);
       if (!target) {
-        showToast('Original message is further up â€” load older messages to jump');
+        showToast('Original message is further up — load older messages to jump');
         return;
       }
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1415,7 +1670,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     olderBtn.onclick = async () => {
       if (c.loadingMore || !c.hasMore || !c.messages.length) return;
       c.loadingMore = true;
-      olderBtn.textContent = 'Loadingâ€¦';
+      olderBtn.textContent = 'Loading…';
       try {
         const { messages, hasMore } = await api.loadMessages(c.id, state.user.id, {
           before: c.messages[0].createdAt,
@@ -1458,7 +1713,7 @@ export function renderComposeContext() {
     bar.classList.remove('hidden');
     bar.innerHTML = `
       <div class="compose-ctx-text"><strong>Editing message</strong><span>${esc(state.editingMessage.text)}</span></div>
-      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">Ã—</button>
+      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">×</button>
     `;
     const cancelBtn = $('#compose-ctx-cancel', bar);
     keepKeyboard(cancelBtn);
@@ -1474,7 +1729,7 @@ export function renderComposeContext() {
     bar.classList.remove('hidden');
     bar.innerHTML = `
       <div class="compose-ctx-text"><strong>Replying to ${esc(state.replyingTo.senderName)}</strong><span>${esc(state.replyingTo.text)}</span></div>
-      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">Ã—</button>
+      <button type="button" class="compose-ctx-close" id="compose-ctx-cancel" aria-label="Cancel">×</button>
     `;
     const cancelBtn = $('#compose-ctx-cancel', bar);
     keepKeyboard(cancelBtn);
@@ -1517,12 +1772,12 @@ export function renderAttachmentPreview() {
           ? `<img class="att-card-media" src="${esc(previewUrl)}" alt="${esc(file.name)}">`
           : isVid
             ? `<video class="att-card-media" src="${esc(previewUrl)}" muted playsinline></video>`
-            : `<div class="att-card-file"><span class="att-card-file-ico" aria-hidden="true">â–¤</span><strong>${esc(file.name)}</strong><small>${esc(formatFileSize(file.size))}</small></div>`;
+            : `<div class="att-card-file"><span class="att-card-file-ico" aria-hidden="true">▤</span><strong>${esc(file.name)}</strong><small>${esc(formatFileSize(file.size))}</small></div>`;
         return `
           <div class="att-card ${isVisual ? 'is-visual' : 'is-file'}" role="listitem" data-att-id="${esc(id)}">
             ${mediaHtml}
-            <button type="button" class="att-card-remove" data-att-rm="${esc(id)}" aria-label="Remove ${esc(file.name)}">Ã—</button>
-            ${isVisual ? `<button type="button" class="att-card-vo ${isViewOnce ? 'active' : ''}" data-att-vo="${esc(id)}" title="Toggle View Once (1Ã—)" aria-pressed="${isViewOnce ? 'true' : 'false'}">1Ã—</button>` : ''}
+            <button type="button" class="att-card-remove" data-att-rm="${esc(id)}" aria-label="Remove ${esc(file.name)}">×</button>
+            ${isVisual ? `<button type="button" class="att-card-vo ${isViewOnce ? 'active' : ''}" data-att-vo="${esc(id)}" title="Toggle View Once (1×)" aria-pressed="${isViewOnce ? 'true' : 'false'}">1×</button>` : ''}
           </div>
         `;
       }).join('')}
@@ -1582,7 +1837,7 @@ export function updateTypingBanner() {
   const isTyping = state.typingChats.has(c.id);
   el.classList.toggle('hidden', !isTyping);
   if (isTyping) {
-    el.innerHTML = `${esc(c.name.split(' ')[0])} is typing<span>â€¢â€¢â€¢</span>`;
+    el.innerHTML = `${esc(c.name.split(' ')[0])} is typing<span>•••</span>`;
   }
 }
 

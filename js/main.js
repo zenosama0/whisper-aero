@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=49';
-import * as api from './api.js?v=49';
+import { config, configured, supabase } from './config.js?v=50';
+import * as api from './api.js?v=50';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=49';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=49';
+} from './e2ee.js?v=50';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=50';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=49';
+} from './media.js?v=50';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,24 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=49';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=49';
+} from './native.js?v=50';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=50';
+import {
+  DISAPPEAR_OPTIONS,
+  formatDisappearLabel,
+  getChatDisappearSeconds,
+  getDueScheduledMessages,
+  getScheduledMessages,
+  hasAppLockPin,
+  openExportChatModal,
+  openImportChatModal,
+  openScheduleMessageModal,
+  openStarredMessagesModal,
+  removeScheduledMessage,
+  setLocalDisappearSeconds,
+  showAppLockOverlay,
+} from './features.js?v=50';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=50';
 import {
   getActiveChat,
   getChat,
@@ -46,7 +62,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=49';
+} from './state.js?v=50';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -67,7 +83,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=49';
+} from './ui/chat.js?v=50';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -85,7 +101,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=49';
+} from './ui/modals.js?v=50';
 import {
   $,
   $$,
@@ -95,6 +111,7 @@ import {
   formatTime,
   haptic,
   initials,
+  openModal,
   playNotificationChime,
   popUiLayer,
   pushUiLayer,
@@ -103,7 +120,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=49';
+} from './utils.js?v=50';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -394,12 +411,147 @@ function applyFeatureFlagClasses() {
 
 function handleFeatureFlagChange(flagId, enabled) {
   applyFeatureFlagClasses();
-  if (flagId === 'markdownFormatting' || flagId === 'linkPreviews' || flagId === '*') {
-    if (state.activeChatId) renderMessages({ preserveScroll: true });
+  renderChats();
+  renderScheduledBar();
+  if (state.activeChatId) {
+    updatePeerHeader();
+    renderMessages({ preserveScroll: true });
   }
   if (flagId === 'privacyTypingIndicators' && !enabled && state.activeChatId && state.user?.id) {
     sendTypingSignal(state.activeChatId, state.user.id, false);
   }
+}
+
+function renderScheduledBar() {
+  const bar = $('#scheduled-bar');
+  const c = getActiveChat();
+  if (!bar || !c || !isFlagEnabled('scheduledMessages') || c.isImported) {
+    bar?.classList.add('hidden');
+    if (bar) bar.innerHTML = '';
+    return;
+  }
+  const items = getScheduledMessages(c.id);
+  if (!items.length) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <span class="scheduled-bar-label">⏰ ${items.length} scheduled ${items.length === 1 ? 'message' : 'messages'} · Next at ${esc(formatTime(items[0].sendAt))}</span>
+    <button type="button" class="secondary-btn" id="scheduled-manage-btn">View</button>
+  `;
+  $('#scheduled-manage-btn', bar).onclick = () => {
+    const list = getScheduledMessages(c.id);
+    openModal(`
+      <h2>Scheduled messages</h2>
+      <p>Queued for ${esc(getDisplayName(c))}.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;margin:10px 0">
+        ${list.map((it) => `
+          <div style="padding:10px;border:1px solid var(--line);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+            <div style="min-width:0">
+              <div style="font-size:11px;color:var(--muted)">${esc(new Date(it.sendAt).toLocaleString())}</div>
+              <div style="font-size:13px;word-break:break-word">${esc(it.text)}</div>
+            </div>
+            <button type="button" class="secondary-btn" data-cancel-sched="${esc(it.id)}">Cancel</button>
+          </div>
+        `).join('')}
+      </div>
+      <div class="modal-actions"><button type="button" class="primary-btn" id="sched-list-done">Done</button></div>
+    `);
+    $('#sched-list-done').onclick = () => closeModal();
+    document.querySelectorAll('[data-cancel-sched]').forEach((b) => {
+      b.onclick = () => {
+        removeScheduledMessage(b.dataset.cancelSched);
+        closeModal();
+        renderScheduledBar();
+        showToast('Scheduled message cancelled');
+      };
+    });
+  };
+}
+
+let scheduledRunnerBusy = false;
+async function flushDueScheduledMessages() {
+  if (scheduledRunnerBusy || !state.user?.id || navigator.onLine === false) return;
+  const due = getDueScheduledMessages();
+  if (!due.length) return;
+  scheduledRunnerBusy = true;
+  try {
+    for (const item of due) {
+      const chat = getChat(item.conversationId);
+      if (!chat || chat.isImported) {
+        removeScheduledMessage(item.id);
+        continue;
+      }
+      try {
+        await api.sendMessage({
+          conversationId: chat.id,
+          body: item.text,
+          peerId: chat.peerId,
+          memberIds: chat.isGroup ? chat.memberIds : null,
+        });
+        removeScheduledMessage(item.id);
+        if (state.activeChatId === chat.id) renderScheduledBar();
+      } catch {
+        // Retry next tick
+      }
+    }
+  } finally {
+    scheduledRunnerBusy = false;
+  }
+}
+
+function openCreateGroupModal() {
+  const friends = (state.chats || []).filter((c) => !c.isGroup && !c.isImported && c.peerId);
+  if (!friends.length) {
+    showToast('Add a friend first before creating a group');
+    return;
+  }
+  openModal(`
+    <h2>New encrypted group</h2>
+    <p>Choose a group name and select members.</p>
+    <label class="field-label" for="group-title-input">Group name</label>
+    <input class="field" id="group-title-input" maxlength="48" placeholder="Weekend plans">
+    <div style="max-height:240px;overflow:auto;margin-top:10px;display:flex;flex-direction:column;gap:4px">
+      ${friends.map((f) => `
+        <label class="settings-row" style="cursor:pointer">
+          <span>${esc(getDisplayName(f))} <small>@${esc(f.username)}</small></span>
+          <input type="checkbox" data-group-member="${esc(f.peerId)}">
+        </label>
+      `).join('')}
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="secondary-btn" id="group-cancel-btn">Cancel</button>
+      <button type="button" class="primary-btn" id="group-create-btn">Create group</button>
+    </div>
+  `);
+  $('#group-cancel-btn').onclick = () => closeModal();
+  $('#group-create-btn').onclick = async () => {
+    const title = ($('#group-title-input').value || '').trim();
+    const selected = [...document.querySelectorAll('[data-group-member]:checked')].map((el) => el.dataset.groupMember);
+    if (!title) {
+      showToast('Enter a group name');
+      return;
+    }
+    if (!selected.length) {
+      showToast('Select at least one member');
+      return;
+    }
+    $('#group-create-btn').disabled = true;
+    try {
+      const convId = await api.createGroupConversation(title, selected);
+      closeModal();
+      await refreshInbox({ preserveActive: false });
+      if (convId && getChat(convId)) {
+        await selectChat(convId, { forceSync: true });
+      }
+      showToast('Group created');
+    } catch (err) {
+      $('#group-create-btn').disabled = false;
+      showToast(err.message || 'Could not create group');
+    }
+  };
 }
 
 function hideBootSplash() {
@@ -490,6 +642,11 @@ function openChatMoreMenu(anchorEl) {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       <span>View profile</span>
     </button>
+    ${isFlagEnabled('starredMessages') ? '<button type="button" data-chat-more="starred" role="menuitem"><span>★ Starred messages</span></button>' : ''}
+    ${isFlagEnabled('disappearingMessages') && !c.isImported ? '<button type="button" data-chat-more="disappear" role="menuitem"><span>⏱ Disappearing messages</span></button>' : ''}
+    ${isFlagEnabled('scheduledMessages') && !c.isImported ? '<button type="button" data-chat-more="schedule" role="menuitem"><span>⏰ Schedule message</span></button>' : ''}
+    ${isFlagEnabled('chatExport') ? '<button type="button" data-chat-more="export" role="menuitem"><span>Export chat</span></button>' : ''}
+    ${isFlagEnabled('chatImport') ? '<button type="button" data-chat-more="import" role="menuitem"><span>Import chat</span></button>' : ''}
   `;
 
   backdrop.append(menu);
@@ -540,7 +697,7 @@ function openChatMoreMenu(anchorEl) {
 
       if (action === 'bubble') {
         const ok = openNativeChatBubble(c);
-        showToast(ok ? 'Opening floating chat bubbleâ€¦' : 'Enable Bubbles for Whisper in Android settings');
+        showToast(ok ? 'Opening floating chat bubble…' : 'Enable Bubbles for Whisper in Android settings');
         restoreKeyboardIfNeeded();
       } else if (action === 'mute') {
         const nextMuted = !c.muted;
@@ -589,6 +746,48 @@ function openChatMoreMenu(anchorEl) {
         });
       } else if (action === 'profile') {
         openDetailsPanel();
+      } else if (action === 'starred') {
+        openStarredMessagesModal((cid) => { if (cid) selectChat(cid); });
+      } else if (action === 'disappear') {
+        const curSec = getChatDisappearSeconds(c);
+        openModal(`
+          <h2>Disappearing messages</h2>
+          <p>Hide messages older than the selected duration in ${esc(getDisplayName(c))}.</p>
+          <div style="display:flex;flex-direction:column;gap:6px;margin:10px 0">
+            ${DISAPPEAR_OPTIONS.map((opt) => `
+              <button type="button" class="${curSec === opt.sec ? 'primary-btn' : 'secondary-btn'}" data-disappear-opt="${opt.sec}">${esc(opt.label)}</button>
+            `).join('')}
+          </div>
+          <div class="modal-actions"><button type="button" class="secondary-btn" id="disappear-close-btn">Close</button></div>
+        `);
+        $('#disappear-close-btn').onclick = () => closeModal();
+        document.querySelectorAll('[data-disappear-opt]').forEach((b) => {
+          b.onclick = () => {
+            const sec = Number(b.dataset.disappearOpt || 0);
+            c.disappearSeconds = sec;
+            setLocalDisappearSeconds(c.id, sec);
+            api.setConversationDisappearSeconds(c.id, sec).catch(() => {});
+            closeModal();
+            updatePeerHeader();
+            renderMessages({ preserveScroll: true });
+            showToast(sec ? `Disappearing messages: ${formatDisappearLabel(sec)}` : 'Disappearing messages off');
+          };
+        });
+      } else if (action === 'schedule') {
+        openScheduleMessageModal(c, $('#message-input')?.value || '', () => {
+          renderScheduledBar();
+        });
+      } else if (action === 'export') {
+        openExportChatModal(c, state.user);
+      } else if (action === 'import') {
+        openImportChatModal({
+          activeChat: c,
+          onImported: ({ chat }) => {
+            renderChats();
+            if (chat?.id && chat.id !== c.id) selectChat(chat.id);
+            else renderMessages({ preserveScroll: true });
+          },
+        });
       }
     };
     btn.addEventListener('touchend', handleAction, { passive: false });
@@ -1141,7 +1340,7 @@ function handleCallInviteRealtime(payload) {
     });
     if (!handledNative && 'Notification' in window && Notification.permission === 'granted') {
       new Notification(`${label} is calling`, {
-        body: 'Incoming Whisper call alert â€” tap to open chat.',
+        body: 'Incoming Whisper call alert — tap to open chat.',
         icon: chat?.avatar || './icon-192.png',
         tag: 'whisper-call',
         requireInteraction: true,
@@ -1175,7 +1374,7 @@ async function stageAttachmentFiles(fileList) {
   if (!Array.isArray(state.pendingAttachments)) state.pendingAttachments = [];
 
   const hasHeic = files.some((f) => isHeicFile(f));
-  if (hasHeic) showToast('Converting HEIC photo for previewâ€¦');
+  if (hasHeic) showToast('Converting HEIC photo for preview…');
 
   let skippedSize = 0;
   let added = 0;
@@ -1417,8 +1616,8 @@ async function handleSendText() {
     clearPendingAttachment();
     showToast(
       pendingList.length > 1
-        ? `Uploading ${pendingList.length} attachmentsâ€¦`
-        : (pendingList[0].isViewOnce ? 'Sending view-once mediaâ€¦' : 'Uploading attachmentâ€¦'),
+        ? `Uploading ${pendingList.length} attachments…`
+        : (pendingList[0].isViewOnce ? 'Sending view-once media…' : 'Uploading attachment…'),
     );
     let sentCount = 0;
     let lastBody = '';
@@ -1482,6 +1681,7 @@ async function handleSendText() {
       body: txt,
       replyToId: replyTo?.id || null,
       peerId: c.peerId,
+      memberIds: c.isGroup ? c.memberIds : null,
     });
     const idx = c.messages.findIndex((m) => m.id === tempId);
     if (idx >= 0) {
@@ -1516,6 +1716,25 @@ function wireEvents() {
       setNativeActiveChat(convId);
       applyChatTheme(getEffectiveChatTheme(convId));
       joinConversationTyping(convId, state.user.id, handleRemoteTyping);
+      renderScheduledBar();
+      initWebRtcSignaling(convId, state.user.id, (payload) => {
+        if (!isFlagEnabled('webrtcVoiceCalls')) return;
+        const chat = getChat(convId);
+        if (!chat) return;
+        openModal(`
+          <h2>Incoming ${payload.video ? 'video' : 'voice'} call</h2>
+          <p>${esc(getDisplayName(chat))} is calling…</p>
+          <div class="modal-actions">
+            <button type="button" class="secondary-btn" id="rtc-inc-decline">Decline</button>
+            <button type="button" class="primary-btn" id="rtc-inc-accept">Answer</button>
+          </div>
+        `);
+        $('#rtc-inc-decline').onclick = () => closeModal();
+        $('#rtc-inc-accept').onclick = () => {
+          closeModal();
+          acceptLiveCall({ chat, currentUserId: state.user.id, offer: payload.sdp, video: Boolean(payload.video) });
+        };
+      });
       if (pendingSharedText) {
         const input = $('#message-input');
         if (input) {
@@ -1604,7 +1823,7 @@ function wireEvents() {
     const help = $('#auth-username-help');
     if (!help) return;
     if (!/^[a-z0-9_]{3,24}$/.test(val)) {
-      help.textContent = '3â€“24 letters, numbers, or underscores.';
+      help.textContent = '3–24 letters, numbers, or underscores.';
       help.className = 'field-help';
       return;
     }
@@ -1677,7 +1896,7 @@ function wireEvents() {
         const username = $('#auth-username').value.trim().replace(/^@/, '').toLowerCase();
         const displayName = sanitizeFieldText($('#auth-display-name').value, 48);
         if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-          throw new Error('Use 3â€“24 lowercase letters, numbers, or underscores for your username.');
+          throw new Error('Use 3–24 lowercase letters, numbers, or underscores for your username.');
         }
         if (!displayName) throw new Error('Enter the name you want contacts to see.');
         if (password.length < 8 || password.length > 128) throw new Error('Choose a password between 8 and 128 characters.');
@@ -1891,7 +2110,7 @@ function wireEvents() {
       const ext = cleanType.includes('mp4') ? 'm4a' : cleanType.includes('ogg') ? 'ogg' : 'webm';
       const file = new File([blob], `voice-message-${Date.now()}.${ext}`, { type: cleanType });
       clearComposeContext();
-      showToast('Sending voice messageâ€¦');
+      showToast('Sending voice message…');
       try {
         const vmRes = await api.sendAttachment({
           conversationId: c.id,
@@ -2192,7 +2411,27 @@ function wireEvents() {
     ro.observe(msgBoxEl);
   }
 
-  $('#new-chat').onclick = $('#empty-add').onclick = () => openPeoplePage(() => refreshInbox());
+  $('#new-chat').onclick = $('#empty-add').onclick = () => {
+    if (isFlagEnabled('groupChats')) {
+      openModal(`
+        <h2>Start a conversation</h2>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+          <button type="button" class="primary-btn" id="start-dm-btn">New direct chat</button>
+          <button type="button" class="secondary-btn" id="start-group-btn">New encrypted group</button>
+        </div>
+      `);
+      $('#start-dm-btn').onclick = () => {
+        closeModal();
+        openPeoplePage(() => refreshInbox());
+      };
+      $('#start-group-btn').onclick = () => {
+        closeModal();
+        openCreateGroupModal();
+      };
+      return;
+    }
+    openPeoplePage(() => refreshInbox());
+  };
   $('#contacts-tab').onclick = () => {
     if (getActiveWorkspacePanel() === 'people') closeWorkspacePanel();
     else openPeoplePage(() => refreshInbox());
@@ -2451,7 +2690,42 @@ function wireEvents() {
 
   $('#call-btn').onclick = async () => {
     const c = getActiveChat();
-    if (!c) return;
+    if (!c || c.isImported) return;
+    if (isFlagEnabled('webrtcVoiceCalls')) {
+      openModal(`
+        <h2>Call ${esc(getDisplayName(c))}</h2>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+          <button type="button" class="primary-btn" id="call-opt-voice">Voice call</button>
+          <button type="button" class="secondary-btn" id="call-opt-video">Video call</button>
+          <button type="button" class="secondary-btn" id="call-opt-ring">Ring notification only</button>
+        </div>
+      `);
+      $('#call-opt-voice').onclick = () => {
+        closeModal();
+        startLiveCall({ chat: c, currentUserId: state.user.id, video: false });
+      };
+      $('#call-opt-video').onclick = () => {
+        closeModal();
+        startLiveCall({ chat: c, currentUserId: state.user.id, video: true });
+      };
+      $('#call-opt-ring').onclick = async () => {
+        closeModal();
+        try {
+          await api.createCallInvite(c.id);
+          api.triggerPushNotification({
+            conversationId: c.id,
+            title: state.user.name || state.user.username,
+            body: `${state.user.name || state.user.username} is calling on Whisper`,
+            tag: `whisper-call-${c.id}`,
+            kind: 'call',
+          });
+          showToast(`Ringing ${getDisplayName(c)}…`);
+        } catch (error) {
+          showToast(error.message || 'Call notification could not be sent');
+        }
+      };
+      return;
+    }
     try {
       await api.createCallInvite(c.id);
       api.triggerPushNotification({
@@ -2461,7 +2735,7 @@ function wireEvents() {
         tag: `whisper-call-${c.id}`,
         kind: 'call',
       });
-      showToast(`Ringing ${getDisplayName(c)}â€¦`);
+      showToast(`Ringing ${getDisplayName(c)}…`);
     } catch (error) {
       showToast(error.message || 'Call notification could not be sent');
     }
@@ -2725,7 +2999,7 @@ function wireEvents() {
       progEl?.classList.remove('hidden');
       if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, Number(percent) || 0))}%`;
       btn.disabled = true;
-      btn.textContent = status === 'installing' ? 'Installingâ€¦' : `${percent}%`;
+      btn.textContent = status === 'installing' ? 'Installing…' : `${percent}%`;
     } else if (status === 'permission_required') {
       progEl?.classList.add('hidden');
       btn.disabled = false;
@@ -2872,6 +3146,21 @@ async function bootstrap() {
   document.body.classList.toggle('frosted-bars', Boolean(state.frostedGlass));
   applyFeatureFlagClasses();
   applyChatTheme();
+  if (isFlagEnabled('appLockBiometric') && hasAppLockPin()) {
+    showAppLockOverlay();
+  }
+  setInterval(flushDueScheduledMessages, 10000);
+  let lastHiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      lastHiddenAt = Date.now();
+    } else if (document.visibilityState === 'visible') {
+      flushDueScheduledMessages();
+      if (isFlagEnabled('appLockBiometric') && hasAppLockPin() && lastHiddenAt && Date.now() - lastHiddenAt > 60000) {
+        showAppLockOverlay();
+      }
+    }
+  });
   updateOfflineBanner();
   window.addEventListener('offline', () => updateOfflineBanner());
   window.addEventListener('online', () => {

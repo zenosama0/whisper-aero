@@ -1,6 +1,6 @@
-import { fetchViewOnceBlob } from './api.js?v=49';
-import { state } from './state.js?v=49';
-import { $, esc, openModal, showToast } from './utils.js?v=49';
+import { fetchViewOnceBlob } from './api.js?v=50';
+import { state } from './state.js?v=50';
+import { $, esc, openModal, showToast } from './utils.js?v=50';
 
 export async function openViewOnceMedia(attachment, onConsumed) {
   if (!attachment?.id) return;
@@ -11,11 +11,11 @@ export async function openViewOnceMedia(attachment, onConsumed) {
 
   openModal(`
     <div class="vo-viewer-head">
-      <span class="vo-badge">1Ã— View once</span>
+      <span class="vo-badge">1× View once</span>
       <strong>${esc(attachment.name || 'Private media')}</strong>
     </div>
     <div class="vo-stage" id="vo-stage">
-      <div class="people-empty">Loading protected mediaâ€¦</div>
+      <div class="people-empty">Loading protected media…</div>
     </div>
     <p class="vo-note">Server copy is deleted on open. Switching tabs, blurring the window, or capture shortcuts automatically hide the media.</p>
     <div class="modal-actions">
@@ -66,9 +66,9 @@ export async function openViewOnceMedia(attachment, onConsumed) {
   };
 
   const onVisibility = () => {
-    if (document.visibilityState === 'hidden') protect('Tab hidden â€” media shielded.');
+    if (document.visibilityState === 'hidden') protect('Tab hidden — media shielded.');
   };
-  const onBlur = () => protect('Window lost focus â€” media shielded.');
+  const onBlur = () => protect('Window lost focus — media shielded.');
   const onKeyDown = (e) => {
     const key = (e.key || '').toLowerCase();
     const captureShortcut =
@@ -78,7 +78,7 @@ export async function openViewOnceMedia(attachment, onConsumed) {
     if (captureShortcut) {
       e.preventDefault();
       e.stopPropagation();
-      protect('Capture shortcut detected â€” media shielded.');
+      protect('Capture shortcut detected — media shielded.');
     }
   };
 
@@ -93,7 +93,7 @@ export async function openViewOnceMedia(attachment, onConsumed) {
     window.addEventListener('blur', onBlur);
     window.addEventListener('keydown', onKeyDown, true);
 
-    const watermarkText = `@${state.user.username || 'whisper'} Â· ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const watermarkText = `@${state.user.username || 'whisper'} · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     stage.innerHTML = `
       <div class="vo-media-wrap" oncontextmenu="return false;" ondragstart="return false;">
         <div class="vo-surface" id="vo-surface"></div>

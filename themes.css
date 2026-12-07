@@ -990,3 +990,374 @@ body.dark .link-preview-card {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* =====================================================================
+   COMPLETE ARCHITECTURAL OVERHAULS (v50): iOS / Discord / Material 3
+   ===================================================================== */
+
+/* ---- iOS iMessage Overhaul: Navigation, Menus, Switches, Motion ---- */
+body.theme-ios .chat-header {
+  position: relative;
+  justify-content: space-between;
+  height: 64px;
+}
+
+body.theme-ios .chat-header .back-btn {
+  color: #007aff;
+  font-weight: 600;
+}
+
+body.theme-ios .chat-header #peer-avatar {
+  position: absolute;
+  left: 50%;
+  top: 7px;
+  transform: translateX(-50%);
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 11px !important;
+}
+
+body.theme-ios .chat-header .peer-meta {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  text-align: center;
+  max-width: 54%;
+}
+
+body.theme-ios .chat-header .peer-name {
+  font-size: 12px;
+  font-weight: 600;
+  justify-content: center;
+}
+
+body.theme-ios .chat-header .peer-status {
+  display: none;
+}
+
+body.theme-ios .attach-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50% !important;
+  background: #e9e9eb !important;
+  color: #636366 !important;
+}
+
+body.theme-ios .chat-context-menu,
+body.theme-ios .chat-more-menu,
+body.theme-ios .msg-action-bar {
+  background: rgba(249, 249, 251, 0.92) !important;
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  border: 0.5px solid rgba(60, 60, 67, 0.22) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.18) !important;
+}
+
+body.theme-ios .chat-context-menu button,
+body.theme-ios .chat-more-menu button,
+body.theme-ios .msg-action-bar button {
+  border-radius: 0 !important;
+  border-bottom: 0.5px solid rgba(60, 60, 67, 0.16);
+  padding: 11px 14px;
+}
+
+body.theme-ios .chat-context-menu button:last-child,
+body.theme-ios .chat-more-menu button:last-child,
+body.theme-ios .msg-action-bar button:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 700px) {
+  body.theme-ios .chat-context-menu,
+  body.theme-ios .chat-more-menu {
+    left: 10px !important;
+    right: 10px !important;
+    top: auto !important;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    max-width: none !important;
+    animation: iosSheetUp 0.28s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  }
+
+  body.theme-ios .conversation.mobile-open {
+    animation: iosPushIn 0.34s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  }
+}
+
+body.theme-ios .settings-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 48px;
+  height: 29px;
+  border-radius: 999px;
+  background: #e9e9ea;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.22s ease;
+  flex: none;
+}
+
+body.theme-ios .settings-row input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  transition: transform 0.22s cubic-bezier(0.34, 1.38, 0.64, 1);
+}
+
+body.theme-ios .settings-row input[type="checkbox"]:checked {
+  background: #34c759;
+}
+
+body.theme-ios .settings-row input[type="checkbox"]:checked::after {
+  transform: translateX(19px);
+}
+
+@keyframes iosPushIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes iosSheetUp {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Discord Cozy Overhaul: Channel Prefix, Server Dock, Crisp Menus ---- */
+body.theme-discord .chat-header {
+  box-shadow: 0 1px 0 rgba(4, 4, 5, 0.28);
+}
+
+body.theme-discord .chat-header .peer-name-text::before {
+  content: '@';
+  color: #80848e;
+  margin-right: 3px;
+  font-weight: 700;
+}
+
+body.theme-discord .chat-header.is-group .peer-name-text::before {
+  content: '#';
+}
+
+body.theme-discord .chat-context-menu,
+body.theme-discord .chat-more-menu,
+body.theme-discord .msg-action-bar {
+  background: #111214 !important;
+  border: 1px solid #1e1f22 !important;
+  border-radius: 4px !important;
+  padding: 6px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  animation: discordPop 0.12s ease-out !important;
+}
+
+body.theme-discord .chat-context-menu button,
+body.theme-discord .chat-more-menu button,
+body.theme-discord .msg-action-bar button {
+  color: #b5bac1 !important;
+  border-radius: 2px !important;
+  padding: 7px 10px;
+}
+
+body.theme-discord .chat-context-menu button:hover,
+body.theme-discord .chat-more-menu button:hover,
+body.theme-discord .msg-action-bar button:hover {
+  background: #5865f2 !important;
+  color: #ffffff !important;
+}
+
+body.theme-discord .chat-context-menu button.danger,
+body.theme-discord .msg-action-bar button.danger {
+  color: #f23f43 !important;
+}
+
+body.theme-discord .chat-context-menu button.danger:hover,
+body.theme-discord .msg-action-bar button.danger:hover {
+  background: #da373c !important;
+  color: #ffffff !important;
+}
+
+@media (max-width: 700px) {
+  body.theme-discord .rail {
+    background: #1e1f22 !important;
+    border-top: 1px solid #111214 !important;
+  }
+
+  body.theme-discord .rail-btn {
+    border-radius: 8px !important;
+    background: transparent !important;
+  }
+
+  body.theme-discord .rail-btn.selected {
+    background: transparent !important;
+    color: #ffffff !important;
+  }
+
+  body.theme-discord .rail-btn.selected::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 22%;
+    right: 22%;
+    height: 3px;
+    border-radius: 0 0 4px 4px;
+    background: #5865f2;
+  }
+
+  body.theme-discord .conversation.mobile-open {
+    animation: discordPop 0.14s ease-out !important;
+  }
+}
+
+body.theme-discord .settings-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: #4e5058;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+  flex: none;
+}
+
+body.theme-discord .settings-row input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.14s ease;
+}
+
+body.theme-discord .settings-row input[type="checkbox"]:checked {
+  background: #23a55a;
+}
+
+body.theme-discord .settings-row input[type="checkbox"]:checked::after {
+  transform: translateX(18px);
+}
+
+@keyframes discordPop {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---- Material 3 Expressive Overhaul: Icon Stadium Pill, M3 Switches & Emphasized Motion ---- */
+body.theme-material .rail-btn {
+  background: transparent !important;
+  gap: 4px;
+}
+
+body.theme-material .rail-btn svg {
+  width: 52px;
+  height: 28px;
+  padding: 5px 16px;
+  border-radius: 999px;
+  transition: background-color 0.24s cubic-bezier(0.2, 0, 0, 1), transform 0.24s cubic-bezier(0.2, 0, 0, 1);
+}
+
+body.theme-material .rail-btn.selected {
+  background: transparent !important;
+  color: #072711 !important;
+}
+
+body.theme-material .rail-btn.selected svg {
+  background: #c4eed0;
+  color: #072711;
+  transform: scaleX(1.04);
+}
+
+body.theme-material .rail-btn.selected small {
+  font-weight: 700;
+  color: #072711;
+}
+
+body.theme-material .modal-card {
+  border-radius: 28px !important;
+  background: #eaf3ed !important;
+  border: 0 !important;
+}
+
+body.theme-material .chat-context-menu,
+body.theme-material .chat-more-menu,
+body.theme-material .msg-action-bar {
+  background: #eaf3ed !important;
+  border: 0 !important;
+  border-radius: 20px !important;
+  box-shadow: 0 10px 28px rgba(0, 45, 36, 0.16) !important;
+  animation: m3EmphasizedIn 0.28s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+body.theme-material .chat-context-menu button,
+body.theme-material .chat-more-menu button,
+body.theme-material .msg-action-bar button {
+  border-radius: 14px !important;
+  padding: 10px 14px;
+}
+
+body.theme-material .chat-context-menu button:hover,
+body.theme-material .chat-more-menu button:hover,
+body.theme-material .msg-action-bar button:hover {
+  background: rgba(0, 107, 88, 0.12) !important;
+}
+
+@media (max-width: 700px) {
+  body.theme-material .conversation.mobile-open {
+    animation: m3EmphasizedIn 0.3s cubic-bezier(0.2, 0, 0, 1) !important;
+  }
+}
+
+body.theme-material .settings-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 50px;
+  height: 30px;
+  border-radius: 999px;
+  background: #dce5df;
+  border: 2px solid #707973;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.2s cubic-bezier(0.2, 0, 0, 1), border-color 0.2s ease;
+  flex: none;
+}
+
+body.theme-material .settings-row input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #707973;
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1), width 0.2s ease, height 0.2s ease, top 0.2s ease, background-color 0.2s ease;
+}
+
+body.theme-material .settings-row input[type="checkbox"]:checked {
+  background: #006b58;
+  border-color: #006b58;
+}
+
+body.theme-material .settings-row input[type="checkbox"]:checked::after {
+  width: 22px;
+  height: 22px;
+  top: 2px;
+  background: #ffffff;
+  transform: translateX(20px);
+}
+
+@keyframes m3EmphasizedIn {
+  from { opacity: 0; transform: scale(0.93) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}

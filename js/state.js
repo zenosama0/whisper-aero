@@ -12,19 +12,19 @@ export const FEATURE_FLAG_PHASES = [
     id: 2,
     title: 'Chat organization & power tools',
     summary: 'Pinned chats, archive, starred messages, and folders.',
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 3,
     title: 'Expressive media & richer threads',
     summary: 'Pinned messages, disappearing timers, voice speed, and scheduling.',
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 4,
     title: 'Groups, live calling & security',
-    summary: 'Encrypted groups, WebRTC calls, export, and app lock.',
-    status: 'planned',
+    summary: 'Encrypted groups, WebRTC calls, export/import, and app lock.',
+    status: 'live',
   },
 ];
 
@@ -78,14 +78,14 @@ export const FEATURE_FLAGS = [
     defaultValue: true,
     status: 'live',
   },
-  // Phase 2 (Planned)
+  // Phase 2
   {
     id: 'pinnedChats',
     phase: 2,
     label: 'Pin chats to top',
     description: 'Pin up to 5 conversations above recent chats',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'archivedChats',
@@ -93,7 +93,7 @@ export const FEATURE_FLAGS = [
     label: 'Archive chats',
     description: 'Move quiet conversations into a collapsible Archived section',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'starredMessages',
@@ -101,7 +101,7 @@ export const FEATURE_FLAGS = [
     label: 'Starred messages',
     description: 'Bookmark important messages and browse them anytime',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'chatFolders',
@@ -109,16 +109,16 @@ export const FEATURE_FLAGS = [
     label: 'Custom chat folders',
     description: 'Organize chats into custom tabs alongside All and Unread',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
-  // Phase 3 (Planned)
+  // Phase 3
   {
     id: 'pinnedMessages',
     phase: 3,
     label: 'Pin messages in chat',
     description: 'Pin a message to the top bar of a conversation',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'disappearingMessages',
@@ -126,7 +126,7 @@ export const FEATURE_FLAGS = [
     label: 'Disappearing messages',
     description: 'Per-chat auto-expire timer (24h, 7d, 30d)',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'voicePlaybackSpeed',
@@ -134,7 +134,7 @@ export const FEATURE_FLAGS = [
     label: 'Voice speed & auto-next',
     description: '1x / 1.5x / 2x voice playback and auto-play next voice note',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'scheduledMessages',
@@ -142,16 +142,16 @@ export const FEATURE_FLAGS = [
     label: 'Scheduled messages',
     description: 'Queue a message to send automatically at a chosen time',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
-  // Phase 4 (Planned)
+  // Phase 4
   {
     id: 'groupChats',
     phase: 4,
     label: 'Encrypted group chats',
     description: 'Multi-member conversations with per-device E2EE keys',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'webrtcVoiceCalls',
@@ -159,7 +159,7 @@ export const FEATURE_FLAGS = [
     label: 'Live voice & video calls',
     description: 'Upgrade call alerts to live WebRTC audio and video calling',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
   {
     id: 'chatExport',
@@ -167,7 +167,15 @@ export const FEATURE_FLAGS = [
     label: 'Encrypted chat export',
     description: 'Export decrypted conversations locally as JSON or Markdown',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
+  },
+  {
+    id: 'chatImport',
+    phase: 4,
+    label: 'Chat import',
+    description: 'Import a Whisper JSON export as a local archive or inline view',
+    defaultValue: false,
+    status: 'live',
   },
   {
     id: 'appLockBiometric',
@@ -175,7 +183,7 @@ export const FEATURE_FLAGS = [
     label: 'App lock (PIN / biometrics)',
     description: 'Require PIN or device biometrics when reopening Whisper',
     defaultValue: false,
-    status: 'planned',
+    status: 'live',
   },
 ];
 

@@ -1,11 +1,11 @@
-import { supabase } from './config.js?v=49';
+import { supabase } from './config.js?v=50';
 
 export const E2EE_PREFIX = 'e2ee:v1:';
 const E2EE_M2_PREFIX = 'e2ee:v1:m2:';
 const PBKDF2_ITERATIONS = 310000;
 const LOCAL_KEY_PREFIX = 'whisper-e2ee-v1:';
 const MAX_HISTORY_KEYS = 10;
-const MAX_RECIPIENT_KEYS = 16;
+const MAX_RECIPIENT_KEYS = 64;
 
 const textEnc = new TextEncoder();
 const textDec = new TextDecoder();
@@ -488,8 +488,12 @@ export async function prefetchPeerPublicKeys(peerIds, { force = false } = {}) {
   }
 }
 
-export function canEncryptForPeer(peerId) {
-  return Boolean(myKeyEntries.length && peerId && peerKeyMap.get(peerId)?.allJwks?.length);
+export function canEncryptForPeer(peerIdOrIds) {
+  if (!myKeyEntries.length || !peerIdOrIds) return false;
+  if (Array.isArray(peerIdOrIds)) {
+    return peerIdOrIds.some((id) => Boolean(peerKeyMap.get(id)?.allJwks?.length));
+  }
+  return Boolean(peerKeyMap.get(peerIdOrIds)?.allJwks?.length);
 }
 
 async function deriveAesKey(conversationId, privKey, peerJwk, info = 'whisper-e2ee-v1') {
@@ -528,23 +532,29 @@ async function getV1AesKey(conversationId, myEntry, peerJwk) {
   return aesKey;
 }
 
-export async function encryptMessageText(conversationId, peerId, plaintext) {
+export async function encryptMessageText(conversationId, peerIdOrIds, plaintext) {
   const plain = String(plaintext ?? '');
-  if (!plain || !myKeyEntries.length || !conversationId || !peerId) {
+  const isGroupTarget = Array.isArray(peerIdOrIds);
+  const targetIds = isGroupTarget ? peerIdOrIds.filter(Boolean) : (peerIdOrIds ? [peerIdOrIds] : []);
+  if (!plain || !myKeyEntries.length || !conversationId || !targetIds.length) {
     return { body: plain, encrypted: false };
   }
 
-  await prefetchPeerPublicKeys([peerId, currentUserId].filter(Boolean));
-  let peerBundle = peerKeyMap.get(peerId);
-  if (!peerBundle?.allJwks?.length) {
-    await prefetchPeerPublicKeys([peerId], { force: true });
-    peerBundle = peerKeyMap.get(peerId);
+  await prefetchPeerPublicKeys([...targetIds, currentUserId].filter(Boolean));
+  const peerBundles = targetIds.map((id) => peerKeyMap.get(id)).filter((b) => b?.allJwks?.length);
+  if (!peerBundles.length) {
+    await prefetchPeerPublicKeys(targetIds, { force: true });
+    for (const id of targetIds) {
+      const b = peerKeyMap.get(id);
+      if (b?.allJwks?.length) peerBundles.push(b);
+    }
   }
-  if (!peerBundle?.allJwks?.length) return { body: plain, encrypted: false };
+  if (!peerBundles.length) return { body: plain, encrypted: false };
 
   const aad = textEnc.encode(conversationId);
+  const useMultiDevice = isGroupTarget || peerBundles.some((b) => (b.keyVersion || 1) >= 2);
 
-  if ((peerBundle.keyVersion || 1) >= 2) {
+  if (useMultiDevice) {
     const cekBytes = crypto.getRandomValues(new Uint8Array(32));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const cekKey = await crypto.subtle.importKey('raw', cekBytes, 'AES-GCM', false, ['encrypt']);
@@ -568,7 +578,9 @@ export async function encryptMessageText(conversationId, peerId, plaintext) {
       recipientSeen.add(jwk.x);
       recipientJwks.push(jwk);
     };
-    for (const jwk of peerBundle.allJwks) addRecipient(jwk);
+    for (const bundle of peerBundles) {
+      for (const jwk of bundle.allJwks) addRecipient(jwk);
+    }
     const myCloudBundle = currentUserId ? peerKeyMap.get(currentUserId) : null;
     for (const jwk of myCloudBundle?.allJwks || []) addRecipient(jwk);
     for (const entry of myKeyEntries) addRecipient(entry.publicJwk);
@@ -600,7 +612,7 @@ export async function encryptMessageText(conversationId, peerId, plaintext) {
     };
   }
 
-  const aesKey = await getV1AesKey(conversationId, myKeyEntries[0], peerBundle.primaryJwk);
+  const aesKey = await getV1AesKey(conversationId, myKeyEntries[0], peerBundles[0].primaryJwk);
   if (!aesKey) return { body: plain, encrypted: false };
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipherBuf = await crypto.subtle.encrypt(
@@ -615,12 +627,12 @@ export async function encryptMessageText(conversationId, peerId, plaintext) {
 }
 
 async function decryptM2Message(conversationId, raw) {
-  if (!myKeyEntries.length) return 'ðŸ”’ Encrypted message (key unavailable)';
+  if (!myKeyEntries.length) return '🔒 Encrypted message (key unavailable)';
   try {
     const payload = JSON.parse(textDec.decode(fromB64Url(raw.slice(E2EE_M2_PREFIX.length))));
     const [ex, ey] = Array.isArray(payload?.e) ? payload.e : [];
     if (!ex || !ey || !payload?.i || !payload?.c || !payload?.k) {
-      return 'ðŸ”’ Encrypted message (invalid format)';
+      return '🔒 Encrypted message (invalid format)';
     }
     const ephemPubJwk = { kty: 'EC', crv: 'P-256', x: ex, y: ey, ext: true };
     const aad = textEnc.encode(conversationId);
@@ -666,7 +678,7 @@ async function decryptM2Message(conversationId, raw) {
       }
     }
 
-    if (!cekKey) return 'ðŸ”’ Encrypted message (unable to decrypt)';
+    if (!cekKey) return '🔒 Encrypted message (unable to decrypt)';
     const plainBuf = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: fromB64Url(payload.i), additionalData: aad },
       cekKey,
@@ -674,7 +686,7 @@ async function decryptM2Message(conversationId, raw) {
     );
     return textDec.decode(plainBuf);
   } catch {
-    return 'ðŸ”’ Encrypted message (unable to decrypt)';
+    return '🔒 Encrypted message (unable to decrypt)';
   }
 }
 
@@ -685,10 +697,10 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
     return decryptM2Message(conversationId, raw);
   }
 
-  if (!myKeyEntries.length) return 'ðŸ”’ Encrypted message (key unavailable)';
+  if (!myKeyEntries.length) return '🔒 Encrypted message (key unavailable)';
   const rest = raw.slice(E2EE_PREFIX.length);
   const sep = rest.indexOf(':');
-  if (sep <= 0) return 'ðŸ”’ Encrypted message (invalid format)';
+  if (sep <= 0) return '🔒 Encrypted message (invalid format)';
   const iv = fromB64Url(rest.slice(0, sep));
   const ct = fromB64Url(rest.slice(sep + 1));
   const aad = textEnc.encode(conversationId);
@@ -738,7 +750,7 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
     await prefetchPeerPublicKeys([peerId], { force: true });
     candidates = getCandidatePeerJwks();
   }
-  if (!candidates.length) return 'ðŸ”’ Encrypted message (key unavailable)';
+  if (!candidates.length) return '🔒 Encrypted message (key unavailable)';
 
   const firstAttempt = await tryAllV1Pairs(candidates);
   if (firstAttempt !== null) return firstAttempt;
@@ -753,5 +765,5 @@ export async function decryptMessageText(conversationId, peerId, rawBody) {
     }
   }
 
-  return 'ðŸ”’ Encrypted message (unable to decrypt)';
+  return '🔒 Encrypted message (unable to decrypt)';
 }

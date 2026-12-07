@@ -1,14 +1,14 @@
-import { config, supabase } from './config.js?v=49';
+import { config, supabase } from './config.js?v=50';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=49';
-import { state } from './state.js?v=49';
-import { downloadNativeFile } from './native.js?v=49';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=49';
+} from './e2ee.js?v=50';
+import { state } from './state.js?v=50';
+import { downloadNativeFile } from './native.js?v=50';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=50';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -304,11 +304,18 @@ export async function loadInboxSummary(userId) {
   let chats = [];
 
   if (conversationIds.length) {
-    const { data: memberships, error: allMembersError } = await supabase
-      .from('conversation_members')
-      .select('conversation_id,user_id,last_read_at')
-      .in('conversation_id', conversationIds);
+    const [{ data: memberships, error: allMembersError }, { data: convMetaRows }] = await Promise.all([
+      supabase
+        .from('conversation_members')
+        .select('conversation_id,user_id,last_read_at')
+        .in('conversation_id', conversationIds),
+      supabase
+        .from('conversations')
+        .select('id,is_group,title,created_by,pinned_message_id,disappear_seconds')
+        .in('id', conversationIds),
+    ]);
     if (allMembersError) throw allMembersError;
+    const convMetaMap = new Map((convMetaRows || []).map((c) => [c.id, c]));
 
     const peerIds = [...new Set((memberships || []).map((r) => r.user_id).filter((id) => id !== userId))];
     const { data: peers, error: profilesError } = peerIds.length
@@ -393,19 +400,69 @@ export async function loadInboxSummary(userId) {
       }
     }
 
-    const seenConv = new Set();
-    chats = (memberships || [])
-      .filter((row) => row.user_id !== userId)
-      .map((row) => {
-        if (seenConv.has(row.conversation_id)) return null;
-        seenConv.add(row.conversation_id);
+    const membersByConv = new Map();
+    for (const row of memberships || []) {
+      const arr = membersByConv.get(row.conversation_id) || [];
+      arr.push(row);
+      membersByConv.set(row.conversation_id, arr);
+    }
+
+    chats = conversationIds
+      .map((convId) => {
+        const meta = convMetaMap.get(convId) || {};
+        const convMembers = membersByConv.get(convId) || [];
+        const otherRows = convMembers.filter((r) => r.user_id !== userId);
+        const own = ownMap.get(convId);
+        if (meta.is_group) {
+          const members = otherRows
+            .map((r) => {
+              const p = peerMap.get(r.user_id);
+              return p ? { id: p.id, name: p.display_name, username: p.username, avatar: peerAvatarMap.get(p.id) || '' } : null;
+            })
+            .filter(Boolean);
+          const groupTitle = String(meta.title || 'Group chat').trim() || 'Group chat';
+          return {
+            id: convId,
+            isGroup: true,
+            peerId: members[0]?.id || '',
+            memberIds: members.map((m) => m.id),
+            members,
+            name: groupTitle,
+            username: `${members.length + 1} members`,
+            about: `Group · ${members.length + 1} members`,
+            avatar: '',
+            avatarPath: '',
+            initial: initials(groupTitle),
+            color: '#d8e9e4',
+            lastSeenAt: null,
+            lastReadAt: own?.last_read_at || null,
+            peerLastReadAt: null,
+            pinnedMessageId: meta.pinned_message_id || null,
+            disappearSeconds: Number(meta.disappear_seconds || 0),
+            favorite: Boolean(own?.is_favorite),
+            muted: Boolean(own?.is_muted),
+            unread: unreadByConv.get(convId) || 0,
+            streak: null,
+            streakDayMask: null,
+            latestMessage: latestByConv.get(convId) || null,
+            messages: [],
+            hasMore: true,
+            loadingMore: false,
+            loaded: false,
+            sharedMedia: [],
+          };
+        }
+        const row = otherRows[0];
+        if (!row) return null;
         const peer = peerMap.get(row.user_id);
         if (!peer) return null;
-        const own = ownMap.get(row.conversation_id);
-        const streakRes = computeStreakFromRows(streakRowsByConv.get(row.conversation_id) || [], userId);
+        const streakRes = computeStreakFromRows(streakRowsByConv.get(convId) || [], userId);
         return {
-          id: row.conversation_id,
+          id: convId,
+          isGroup: false,
           peerId: peer.id,
+          memberIds: [peer.id],
+          members: [],
           name: peer.display_name,
           username: peer.username,
           about: peer.about || '',
@@ -416,12 +473,14 @@ export async function loadInboxSummary(userId) {
           lastSeenAt: peer.last_seen_at,
           lastReadAt: own?.last_read_at || null,
           peerLastReadAt: row.last_read_at || null,
+          pinnedMessageId: meta.pinned_message_id || null,
+          disappearSeconds: Number(meta.disappear_seconds || 0),
           favorite: Boolean(own?.is_favorite),
           muted: Boolean(own?.is_muted),
-          unread: unreadByConv.get(row.conversation_id) || 0,
+          unread: unreadByConv.get(convId) || 0,
           streak: { count: streakRes.count, lit: streakRes.lit },
           streakDayMask: streakRes.maskMap,
-          latestMessage: latestByConv.get(row.conversation_id) || null,
+          latestMessage: latestByConv.get(convId) || null,
           messages: [],
           hasMore: true,
           loadingMore: false,
@@ -533,6 +592,14 @@ export async function hydrateMessages(rows, userId) {
   for (const r of rows) allById.set(r.id, r);
   for (const r of extraReplies || []) allById.set(r.id, r);
 
+  const convMemberNameMap = new Map();
+  for (const c of state.chats || []) {
+    if (c.isGroup && Array.isArray(c.members)) {
+      for (const mem of c.members) convMemberNameMap.set(mem.id, mem.name || mem.username || 'Member');
+    } else if (c.peerId) {
+      convMemberNameMap.set(c.peerId, c.name || c.username || 'Contact');
+    }
+  }
   const convPeerMap = new Map((state.chats || []).map((c) => [c.id, c.peerId]));
   const missingConvIds = [...new Set(rows.map((m) => m.conversation_id).filter((id) => id && !convPeerMap.has(id)))];
   if (missingConvIds.length) {
@@ -568,6 +635,7 @@ export async function hydrateMessages(rows, userId) {
       id: m.id,
       conversationId: m.conversation_id,
       senderId: m.sender_id,
+      senderName: m.sender_id === userId ? 'You' : (convMemberNameMap.get(m.sender_id) || 'Member'),
       from: m.sender_id === userId ? 'me' : 'them',
       text: plainText,
       createdAt: m.created_at,
@@ -686,12 +754,13 @@ export async function blockUser(peerId) {
   if (error) throw error;
 }
 
-export async function sendMessage({ conversationId, body, replyToId = null, peerId = '' }) {
+export async function sendMessage({ conversationId, body, replyToId = null, peerId = '', memberIds = null }) {
   requireConversationId(conversationId);
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   if (!user) throw new Error('Sign in again to send a message.');
-  const { body: wireBody, encrypted } = await encryptMessageText(conversationId, peerId, body);
+  const target = Array.isArray(memberIds) && memberIds.length ? memberIds : peerId;
+  const { body: wireBody, encrypted } = await encryptMessageText(conversationId, target, body);
   const payload = { conversation_id: conversationId, sender_id: user.id, body: wireBody };
   if (isUuid(replyToId)) payload.reply_to_id = replyToId;
   const { data, error } = await supabase
@@ -703,12 +772,13 @@ export async function sendMessage({ conversationId, body, replyToId = null, peer
   return { ...data, body, encrypted };
 }
 
-export async function editMessage(messageId, body, { conversationId = '', peerId = '' } = {}) {
+export async function editMessage(messageId, body, { conversationId = '', peerId = '', memberIds = null } = {}) {
   if (!isUuid(messageId)) throw new Error('Invalid message.');
   const trimmed = String(body || '').trim();
   if (!trimmed) throw new Error('Message cannot be empty.');
-  const { body: wireBody } = conversationId && peerId
-    ? await encryptMessageText(conversationId, peerId, trimmed)
+  const target = Array.isArray(memberIds) && memberIds.length ? memberIds : peerId;
+  const { body: wireBody } = conversationId && target
+    ? await encryptMessageText(conversationId, target, trimmed)
     : { body: trimmed };
   const { data, error } = await supabase
     .from('messages')
@@ -806,6 +876,33 @@ export async function setConversationFavorite(conversationId, userId, isFavorite
     .update({ is_favorite: Boolean(isFavorite) })
     .eq('conversation_id', conversationId)
     .eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function createGroupConversation(title, memberIds) {
+  const { data, error } = await supabase.rpc('create_group_conversation', {
+    group_title: String(title || '').trim(),
+    member_ids: memberIds || [],
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function setConversationPinnedMessage(conversationId, messageId) {
+  requireConversationId(conversationId);
+  const { error } = await supabase
+    .from('conversations')
+    .update({ pinned_message_id: messageId || null })
+    .eq('id', conversationId);
+  if (error) throw error;
+}
+
+export async function setConversationDisappearSeconds(conversationId, seconds) {
+  requireConversationId(conversationId);
+  const { error } = await supabase
+    .from('conversations')
+    .update({ disappear_seconds: Math.max(0, Number(seconds) || 0) })
+    .eq('id', conversationId);
   if (error) throw error;
 }
 

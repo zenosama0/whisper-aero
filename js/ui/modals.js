@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=49';
+import * as api from '../api.js?v=50';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=49';
-import { searchEmojis } from '../emoji.js?v=49';
+} from '../e2ee.js?v=50';
+import { searchEmojis } from '../emoji.js?v=50';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=49';
+} from '../native.js?v=50';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -43,9 +43,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=49';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=49';
-import { renderChats, selectChat } from './chat.js?v=49';
+} from '../state.js?v=50';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=50';
+import {
+  hasAppLockPin,
+  openAppLockSetupModal,
+  openFoldersManagerModal,
+  openImportChatModal,
+  openStarredMessagesModal,
+} from '../features.js?v=50';
+import { renderChats, selectChat } from './chat.js?v=50';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -140,7 +147,7 @@ export function openAvatarLightbox(person) {
   dialog.className = 'avatar-lightbox-dialog';
   dialog.innerHTML = `
     <div class="avatar-lightbox-card">
-      <button type="button" class="avatar-lightbox-close" aria-label="Close photo">Ã—</button>
+      <button type="button" class="avatar-lightbox-close" aria-label="Close photo">×</button>
       <div class="avatar-lightbox-media">
         ${person.avatar
           ? `<img src="${esc(person.avatar)}" alt="${esc(person.name || '')}">`
@@ -210,10 +217,10 @@ export function renderRequestsContent(activeTab = lastRequestsTab, onRefreshInbo
                     ${avatarMarkup(r)}
                     <div class="request-person">
                       <strong>${esc(r.name)}</strong>
-                      <small>@${esc(r.username)} Â· ${esc(r.text)}</small>
+                      <small>@${esc(r.username)} · ${esc(r.text)}</small>
                     </div>
                     ${lastRequestsTab === 'incoming'
-                      ? `<button type="button" class="accept" data-accept="${esc(r.id)}">Confirm</button><button type="button" data-decline="${esc(r.id)}" aria-label="Decline">Ã—</button>`
+                      ? `<button type="button" class="accept" data-accept="${esc(r.id)}">Confirm</button><button type="button" data-decline="${esc(r.id)}" aria-label="Decline">×</button>`
                       : `<button type="button" data-cancel="${esc(r.id)}">Cancel</button>`}
                   </div>
                 `)
@@ -344,7 +351,7 @@ export function renderPeopleContent(onRefreshInbox = lastRefreshCb) {
                 ${avatarMarkup(person)}
                 <div class="request-person">
                   <strong>${esc(person.name)}</strong>
-                  <small>@${esc(person.username)}${person.about ? ` Â· ${esc(person.about)}` : ''}</small>
+                  <small>@${esc(person.username)}${person.about ? ` · ${esc(person.about)}` : ''}</small>
                 </div>
                 ${action}
               </div>
@@ -362,7 +369,7 @@ export function renderPeopleContent(onRefreshInbox = lastRefreshCb) {
           if (res?.status === 'accepted' || res?.status === 'already_friends') {
             closeWorkspacePanel();
             if (res.conversation_id) await selectChat(res.conversation_id);
-            showToast(res.status === 'accepted' ? 'Mutual request accepted â€” chat opened!' : 'Opened existing chat');
+            showToast(res.status === 'accepted' ? 'Mutual request accepted — chat opened!' : 'Opened existing chat');
             return;
           }
           showToast('Friend request sent');
@@ -422,7 +429,7 @@ export function renderPeopleContent(onRefreshInbox = lastRefreshCb) {
       results.innerHTML = '<div class="people-empty">Type at least two characters to search.</div>';
       return;
     }
-    results.innerHTML = '<div class="people-empty">Searchingâ€¦</div>';
+    results.innerHTML = '<div class="people-empty">Searching…</div>';
     try {
       const people = await api.searchPeople(term);
       if (run === searchRun && input.isConnected) draw(people);
@@ -546,7 +553,7 @@ export function openProfileModal(onProfileUpdated) {
       return;
     }
     $('#save-profile').disabled = true;
-    $('#save-profile').textContent = stagedFile ? 'Optimizingâ€¦' : 'Savingâ€¦';
+    $('#save-profile').textContent = stagedFile ? 'Optimizing…' : 'Saving…';
     try {
       const uploadFile = stagedFile ? await prepareAvatarUpload(stagedFile) : null;
       const updated = await api.updateProfile({ displayName, about, file: uploadFile });
@@ -606,7 +613,7 @@ export function openChatThemeModal(chat, onThemeChange) {
   const t = getEffectiveChatTheme(chat.id);
   const label = getDisplayName(chat);
   openModal(`
-    <h2>Chat theme Â· ${esc(label)}</h2>
+    <h2>Chat theme · ${esc(label)}</h2>
     <p>Customize bubble colors and wallpaper just for this conversation.</p>
     <div class="chat-theme-preview" id="m-ctp-preview">
       <div class="chat-theme-preview-dim" id="m-ctp-dim"></div>
@@ -942,7 +949,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
               <button type="button" class="secondary-btn" id="settings-emoji-close">Close</button>
             </div>
             <div class="settings-emoji-custom-row">
-              <input id="settings-emoji-search" class="field" type="search" placeholder="Search or paste any emojiâ€¦" autocomplete="off">
+              <input id="settings-emoji-search" class="field" type="search" placeholder="Search or paste any emoji…" autocomplete="off">
               <button type="button" class="primary-btn" id="settings-emoji-use">Use</button>
             </div>
             <div class="emoji-grid settings-emoji-grid" id="settings-emoji-grid"></div>
@@ -980,18 +987,19 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
             </details>
           `;
         }).join('')}
+        <div class="flag-quick-actions" id="flag-quick-actions"></div>
       </div>
 
       <div class="settings-card">
         <div class="settings-card-title">Security</div>
         <div class="settings-row">
-          <span>End-to-end encryption<small id="e2ee-status-text">Checkingâ€¦</small></span>
-          <button class="secondary-btn" type="button" id="e2ee-backup-btn">â€¦</button>
+          <span>End-to-end encryption<small id="e2ee-status-text">Checking…</small></span>
+          <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
         </div>
         <details class="settings-disclosure">
           <summary>Advanced encryption</summary>
           <div class="settings-row">
-            <span>Device key<small id="e2ee-fp-text">Checkingâ€¦</small></span>
+            <span>Device key<small id="e2ee-fp-text">Checking…</small></span>
             <button class="secondary-btn hidden" type="button" id="e2ee-sync-btn">Sync from backup</button>
           </div>
           <div class="settings-row">
@@ -1004,12 +1012,12 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           </div>
         </details>
         <div class="settings-row">
-          <span>Two-factor authentication<small id="mfa-status-text">Checkingâ€¦</small></span>
-          <button class="secondary-btn" type="button" id="mfa-toggle-btn" disabled>â€¦</button>
+          <span>Two-factor authentication<small id="mfa-status-text">Checking…</small></span>
+          <button class="secondary-btn" type="button" id="mfa-toggle-btn" disabled>…</button>
         </div>
         <div id="mfa-enroll-area" class="hidden"></div>
         <div class="settings-row">
-          <span>Backup recovery codes<small id="backup-status-text">Checkingâ€¦</small></span>
+          <span>Backup recovery codes<small id="backup-status-text">Checking…</small></span>
           <button class="secondary-btn" type="button" id="backup-gen-btn" disabled>Generate</button>
         </div>
         <div id="backup-codes-area" class="hidden"></div>
@@ -1034,12 +1042,58 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     </div>
   `;
 
+  const renderFlagQuickActions = () => {
+    const box = $('#flag-quick-actions', page);
+    if (!box) return;
+    const btns = [];
+    if (isFlagEnabled('starredMessages')) {
+      btns.push('<button type="button" class="secondary-btn" id="ff-starred-btn">Starred messages</button>');
+    }
+    if (isFlagEnabled('chatFolders')) {
+      btns.push('<button type="button" class="secondary-btn" id="ff-folders-btn">Manage folders</button>');
+    }
+    if (isFlagEnabled('chatImport')) {
+      btns.push('<button type="button" class="secondary-btn" id="ff-import-btn">Import chat</button>');
+    }
+    if (isFlagEnabled('appLockBiometric')) {
+      btns.push(`<button type="button" class="secondary-btn" id="ff-applock-btn">${hasAppLockPin() ? 'App lock settings' : 'Set up App lock'}</button>`);
+    }
+    box.innerHTML = btns.join('');
+    box.classList.toggle('hidden', btns.length === 0);
+    $('#ff-starred-btn', box)?.addEventListener('click', () => {
+      openStarredMessagesModal((cid) => {
+        closeSettingsPage();
+        if (cid) selectChat(cid);
+      });
+    });
+    $('#ff-folders-btn', box)?.addEventListener('click', () => {
+      openFoldersManagerModal(state.chats, () => renderChats());
+    });
+    $('#ff-import-btn', box)?.addEventListener('click', () => {
+      openImportChatModal({
+        activeChat: state.chats.find((c) => c.id === state.activeChatId) || null,
+        onImported: ({ chat }) => {
+          renderChats();
+          if (chat?.id) {
+            closeSettingsPage();
+            selectChat(chat.id);
+          }
+        },
+      });
+    });
+    $('#ff-applock-btn', box)?.addEventListener('click', () => {
+      openAppLockSetupModal(() => renderFlagQuickActions());
+    });
+  };
+  renderFlagQuickActions();
+
   $('#settings-back-btn', page).onclick = () => closeSettingsPage();
   page.querySelectorAll('[data-feature-flag]').forEach((cb) => {
     cb.onchange = () => {
       const id = cb.dataset.featureFlag;
       const next = setFeatureFlag(id, cb.checked);
       cb.checked = next;
+      renderFlagQuickActions();
       settingsHandlersCache?.onFeatureFlagChange?.(id, next);
     };
   });
@@ -1048,6 +1102,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     page.querySelectorAll('[data-feature-flag]').forEach((cb) => {
       cb.checked = isFlagEnabled(cb.dataset.featureFlag);
     });
+    renderFlagQuickActions();
     settingsHandlersCache?.onFeatureFlagChange?.('*', null);
     showToast('Feature flags reset');
   });
@@ -1056,7 +1111,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     const btn = $('#settings-check-update-btn', page);
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'Checkingâ€¦';
+      btn.textContent = 'Checking…';
     }
     try {
       await window.WhisperCheckAppUpdate?.(true);
@@ -1348,7 +1403,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
               `<button type="button" class="emoji-cell" data-settings-emoji="${esc(item.emoji)}" title=":${esc(item.name)}:">${item.emoji}</button>`,
           )
           .join('')
-      : '<div class="people-empty">No matching emojis â€” paste any emoji above and tap Use.</div>';
+      : '<div class="people-empty">No matching emojis — paste any emoji above and tap Use.</div>';
     pickerGridEl.querySelectorAll('[data-settings-emoji]').forEach((cell) => {
       cell.onclick = () => applyEmojiChoice(cell.dataset.settingsEmoji);
     });
@@ -1433,7 +1488,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
         await navigator.clipboard.writeText(textPayload);
         showToast('Backup codes copied');
       } catch {
-        showToast('Copy unavailable â€” use Download .txt');
+        showToast('Copy unavailable — use Download .txt');
       }
     };
     $('#backup-dl-btn', area).onclick = () => {
@@ -1497,7 +1552,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           return;
         }
         e2eeResetBtn.disabled = true;
-        e2eeResetBtn.textContent = 'Resettingâ€¦';
+        e2eeResetBtn.textContent = 'Resetting…';
         try {
           await resetE2eeKeys();
           showToast('New encryption key generated');
@@ -1518,7 +1573,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           return;
         }
         migrateBtn.disabled = true;
-        migrateBtn.textContent = 'Encryptingâ€¦';
+        migrateBtn.textContent = 'Encrypting…';
         try {
           const { encryptedCount, skippedChats } = await api.encryptLegacyMessagesForUser(state.user.id, state.chats);
           if (encryptedCount > 0) {
@@ -1573,7 +1628,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           }
         };
       } else {
-        mfaText.textContent = 'Optional Â· Not enabled';
+        mfaText.textContent = 'Optional · Not enabled';
         mfaBtn.textContent = 'Enable 2FA';
         mfaBtn.disabled = false;
         mfaBtn.onclick = async () => {
@@ -1800,7 +1855,7 @@ export function openE2eePassphraseModal(onSaved) {
       return;
     }
     $('#e2ee-pass-save').disabled = true;
-    $('#e2ee-pass-save').textContent = 'Encryptingâ€¦';
+    $('#e2ee-pass-save').textContent = 'Encrypting…';
     try {
       await saveEncryptedKeyBackup(p1);
       closeModal();
@@ -1822,7 +1877,7 @@ export function openE2eeUnlockModal(onUnlocked, { isMismatch = false } = {}) {
       ? 'Sync encryption key'
       : 'Unlock encrypted chats';
   const desc = !hasBackup
-    ? 'Your encryption key is stored on another device without a passphrase backup yet. Set a Secret Chat Passphrase on your other device first, then tap Unlock here â€” or tap Reset key below to start fresh.'
+    ? 'Your encryption key is stored on another device without a passphrase backup yet. Set a Secret Chat Passphrase on your other device first, then tap Unlock here — or tap Reset key below to start fresh.'
     : isMismatch
       ? 'This device has a different encryption key than your account backup. Enter your Secret Chat Passphrase to sync the matching key.'
       : 'Enter your Secret Chat Passphrase to decrypt your messages on this device.';
@@ -1845,7 +1900,7 @@ export function openE2eeUnlockModal(onUnlocked, { isMismatch = false } = {}) {
     }
     const btn = $('#e2ee-forgot-reset-btn');
     btn.disabled = true;
-    btn.textContent = 'Resettingâ€¦';
+    btn.textContent = 'Resetting…';
     try {
       await resetE2eeKeys();
       closeModal();
@@ -1865,7 +1920,7 @@ export function openE2eeUnlockModal(onUnlocked, { isMismatch = false } = {}) {
       return;
     }
     $('#e2ee-unlock-btn').disabled = true;
-    $('#e2ee-unlock-btn').textContent = 'Unlockingâ€¦';
+    $('#e2ee-unlock-btn').textContent = 'Unlocking…';
     try {
       await unlockWithPassphrase(pass);
       closeModal();
