@@ -1,6 +1,6 @@
 {
-  "version": "2026.11.27.53",
+  "version": "2026.11.27.54",
   "minNativeVersion": "2026.11.27.48",
   "requiresApk": false,
-  "notes": "Fixed launch streak RPC error toast and reworked the mobile bottom bar and navigation for standard, iOS, Discord, and Material 3 themes."
+  "notes": "Added monthly streak restores (3/month), full-page mobile profile view, WhatsApp overhaul theme, Frostpane & Liquid Glass toggles, and re-sorted Settings."
 }

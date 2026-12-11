@@ -270,6 +270,7 @@ export const BUILT_IN_THEMES = {
     { id: 'ios', label: 'iOS iMessage', tagline: 'Segmented tabs, Apple sheets & push motion', swatches: ['#f2f2f7', '#ffffff', '#007aff'], isDark: false },
     { id: 'discord', label: 'Discord Cozy', tagline: 'Server dock, @/# channels & flat feed', swatches: ['#1e1f22', '#313338', '#5865f2'], isDark: true },
     { id: 'material', label: 'Material You', tagline: 'M3 pill navbar, tonal cards & spring lift', swatches: ['#e8f2ec', '#f5fbf6', '#006b58'], isDark: false },
+    { id: 'whatsapp', label: 'WhatsApp', tagline: 'Teal header, sand canvas & green bubbles', swatches: ['#008069', '#efeae2', '#25d366'], isDark: false },
   ],
 };
 
@@ -360,6 +361,68 @@ function loadSavedDrafts() {
 const savedTheme = localStorage.getItem('whisper-theme') || 'aero';
 const savedSound = localStorage.getItem('whisper-sound') !== 'false';
 const savedFrosted = localStorage.getItem('whisper-frosted-glass') === 'true';
+const savedLiquid = localStorage.getItem('whisper-liquid-glass') === 'true' && !savedFrosted;
+
+export const MAX_MONTHLY_STREAK_RESTORES = 3;
+const STREAK_RESTORES_KEY = 'whisper-streak-restores-v1';
+
+function loadStreakRestoresMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STREAK_RESTORES_KEY) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  } catch {
+    // ignore malformed restore storage
+  }
+  return {};
+}
+
+function saveStreakRestoresMap(map) {
+  try {
+    localStorage.setItem(STREAK_RESTORES_KEY, JSON.stringify(map || {}));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function streakMonthKey(nowDate = new Date()) {
+  const d = nowDate instanceof Date ? nowDate : new Date(nowDate);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function getStreakRestoreRecord(convId) {
+  if (!convId) return { restoredDays: [], usedByMonth: {} };
+  const all = loadStreakRestoresMap();
+  const rec = all[convId];
+  return {
+    restoredDays: Array.isArray(rec?.restoredDays) ? rec.restoredDays : [],
+    usedByMonth: rec?.usedByMonth && typeof rec.usedByMonth === 'object' ? rec.usedByMonth : {},
+  };
+}
+
+export function getRestoresUsedThisMonth(convId, nowDate = new Date()) {
+  const rec = getStreakRestoreRecord(convId);
+  return Math.max(0, Number(rec.usedByMonth[streakMonthKey(nowDate)] || 0));
+}
+
+export function getRestoresLeftThisMonth(convId, nowDate = new Date()) {
+  return Math.max(0, MAX_MONTHLY_STREAK_RESTORES - getRestoresUsedThisMonth(convId, nowDate));
+}
+
+export function applyStreakRestore(convId, gapDays, nowDate = new Date()) {
+  if (!convId || !Array.isArray(gapDays) || !gapDays.length) {
+    return { ok: false, restoresLeft: getRestoresLeftThisMonth(convId, nowDate) };
+  }
+  const left = getRestoresLeftThisMonth(convId, nowDate);
+  if (left <= 0) return { ok: false, restoresLeft: 0 };
+  const all = loadStreakRestoresMap();
+  const rec = getStreakRestoreRecord(convId);
+  const mergedDays = [...new Set([...rec.restoredDays, ...gapDays])].sort().slice(-400);
+  const mKey = streakMonthKey(nowDate);
+  const nextUsed = { ...rec.usedByMonth, [mKey]: getRestoresUsedThisMonth(convId, nowDate) + 1 };
+  all[convId] = { restoredDays: mergedDays, usedByMonth: nextUsed };
+  saveStreakRestoresMap(all);
+  return { ok: true, restoresLeft: Math.max(0, MAX_MONTHLY_STREAK_RESTORES - nextUsed[mKey]) };
+}
 
 export const state = {
   user: {
@@ -384,6 +447,7 @@ export const state = {
   query: '',
   soundEnabled: savedSound,
   frostedGlass: savedFrosted,
+  liquidGlass: savedLiquid,
   featureFlags: loadSavedFeatureFlags(),
   customThemes: loadSavedCustomThemes(),
   reactionPalette: loadSavedReactionPalette(),
@@ -437,8 +501,24 @@ export function setFrostedGlass(enabled) {
   state.frostedGlass = Boolean(enabled);
   try {
     localStorage.setItem('whisper-frosted-glass', state.frostedGlass ? 'true' : 'false');
+    if (state.frostedGlass) {
+      state.liquidGlass = false;
+      localStorage.setItem('whisper-liquid-glass', 'false');
+    }
   } catch {}
   return state.frostedGlass;
+}
+
+export function setLiquidGlass(enabled) {
+  state.liquidGlass = Boolean(enabled);
+  try {
+    localStorage.setItem('whisper-liquid-glass', state.liquidGlass ? 'true' : 'false');
+    if (state.liquidGlass) {
+      state.frostedGlass = false;
+      localStorage.setItem('whisper-frosted-glass', 'false');
+    }
+  } catch {}
+  return state.liquidGlass;
 }
 
 export function saveCustomTheme(themeObj) {

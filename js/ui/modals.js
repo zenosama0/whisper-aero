@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=53';
+import * as api from '../api.js?v=54';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=53';
-import { searchEmojis } from '../emoji.js?v=53';
+} from '../e2ee.js?v=54';
+import { searchEmojis } from '../emoji.js?v=54';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=53';
+} from '../native.js?v=54';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -40,19 +40,20 @@ import {
   setFeatureFlag,
   setFriendNickname,
   setFrostedGlass,
+  setLiquidGlass,
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=53';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=53';
+} from '../state.js?v=54';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=54';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=53';
-import { renderChats, selectChat } from './chat.js?v=53';
+} from '../features.js?v=54';
+import { renderChats, selectChat } from './chat.js?v=54';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -945,7 +946,20 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Appearance &amp; alerts</div>
+        <div class="settings-card-title">Account</div>
+        <div class="settings-row">
+          <div class="account-row-user">
+            <button type="button" class="avatar-click-btn" id="settings-own-avatar" aria-label="View your profile photo">
+              ${avatarMarkup(state.user)}
+            </button>
+            <span>${esc(state.user.name || state.user.username)}<small>@${esc(state.user.username)}</small></span>
+          </div>
+          <button class="secondary-btn" type="button" id="sign-out">Sign out</button>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">Appearance</div>
         <div class="settings-row">
           <span>Theme</span>
           <button type="button" class="theme-picker-trigger" id="theme-picker-btn" aria-label="Choose app theme">
@@ -955,16 +969,66 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           </button>
         </div>
         <div class="settings-row">
-          <span>Frosted glass bars<small>Blur behind top and bottom bars</small></span>
+          <span>Frosted glass<small>Frostpane blur and specular edge on bars and menus</small></span>
           <input type="checkbox" id="frosted-toggle" ${state.frostedGlass ? 'checked' : ''}>
         </div>
         <div class="settings-row">
-          <span>Custom theme<small>Colors and wallpaper</small></span>
+          <span>Liquid glass<small>Optical refraction lens on bars and floating controls</small></span>
+          <input type="checkbox" id="liquid-glass-toggle" ${state.liquidGlass ? 'checked' : ''}>
+        </div>
+        <div class="settings-row">
+          <span>Custom theme<small>Create or delete a custom palette</small></span>
           <div style="display:flex;gap:6px;flex:none">
             <button type="button" class="secondary-btn ${String(state.user.theme || '').startsWith('custom:') ? '' : 'hidden'}" id="custom-theme-delete-btn">Delete</button>
             <button type="button" class="secondary-btn" id="custom-theme-create-btn">Create</button>
           </div>
         </div>
+        <details class="settings-disclosure" id="chat-theme-disclosure">
+          <summary>Chat bubbles and wallpaper</summary>
+          <div class="chat-theme-preview" id="chat-theme-preview">
+            <div class="chat-theme-preview-dim" id="chat-theme-preview-dim"></div>
+            <div class="ctp-bubble theirs" id="ctp-theirs">Hey, how does this look?</div>
+            <div class="ctp-bubble mine" id="ctp-mine">Much cleaner.</div>
+          </div>
+          <div class="theme-presets" id="chat-theme-presets">
+            ${CHAT_THEME_PRESETS.map((p) => {
+              const active = (ct.mineBg || '') === p.mineBg && (ct.theirsBg || '') === p.theirsBg && (ct.chatBg || '') === (p.chatBg || '');
+              return `<button type="button" class="theme-preset-pill ${active ? 'active' : ''}" data-theme-preset="${esc(p.id)}">${esc(p.label)}</button>`;
+            }).join('')}
+          </div>
+          <div class="settings-row">
+            <span>Your bubble color</span>
+            <input type="color" class="color-swatch-input" id="chat-mine-color" value="${esc(ct.mineBg || '#70a993')}">
+          </div>
+          <div class="settings-row">
+            <span>Their bubble color</span>
+            <input type="color" class="color-swatch-input" id="chat-theirs-color" value="${esc(ct.theirsBg || '#ffffff')}">
+          </div>
+          <div class="settings-row">
+            <span>Chat background color</span>
+            <input type="color" class="color-swatch-input" id="chat-canvas-color" value="${esc(ct.chatBg || '#f7f9f8')}">
+          </div>
+          <div class="settings-row">
+            <span>Chat wallpaper<small id="chat-bg-status">${ct.bgImage ? 'Custom photo set' : 'None'}</small></span>
+            <div style="display:flex;gap:8px;flex:none">
+              <input type="file" id="chat-bg-file" accept="image/*" hidden>
+              <button type="button" class="secondary-btn" id="chat-bg-upload">Choose photo</button>
+              <button type="button" class="secondary-btn ${ct.bgImage ? '' : 'hidden'}" id="chat-bg-clear">Remove</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>Wallpaper dim<small>Darken wallpaper behind messages</small></span>
+            <input type="range" id="chat-bg-dim" min="0" max="75" value="${Math.round((ct.bgDim ?? 0.22) * 100)}" style="width:120px">
+          </div>
+          <div class="settings-row">
+            <span>Reset chat theme</span>
+            <button type="button" class="secondary-btn" id="reset-chat-theme-btn">Reset</button>
+          </div>
+        </details>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">Notifications &amp; device</div>
         <div class="settings-row" id="notify-settings-block">
           ${renderNotificationSettingsInner()}
         </div>
@@ -976,49 +1040,6 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Chat theme</div>
-        <div class="chat-theme-preview" id="chat-theme-preview">
-          <div class="chat-theme-preview-dim" id="chat-theme-preview-dim"></div>
-          <div class="ctp-bubble theirs" id="ctp-theirs">Hey, how does this look?</div>
-          <div class="ctp-bubble mine" id="ctp-mine">Much cleaner.</div>
-        </div>
-        <div class="theme-presets" id="chat-theme-presets">
-          ${CHAT_THEME_PRESETS.map((p) => {
-            const active = (ct.mineBg || '') === p.mineBg && (ct.theirsBg || '') === p.theirsBg && (ct.chatBg || '') === (p.chatBg || '');
-            return `<button type="button" class="theme-preset-pill ${active ? 'active' : ''}" data-theme-preset="${esc(p.id)}">${esc(p.label)}</button>`;
-          }).join('')}
-        </div>
-        <div class="settings-row">
-          <span>Your bubble color</span>
-          <input type="color" class="color-swatch-input" id="chat-mine-color" value="${esc(ct.mineBg || '#70a993')}">
-        </div>
-        <div class="settings-row">
-          <span>Their bubble color</span>
-          <input type="color" class="color-swatch-input" id="chat-theirs-color" value="${esc(ct.theirsBg || '#ffffff')}">
-        </div>
-        <div class="settings-row">
-          <span>Chat background color</span>
-          <input type="color" class="color-swatch-input" id="chat-canvas-color" value="${esc(ct.chatBg || '#f7f9f8')}">
-        </div>
-        <div class="settings-row">
-          <span>Chat wallpaper<small id="chat-bg-status">${ct.bgImage ? 'Custom photo set' : 'None'}</small></span>
-          <div style="display:flex;gap:8px;flex:none">
-            <input type="file" id="chat-bg-file" accept="image/*" hidden>
-            <button type="button" class="secondary-btn" id="chat-bg-upload">Choose photo</button>
-            <button type="button" class="secondary-btn ${ct.bgImage ? '' : 'hidden'}" id="chat-bg-clear">Remove</button>
-          </div>
-        </div>
-        <div class="settings-row">
-          <span>Wallpaper dim<small>Darken wallpaper behind messages</small></span>
-          <input type="range" id="chat-bg-dim" min="0" max="75" value="${Math.round((ct.bgDim ?? 0.22) * 100)}" style="width:120px">
-        </div>
-        <div class="settings-row">
-          <span>Reset chat theme</span>
-          <button type="button" class="secondary-btn" id="reset-chat-theme-btn">Reset</button>
-        </div>
-      </div>
-
-      <div class="settings-card">
         <div class="settings-card-title">Reactions</div>
         <div class="settings-row">
           <span>Double-tap reaction</span>
@@ -1026,7 +1047,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
         </div>
         <div class="settings-row settings-row-stack">
           <div class="settings-row-head">
-            <span>Press &amp; hold reaction bar<small>Tap any slot below to replace its emoji</small></span>
+            <span>Press and hold bar<small>Tap a slot to swap its emoji</small></span>
             <button type="button" class="secondary-btn" id="reset-reactions-btn">Reset</button>
           </div>
           <div class="reaction-slots" id="reaction-slots">
@@ -1048,7 +1069,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
 
       <div class="settings-card">
         <div class="flag-phase-head">
-          <div class="settings-card-title" style="margin:0">Feature flags</div>
+          <div class="settings-card-title" style="margin:0">Features</div>
           <button type="button" class="secondary-btn" id="reset-feature-flags-btn">Reset</button>
         </div>
         ${FEATURE_FLAG_PHASES.map((phase) => {
@@ -1080,7 +1101,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Security</div>
+        <div class="settings-card-title">Privacy &amp; security</div>
         <div class="settings-row">
           <span>End-to-end encryption<small id="e2ee-status-text">Checking…</small></span>
           <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
@@ -1113,16 +1134,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
       </div>
 
       <div class="settings-card">
-        <div class="settings-card-title">Account</div>
-        <div class="settings-row">
-          <div class="account-row-user">
-            <button type="button" class="avatar-click-btn" id="settings-own-avatar" aria-label="View your profile photo">
-              ${avatarMarkup(state.user)}
-            </button>
-            <span>${esc(state.user.name || state.user.username)}<small>@${esc(state.user.username)}</small></span>
-          </div>
-          <button class="secondary-btn" type="button" id="sign-out">Sign out</button>
-        </div>
+        <div class="settings-card-title">About</div>
         <div class="settings-row">
           <span>App version<small id="settings-app-version">v${esc(getNativeAppVersion() || window.WHISPER_VERSION || '')}</small></span>
           <button class="secondary-btn" type="button" id="settings-check-update-btn">Check for updates</button>
@@ -1233,6 +1245,21 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
   $('#frosted-toggle', page)?.addEventListener('change', (e) => {
     const enabled = setFrostedGlass(e.target.checked);
     document.body.classList.toggle('frosted-bars', enabled);
+    if (enabled) {
+      document.body.classList.remove('liquid-glass');
+      const lq = $('#liquid-glass-toggle', page);
+      if (lq) lq.checked = false;
+    }
+  });
+
+  $('#liquid-glass-toggle', page)?.addEventListener('change', (e) => {
+    const enabled = setLiquidGlass(e.target.checked);
+    document.body.classList.toggle('liquid-glass', enabled);
+    if (enabled) {
+      document.body.classList.remove('frosted-bars');
+      const fr = $('#frosted-toggle', page);
+      if (fr) fr.checked = false;
+    }
   });
 
   $('#custom-theme-create-btn', page)?.addEventListener('click', () => {

@@ -1,14 +1,19 @@
-import { config, supabase } from './config.js?v=53';
+import { config, supabase } from './config.js?v=54';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=53';
-import { state } from './state.js?v=53';
-import { downloadNativeFile } from './native.js?v=53';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=53';
+} from './e2ee.js?v=54';
+import {
+  MAX_MONTHLY_STREAK_RESTORES,
+  getRestoresLeftThisMonth,
+  getStreakRestoreRecord,
+  state,
+} from './state.js?v=54';
+import { downloadNativeFile } from './native.js?v=54';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=54';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -20,16 +25,24 @@ function localDateKey(dateOrIso, offsetDays = 0) {
   return `${y}-${m}-${day}`;
 }
 
-export function computeStreakFromMaskMap(maskMap, nowDate = new Date()) {
-  const map = maskMap && typeof maskMap === 'object' ? maskMap : {};
+export function computeStreakFromMaskMap(maskMap, nowDate = new Date(), { convId = null, restoredDays = null } = {}) {
+  const mergedMap = { ...(maskMap && typeof maskMap === 'object' ? maskMap : {}) };
+  const extraDays = Array.isArray(restoredDays)
+    ? restoredDays
+    : (convId ? getStreakRestoreRecord(convId).restoredDays : []);
+  for (const dayKey of extraDays) {
+    if (dayKey) mergedMap[dayKey] = (Number(mergedMap[dayKey]) || 0) | 4;
+  }
+
   let streak = 0;
   let hasFreeze = false;
   let activeSinceFreeze = 0;
   let freezeSaved = false;
+  let brokenStreak = null;
 
   for (let offset = -365; offset <= -1; offset++) {
     const k = localDateKey(nowDate, offset);
-    const active = (Number(map[k]) || 0) > 0;
+    const active = (Number(mergedMap[k]) || 0) > 0;
     if (active) {
       streak++;
       activeSinceFreeze++;
@@ -37,11 +50,18 @@ export function computeStreakFromMaskMap(maskMap, nowDate = new Date()) {
         hasFreeze = true;
         activeSinceFreeze = 0;
       }
+      if (streak >= 3) brokenStreak = null;
     } else if (streak > 0 && hasFreeze) {
       hasFreeze = false;
       activeSinceFreeze = 0;
       freezeSaved = true;
     } else {
+      if (streak >= 3) {
+        brokenStreak = { priorCount: streak, gapDays: [k], lastGapOffset: offset };
+      } else if (brokenStreak) {
+        brokenStreak.gapDays.push(k);
+        brokenStreak.lastGapOffset = offset;
+      }
       streak = 0;
       hasFreeze = false;
       activeSinceFreeze = 0;
@@ -50,15 +70,32 @@ export function computeStreakFromMaskMap(maskMap, nowDate = new Date()) {
   }
 
   const todayKey = localDateKey(nowDate, 0);
-  const litToday = (Number(map[todayKey]) || 0) > 0;
+  const litToday = (Number(mergedMap[todayKey]) || 0) > 0;
   if (litToday) {
     streak++;
+    if (streak >= 3) brokenStreak = null;
   }
+
+  const isRestorable = Boolean(
+    streak < 3
+    && brokenStreak
+    && brokenStreak.priorCount >= 3
+    && brokenStreak.gapDays.length > 0
+    && brokenStreak.gapDays.length <= 3
+    && brokenStreak.lastGapOffset >= -3,
+  );
+  const restoresLeft = convId ? getRestoresLeftThisMonth(convId, nowDate) : MAX_MONTHLY_STREAK_RESTORES;
+
   return {
     count: streak,
     lit: litToday && streak > 0,
     hasFreeze,
     freezeSaved,
+    canRestore: Boolean(isRestorable && restoresLeft > 0),
+    brokenCount: isRestorable ? brokenStreak.priorCount : 0,
+    gapDays: isRestorable ? brokenStreak.gapDays : [],
+    restoresLeft,
+    restoresMax: MAX_MONTHLY_STREAK_RESTORES,
   };
 }
 
@@ -86,7 +123,7 @@ export function recordStreakActivity(chat, senderId, createdAt, myUserId) {
   }
   const bit = senderId === myUserId ? 1 : 2;
   chat.streakDayMask[k] = (Number(chat.streakDayMask[k]) || 0) | bit;
-  chat.streak = computeStreakFromMaskMap(chat.streakDayMask);
+  chat.streak = computeStreakFromMaskMap(chat.streakDayMask, new Date(), { convId: chat.id });
 }
 
 function requireConversationId(value) {
@@ -465,6 +502,8 @@ export async function loadInboxSummary(userId) {
             })
             .filter(Boolean);
           const groupTitle = String(meta.title || 'Group chat').trim() || 'Group chat';
+          const maskMap = streakMaskByConv.get(convId) || {};
+          const streakRes = computeStreakFromMaskMap(maskMap, new Date(), { convId });
           return {
             id: convId,
             isGroup: true,
@@ -486,8 +525,8 @@ export async function loadInboxSummary(userId) {
             favorite: Boolean(own?.is_favorite),
             muted: Boolean(own?.is_muted),
             unread: unreadByConv.get(convId) || 0,
-            streak: null,
-            streakDayMask: null,
+            streak: streakRes,
+            streakDayMask: maskMap,
             latestMessage: latestByConv.get(convId) || null,
             messages: [],
             hasMore: true,
@@ -501,7 +540,7 @@ export async function loadInboxSummary(userId) {
         const peer = peerMap.get(row.user_id);
         if (!peer) return null;
         const maskMap = streakMaskByConv.get(convId) || {};
-        const streakRes = computeStreakFromMaskMap(maskMap);
+        const streakRes = computeStreakFromMaskMap(maskMap, new Date(), { convId });
         return {
           id: convId,
           isGroup: false,
@@ -523,7 +562,7 @@ export async function loadInboxSummary(userId) {
           favorite: Boolean(own?.is_favorite),
           muted: Boolean(own?.is_muted),
           unread: unreadByConv.get(convId) || 0,
-          streak: { count: streakRes.count, lit: streakRes.lit },
+          streak: streakRes,
           streakDayMask: maskMap,
           latestMessage: latestByConv.get(convId) || null,
           messages: [],

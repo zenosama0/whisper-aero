@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=53';
-import * as api from './api.js?v=53';
+import { config, configured, supabase } from './config.js?v=54';
+import * as api from './api.js?v=54';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=53';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=53';
+} from './e2ee.js?v=54';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=54';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=53';
+} from './media.js?v=54';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,8 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=53';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=53';
+} from './native.js?v=54';
+import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=54';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -48,9 +48,10 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=53';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=53';
+} from './features.js?v=54';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=54';
 import {
+  applyStreakRestore,
   getActiveChat,
   getChat,
   getCustomThemeById,
@@ -62,7 +63,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=53';
+} from './state.js?v=54';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -83,7 +84,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=53';
+} from './ui/chat.js?v=54';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -101,7 +102,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=53';
+} from './ui/modals.js?v=54';
 import {
   $,
   $$,
@@ -122,7 +123,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=53';
+} from './utils.js?v=54';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -883,6 +884,7 @@ const THEME_CLASS_LIST = [
   'theme-ios',
   'theme-discord',
   'theme-material',
+  'theme-whatsapp',
   'theme-custom',
 ];
 
@@ -2685,7 +2687,25 @@ function wireEvents() {
     if (popCount > 0) popUiLayer(popCount);
   };
   $('#details-close').onclick = () => closeDetailsPanel();
+  $('#details-back-btn')?.addEventListener('click', () => closeDetailsPanel());
   $('#details-backdrop')?.addEventListener('click', () => closeDetailsPanel());
+
+  document.addEventListener('click', (e) => {
+    const restoreBtn = e.target.closest('.streak-restore-btn');
+    if (!restoreBtn) return;
+    const c = getActiveChat();
+    if (!c || c.isImported || !c.streak?.canRestore) return;
+    const res = applyStreakRestore(c.id, c.streak.gapDays);
+    if (!res.ok) {
+      showToast('No streak restores left this month');
+      return;
+    }
+    c.streak = api.computeStreakFromMaskMap(c.streakDayMask, new Date(), { convId: c.id });
+    updatePeerHeader();
+    renderChats();
+    scheduleSaveInboxCache(state.user.id);
+    showToast(`${c.streak.count}-day streak restored (${res.restoresLeft} left this month)`);
+  });
 
   const moreBtn = $('#more-btn');
   if (moreBtn) {
@@ -2705,74 +2725,6 @@ function wireEvents() {
     moreBtn.addEventListener('mousedown', (e) => e.preventDefault());
     moreBtn.addEventListener('touchend', toggleMore, { passive: false });
     moreBtn.addEventListener('click', toggleMore);
-  }
-
-  // Swipe down to collapse bottom profile sheet smoothly without teleporting
-  const detailsDrawer = $('#details');
-  if (detailsDrawer) {
-    let dStartX = 0;
-    let dStartY = 0;
-    let dDragOriginY = 0;
-    let dDragStartAt = 0;
-    let dDragging = false;
-    let dDelta = 0;
-
-    detailsDrawer.addEventListener('touchstart', (e) => {
-      if (window.innerWidth > 1050 || detailsDrawer.classList.contains('hidden') || e.touches.length !== 1) return;
-      dStartX = e.touches[0].clientX;
-      dStartY = e.touches[0].clientY;
-      dDragOriginY = dStartY;
-      dDragStartAt = Date.now();
-      dDragging = false;
-      dDelta = 0;
-      detailsDrawer.classList.remove('sheet-enter');
-      detailsDrawer.style.transition = 'none';
-    }, { passive: true });
-
-    detailsDrawer.addEventListener('touchmove', (e) => {
-      if (window.innerWidth > 1050 || detailsDrawer.classList.contains('hidden') || e.touches.length !== 1) return;
-      const curX = e.touches[0].clientX;
-      const curY = e.touches[0].clientY;
-      const dx = curX - dStartX;
-      const dy = curY - dStartY;
-      if (!dDragging && detailsDrawer.scrollTop <= 0 && dy > 10 && dy > Math.abs(dx) * 1.25) {
-        dDragging = true;
-        dDragOriginY = curY;
-        dDragStartAt = Date.now();
-      }
-      if (dDragging) {
-        if (e.cancelable) e.preventDefault();
-        dDelta = Math.max(0, curY - dDragOriginY);
-        detailsDrawer.style.transform = `translateY(${dDelta}px)`;
-        const bd = $('#details-backdrop');
-        if (bd) {
-          const h = Math.max(260, detailsDrawer.offsetHeight || 420);
-          bd.style.opacity = String(Math.max(0, 1 - dDelta / h));
-        }
-      }
-    }, { passive: false });
-
-    const endDrawerDrag = () => {
-      if (!dDragging) {
-        detailsDrawer.style.transition = '';
-        return;
-      }
-      dDragging = false;
-      const elapsed = Math.max(16, Date.now() - dDragStartAt);
-      const velocity = dDelta / elapsed;
-      if (dDelta > 110 || (dDelta > 56 && velocity > 0.65)) {
-        detailsDrawer.style.transition = 'transform 0.16s ease-out';
-        detailsDrawer.style.transform = 'translateY(100%)';
-        setTimeout(() => closeDetailsPanel(), 150);
-      } else {
-        detailsDrawer.style.transition = 'transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)';
-        detailsDrawer.style.transform = '';
-        const bd = $('#details-backdrop');
-        if (bd) bd.style.opacity = '';
-      }
-    };
-    detailsDrawer.addEventListener('touchend', endDrawerDrag, { passive: true });
-    detailsDrawer.addEventListener('touchcancel', endDrawerDrag, { passive: true });
   }
 
   $('#favorite-btn').onclick = async () => {
@@ -3282,6 +3234,7 @@ async function bootstrap() {
   }
   setTheme(state.user.theme || 'aero');
   document.body.classList.toggle('frosted-bars', Boolean(state.frostedGlass));
+  document.body.classList.toggle('liquid-glass', Boolean(state.liquidGlass));
   applyFeatureFlagClasses();
   applyChatTheme();
   if (isFlagEnabled('appLockBiometric') && hasAppLockPin()) {

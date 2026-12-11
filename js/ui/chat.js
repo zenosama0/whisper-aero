@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=53';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=53';
+import * as api from '../api.js?v=54';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=54';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=53';
+} from '../native.js?v=54';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=53';
+} from '../media.js?v=54';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -27,7 +27,7 @@ import {
   isFlagEnabled,
   setChatDraft,
   state,
-} from '../state.js?v=53';
+} from '../state.js?v=54';
 import {
   $,
   avatarMarkup,
@@ -45,8 +45,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=53';
-import { openViewOnceMedia } from '../viewOnce.js?v=53';
+} from '../utils.js?v=54';
+import { openViewOnceMedia } from '../viewOnce.js?v=54';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -68,7 +68,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=53';
+} from '../features.js?v=54';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
@@ -78,12 +78,57 @@ const TIMER_MINI_SVG = '<svg class="inline-meta-svg" width="11" height="11" view
 const STAR_MINI_SVG = '<svg class="inline-meta-svg msg-star-ico" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
 
 function streakBadgeHtml(streak) {
-  if (!streak || Number(streak.count) < 3) return '';
+  if (!streak) return '';
+  if (Number(streak.count) < 3) {
+    if (streak.canRestore && Number(streak.brokenCount) >= 3) {
+      const bCount = Number(streak.brokenCount);
+      return `<span class="streak-badge is-restorable" title="${esc(`${bCount}-day streak ended · ${streak.restoresLeft} restores left this month`)}" aria-label="Restore ${esc(bCount)} day streak">${bCount}d · Restore</span>`;
+    }
+    return '';
+  }
   const lit = Boolean(streak.lit);
   const title = lit
     ? `${streak.count}-day streak active`
     : `${streak.count}-day streak · Send a message today to keep it lit`;
   return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg class="streak-flame-svg" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path class="streak-flame-outer" d="M12.3 2c.5 3.1-1.3 5.2-2.8 7-1.7 2-3.2 3.9-3.2 6.7a5.7 5.7 0 0 0 11.4 0c0-3.5-2-6.2-3.7-8.1-.5 1.5-1.5 2.4-2.6 2.9.8-2.3 1-5.4.9-8.5Z"/><path class="streak-flame-core" d="M12 10.6c-.9 1.6-2.2 2.9-2.2 4.9a2.2 2.2 0 0 0 4.4 0c0-1.9-1-3.3-2.2-4.9Z"/><circle class="streak-flame-spark" cx="16.5" cy="5.5" r="1.1"/></svg><span>${Number(streak.count)}</span></span>`;
+}
+
+export function updateStreakRestoreUi(c = getActiveChat()) {
+  const bar = $('#streak-restore-bar');
+  const detRow = $('#details-streak-row');
+  const streak = c && !c.isImported ? c.streak : null;
+  const canRestore = Boolean(streak?.canRestore && Number(streak?.brokenCount) >= 3);
+
+  if (bar) {
+    if (canRestore) {
+      bar.innerHTML = `<span>Your ${Number(streak.brokenCount)}-day streak ended · ${Number(streak.restoresLeft)} of ${Number(streak.restoresMax || 3)} restores left this month</span><button type="button" class="primary-btn streak-restore-btn" id="streak-restore-btn">Restore</button>`;
+      bar.classList.remove('hidden');
+    } else {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+    }
+  }
+
+  if (detRow) {
+    if (streak && (Number(streak.count) >= 3 || canRestore)) {
+      const left = Number(streak.restoresLeft ?? 3);
+      const max = Number(streak.restoresMax || 3);
+      const label = canRestore
+        ? `${Number(streak.brokenCount)}-day streak ended`
+        : `${Number(streak.count)}-day streak`;
+      detRow.innerHTML = `
+        <span class="details-nick-meta">
+          <small>Streak</small>
+          <strong>${esc(label)} · ${left}/${max} restores left this month</strong>
+        </span>
+        ${canRestore ? '<button type="button" class="primary-btn streak-restore-btn">Restore</button>' : ''}
+      `;
+      detRow.classList.remove('hidden');
+    } else {
+      detRow.classList.add('hidden');
+      detRow.innerHTML = '';
+    }
+  }
 }
 
 export function isMessagesNearBottom(box = $('#messages'), threshold = 110) {
@@ -585,6 +630,7 @@ export function updatePeerHeader() {
   $('#details-handle').textContent = `@${c.username}`;
   $('.about-copy').textContent = c.about || 'No bio yet.';
   $('#favorite-btn').innerHTML = c.favorite ? '★ &nbsp; In favorites' : '☆ &nbsp; Add to favorites';
+  updateStreakRestoreUi(c);
 }
 
 export async function syncChatMessages(chatId, { reloadSharedMedia = false } = {}) {

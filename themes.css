@@ -347,23 +347,71 @@ body.dark .streak-badge.is-lit {
   }
 }
 
-/* Frosted glass bars */
+/* Frosted glass (Frostpane v1.1.0 tokens, active only when toggled on) */
+body.frosted-bars {
+  --fp-glass-bg: hsla(0, 0%, 100%, 0.42);
+  --fp-glass-highlight: hsla(0, 0%, 100%, 0.78);
+  --fp-glass-blur: 14px;
+  --fp-glass-saturate: 165%;
+  --fp-glass-brightness: 1.08;
+  --fp-glass-shadow-primary: rgba(12, 28, 26, 0.14);
+}
+
+body.dark.frosted-bars {
+  --fp-glass-bg: rgba(16, 24, 22, 0.46);
+  --fp-glass-highlight: hsla(0, 0%, 100%, 0.16);
+  --fp-glass-blur: 16px;
+  --fp-glass-saturate: 155%;
+  --fp-glass-brightness: 1.04;
+  --fp-glass-shadow-primary: rgba(0, 0, 0, 0.42);
+}
+
 body.frosted-bars .topbar,
 body.frosted-bars .chat-header,
 body.frosted-bars .composer,
-body.frosted-bars .rail {
-  background: rgba(248, 252, 253, 0.72) !important;
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+body.frosted-bars .rail,
+body.frosted-bars .modal-card,
+body.frosted-bars .chat-context-menu,
+body.frosted-bars .chat-more-menu,
+body.frosted-bars .msg-action-bar,
+body.frosted-bars .settings-card {
+  background: var(--fp-glass-bg) !important;
+  backdrop-filter: blur(var(--fp-glass-blur)) saturate(var(--fp-glass-saturate)) brightness(var(--fp-glass-brightness)) !important;
+  -webkit-backdrop-filter: blur(var(--fp-glass-blur)) saturate(var(--fp-glass-saturate)) brightness(var(--fp-glass-brightness)) !important;
+  box-shadow: inset 1px 1px 0 var(--fp-glass-highlight), inset 0 0 6px var(--fp-glass-highlight), 0 8px 24px var(--fp-glass-shadow-primary) !important;
 }
 
-body.dark.frosted-bars .topbar,
-body.dark.frosted-bars .chat-header,
-body.dark.frosted-bars .composer,
-body.dark.frosted-bars .rail {
-  background: rgba(22, 30, 28, 0.72) !important;
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+/* Liquid glass (UI Layouts SVG optical refraction, active only when toggled on) */
+body.liquid-glass .topbar,
+body.liquid-glass .chat-header,
+body.liquid-glass .composer,
+body.liquid-glass .rail,
+body.liquid-glass .fab-new-chat,
+body.liquid-glass .modal-card,
+body.liquid-glass .chat-context-menu,
+body.liquid-glass .chat-more-menu,
+body.liquid-glass .msg-action-bar,
+body.liquid-glass .settings-card {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.14)) !important;
+  backdrop-filter: blur(10px) saturate(185%) brightness(1.06) url(#liquid-glass-filter) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(185%) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.72), inset 0 -1px 1px rgba(255, 255, 255, 0.2), inset 1px 0 2px rgba(255, 255, 255, 0.35), 0 10px 28px rgba(10, 24, 22, 0.16) !important;
+}
+
+body.dark.liquid-glass .topbar,
+body.dark.liquid-glass .chat-header,
+body.dark.liquid-glass .composer,
+body.dark.liquid-glass .rail,
+body.dark.liquid-glass .fab-new-chat,
+body.dark.liquid-glass .modal-card,
+body.dark.liquid-glass .chat-context-menu,
+body.dark.liquid-glass .chat-more-menu,
+body.dark.liquid-glass .msg-action-bar,
+body.dark.liquid-glass .settings-card {
+  background: linear-gradient(155deg, rgba(32, 46, 44, 0.5), rgba(14, 20, 19, 0.36)) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24), inset 0 -1px 1px rgba(255, 255, 255, 0.08), inset 1px 0 2px rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.48) !important;
 }
 
 /* AMOLED Pitch Black */
@@ -2109,6 +2157,238 @@ body.theme-material .theme-picker-option.active {
 
   body.theme-material .workspace-panel {
     padding-bottom: 88px !important;
+  }
+}
+
+/* OVERHAUL 4: WhatsApp */
+body.theme-whatsapp {
+  --panel: #ffffff;
+  --surface: #efeae2;
+  --line: #e9edef;
+  --ink: #111b21;
+  --muted: #667781;
+  --green: #00a884;
+  background: #eae6df;
+}
+
+body.theme-whatsapp .desktop-glow {
+  display: none;
+}
+
+body.theme-whatsapp .topbar,
+body.theme-whatsapp .chat-header {
+  background: #008069 !important;
+  border-bottom: 0 !important;
+  color: #ffffff !important;
+}
+
+body.theme-whatsapp .topbar .brand,
+body.theme-whatsapp .topbar .brand span,
+body.theme-whatsapp .topbar .icon-btn,
+body.theme-whatsapp .chat-header .back-btn,
+body.theme-whatsapp .chat-header .peer-name,
+body.theme-whatsapp .chat-header .icon-btn {
+  color: #ffffff !important;
+}
+
+body.theme-whatsapp .topbar .brand-mark {
+  background: #25d366 !important;
+  color: #ffffff !important;
+}
+
+body.theme-whatsapp .topbar .profile-chip {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+}
+
+body.theme-whatsapp .chat-header .peer-status {
+  color: #d9f2ed !important;
+}
+
+body.theme-whatsapp .sidebar,
+body.theme-whatsapp .details-page-bar {
+  background: #ffffff !important;
+  border-color: #e9edef !important;
+}
+
+body.theme-whatsapp .filter-row {
+  padding: 2px 14px 10px !important;
+  gap: 8px;
+}
+
+body.theme-whatsapp .filter {
+  border-radius: 999px !important;
+  background: #f0f2f5 !important;
+  color: #54656f !important;
+  font-weight: 600;
+}
+
+body.theme-whatsapp .filter.active {
+  background: #d8fdd2 !important;
+  color: #008069 !important;
+}
+
+body.theme-whatsapp .chat-item {
+  position: relative;
+  margin: 0 !important;
+  padding: 11px 16px !important;
+  border-bottom: 0 !important;
+  border-radius: 0 !important;
+}
+
+body.theme-whatsapp .chat-item::after {
+  content: '';
+  position: absolute;
+  left: 72px;
+  right: 16px;
+  bottom: 0;
+  height: 1px;
+  background: #f0f2f5;
+}
+
+body.theme-whatsapp .chat-item.active {
+  background: #f0f2f5 !important;
+}
+
+body.theme-whatsapp .unread-badge {
+  background: #25d366 !important;
+  color: #ffffff !important;
+}
+
+body.theme-whatsapp .conversation,
+body.theme-whatsapp .messages {
+  background-color: #efeae2 !important;
+  background-image: radial-gradient(rgba(17, 27, 33, 0.04) 1px, transparent 1px) !important;
+  background-size: 18px 18px !important;
+}
+
+body.theme-whatsapp .message-row.mine .message-bubble {
+  background: #d9fdd3 !important;
+  color: #111b21 !important;
+  border: 0 !important;
+  border-radius: 10px 2px 10px 10px !important;
+  box-shadow: 0 1px 1px rgba(11, 20, 26, 0.13) !important;
+}
+
+body.theme-whatsapp .message-row.theirs .message-bubble {
+  background: #ffffff !important;
+  color: #111b21 !important;
+  border: 0 !important;
+  border-radius: 2px 10px 10px 10px !important;
+  box-shadow: 0 1px 1px rgba(11, 20, 26, 0.13) !important;
+}
+
+body.theme-whatsapp .composer {
+  background: #efeae2 !important;
+  border-top: 0 !important;
+  padding: 6px 8px 8px !important;
+}
+
+body.theme-whatsapp .compose-input {
+  background: #ffffff !important;
+  border: 0 !important;
+  border-radius: 24px !important;
+  box-shadow: 0 1px 2px rgba(11, 20, 26, 0.08);
+}
+
+body.theme-whatsapp .send-btn,
+body.theme-whatsapp .mic-btn,
+body.theme-whatsapp .primary-btn,
+body.theme-whatsapp .fab-new-chat {
+  background: #00a884 !important;
+  color: #ffffff !important;
+}
+
+body.theme-whatsapp .send-btn,
+body.theme-whatsapp .mic-btn {
+  border-radius: 50% !important;
+}
+
+body.theme-whatsapp .workspace-panel,
+body.theme-whatsapp .settings-page,
+body.theme-whatsapp .details {
+  background: #f0f2f5 !important;
+}
+
+body.theme-whatsapp .settings-card,
+body.theme-whatsapp .modal-card {
+  background: #ffffff !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 3px rgba(11, 20, 26, 0.08) !important;
+}
+
+body.theme-whatsapp .settings-row input[type="checkbox"]:checked {
+  background: #00a884 !important;
+}
+
+@media (max-width: 700px) {
+  body.theme-whatsapp .rail,
+  body.theme-whatsapp.native-android .rail {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    height: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    border: 0 !important;
+    border-top: 1px solid #e9edef !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body.theme-whatsapp.native-android .rail {
+    height: 60px !important;
+    padding-bottom: 4px !important;
+  }
+
+  body.theme-whatsapp .rail-btn {
+    background: transparent !important;
+    color: #54656f !important;
+    gap: 3px;
+  }
+
+  body.theme-whatsapp .rail-btn svg {
+    width: 48px;
+    height: 26px;
+    padding: 3px 14px;
+    border-radius: 999px;
+  }
+
+  body.theme-whatsapp .rail-btn.selected {
+    background: transparent !important;
+    color: #111b21 !important;
+  }
+
+  body.theme-whatsapp .rail-btn.selected svg {
+    background: #d8fdd2;
+    color: #008069;
+  }
+
+  body.theme-whatsapp .rail-btn.selected small {
+    font-weight: 700;
+  }
+
+  body.theme-whatsapp #sidebar .chat-list {
+    padding-bottom: 78px !important;
+  }
+
+  body.theme-whatsapp .workspace-panel {
+    padding-bottom: 20px !important;
+  }
+
+  body.theme-whatsapp .fab-new-chat,
+  body.theme-whatsapp.native-android .fab-new-chat {
+    bottom: 16px !important;
+    right: 16px !important;
+    width: 54px;
+    height: 54px;
+    border-radius: 16px !important;
   }
 }
 
