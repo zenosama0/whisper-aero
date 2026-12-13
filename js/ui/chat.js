@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=55';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=55';
+import * as api from '../api.js?v=56';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=56';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=55';
+} from '../native.js?v=56';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=55';
+} from '../media.js?v=56';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -26,8 +26,9 @@ import {
   getDisplayName,
   isFlagEnabled,
   setChatDraft,
+  setPerChatTheme,
   state,
-} from '../state.js?v=55';
+} from '../state.js?v=56';
 import {
   $,
   avatarMarkup,
@@ -45,8 +46,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=55';
-import { openViewOnceMedia } from '../viewOnce.js?v=55';
+} from '../utils.js?v=56';
+import { openViewOnceMedia } from '../viewOnce.js?v=56';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -68,7 +69,28 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=55';
+} from '../features.js?v=56';
+
+export function parseSharedThemeMessage(text) {
+  const raw = String(text || '').trim();
+  if (!raw.startsWith('[whisper-chat-theme]')) return null;
+  try {
+    const parsed = JSON.parse(raw.slice('[whisper-chat-theme]'.length));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const safeColor = (v) => (/^#[0-9a-fA-F]{3,8}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+    const bgDimRaw = Number(parsed.bgDim);
+    return {
+      v: 1,
+      mineBg: safeColor(parsed.mineBg),
+      theirsBg: safeColor(parsed.theirsBg),
+      chatBg: safeColor(parsed.chatBg),
+      bgDim: Number.isFinite(bgDimRaw) ? Math.max(0, Math.min(0.75, bgDimRaw)) : 0.22,
+      hasWallpaper: Boolean(parsed.hasWallpaper),
+    };
+  } catch {
+    return null;
+  }
+}
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
@@ -475,13 +497,16 @@ export function renderChats() {
     const displayName = getDisplayName(c);
     const isPinned = pinIds.includes(c.id);
     const draft = c.id !== state.activeChatId ? getChatDraft(c.id).trim() : '';
+    const sharedThemePreview = parseSharedThemeMessage(m?.text);
     const preview = draft
       ? `<span class="chat-draft-tag">Draft:</span> ${esc(draft)}`
       : m?.deletedAt
         ? 'Message deleted'
-        : m?.file
-          ? `${m.file.isViewOnce ? '1× ' : '▣ '}${esc(m.file.name)}`
-          : esc(m?.text || 'Start a conversation');
+        : sharedThemePreview
+          ? 'Shared a chat theme'
+          : m?.file
+            ? `${m.file.isViewOnce ? '1× ' : '▣ '}${esc(m.file.name)}`
+            : esc(m?.text || 'Start a conversation');
     return `
       <div class="chat-item ${c.id === state.activeChatId ? 'active' : ''}" data-chat="${esc(c.id)}" role="listitem" tabindex="0" aria-current="${c.id === state.activeChatId ? 'true' : 'false'}">
         <div class="avatar-wrap">
@@ -726,6 +751,7 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
       input.style.height = `${Math.min(110, input.scrollHeight)}px`;
     }
   }
+  syncComposerActionState();
 
   callbacks.onChatSelected?.(c.id);
 
@@ -1310,12 +1336,40 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
         }
       }
 
-      const textHtml = m.text ? `<div class="message-text">${highlightMatch(m.text, searchTerm)}</div>` : '';
-      const firstUrl = isFlagEnabled('linkPreviews') && m.text ? extractFirstUrl(m.text) : '';
-      const previewSlotHtml = firstUrl
-        ? `<div class="link-preview-slot" data-link-preview="${esc(firstUrl)}"></div>`
-        : '';
-      bodyHtml = `<div class="message-bubble ${isActiveMatch ? 'search-active-bubble' : ''}">${replyHtml}${mediaHtml}${textHtml}${previewSlotHtml}</div>`;
+      const sharedTheme = parseSharedThemeMessage(m.text);
+      if (sharedTheme) {
+        const canvasBg = sharedTheme.chatBg || '#f7f9f8';
+        const mineTint = sharedTheme.mineBg || '#70a993';
+        const theirsTint = sharedTheme.theirsBg || '#ffffff';
+        const wpCached = m.file?.id ? state.mediaUrlCache.get(m.file.id) : null;
+        const wpUrl = wpCached && wpCached.expiresAt > Date.now() ? wpCached.url : '';
+        const wpBgStyle = wpUrl
+          ? `background-image: linear-gradient(rgba(0,0,0,${sharedTheme.bgDim}), rgba(0,0,0,${sharedTheme.bgDim})), url('${esc(wpUrl)}'); background-size: cover; background-position: center;`
+          : `background: ${esc(canvasBg)};`;
+        bodyHtml = `
+          <div class="message-bubble shared-theme-bubble ${isActiveMatch ? 'search-active-bubble' : ''}">
+            ${replyHtml}
+            <div class="shared-theme-card">
+              <div class="shared-theme-mini ${m.file?.id ? 'has-wp-slot' : ''}" style="${wpBgStyle}" ${m.file?.id ? `data-shared-wp-id="${esc(m.file.id)}" data-shared-wp-dim="${esc(String(sharedTheme.bgDim))}"` : ''}>
+                <span class="shared-theme-mini-bubble theirs" style="background:${esc(theirsTint)};color:#13211e">Hey!</span>
+                <span class="shared-theme-mini-bubble mine" style="background:${esc(mineTint)};color:#ffffff">Our theme</span>
+              </div>
+              <div class="shared-theme-meta">
+                <strong>Chat theme shared</strong>
+                <span>${m.file?.id || sharedTheme.hasWallpaper ? 'Custom bubble colors & wallpaper' : 'Custom bubble colors & canvas'}</span>
+              </div>
+              <button type="button" class="primary-btn shared-theme-apply-btn" data-apply-shared-theme="${esc(m.id)}">Apply theme</button>
+            </div>
+          </div>
+        `;
+      } else {
+        const textHtml = m.text ? `<div class="message-text">${highlightMatch(m.text, searchTerm)}</div>` : '';
+        const firstUrl = isFlagEnabled('linkPreviews') && m.text ? extractFirstUrl(m.text) : '';
+        const previewSlotHtml = firstUrl
+          ? `<div class="link-preview-slot" data-link-preview="${esc(firstUrl)}"></div>`
+          : '';
+        bodyHtml = `<div class="message-bubble ${isActiveMatch ? 'search-active-bubble' : ''}">${replyHtml}${mediaHtml}${textHtml}${previewSlotHtml}</div>`;
+      }
     }
 
     const reactionsHtml = (m.reactions || [])
@@ -1323,7 +1377,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       .join('');
 
     const isSeen = mine && c.peerLastReadAt && m.createdAt && new Date(c.peerLastReadAt) >= new Date(m.createdAt);
-    const ticks = mine ? (m.pending ? 'â³' : isSeen ? '✓✓' : '✓') : '';
+    const ticks = mine ? (m.pending ? '\u23F3' : isSeen ? '✓✓' : '✓') : '';
     const isStarred = isFlagEnabled('starredMessages') && isMessageStarred(m.id);
     const showMeta = !clusterNext || Boolean(m.editedAt) || Boolean(m.pending) || isStarred;
     const senderLabel = mine ? (state.user.name || state.user.username) : (c.isGroup ? (m.senderName || 'Member') : peerDisplayName);
@@ -1513,6 +1567,69 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
         msg.file.downloaded = true;
         renderMessages({ preserveScroll: true });
       });
+    };
+  });
+
+  box.querySelectorAll('[data-shared-wp-id]').forEach(async (mini) => {
+    const fileId = mini.dataset.sharedWpId;
+    const dimVal = Number(mini.dataset.sharedWpDim || 0.22);
+    if (!fileId) return;
+    try {
+      const url = await api.getAttachmentUrl(fileId);
+      if (!url || !mini.isConnected) return;
+      state.mediaUrlCache.set(fileId, { url, expiresAt: Date.now() + 50 * 60 * 1000 });
+      mini.style.backgroundImage = `linear-gradient(rgba(0,0,0,${dimVal}), rgba(0,0,0,${dimVal})), url("${url}")`;
+      mini.style.backgroundSize = 'cover';
+      mini.style.backgroundPosition = 'center';
+    } catch {
+      // keep fallback canvas background
+    }
+  });
+
+  box.querySelectorAll('[data-apply-shared-theme]').forEach((btn) => {
+    btn.onclick = async () => {
+      const msg = c.messages.find((x) => x.id === btn.dataset.applySharedTheme);
+      const parsed = parseSharedThemeMessage(msg?.text);
+      if (!parsed) return;
+      btn.disabled = true;
+      const prevText = btn.textContent;
+      btn.textContent = 'Applying…';
+      try {
+        let bgImage = '';
+        if (msg.file?.id) {
+          const url = await api.getAttachmentUrl(msg.file.id);
+          if (url) {
+            const resp = await fetch(url);
+            const blob = await resp.blob();
+            bgImage = await new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+              reader.onerror = () => resolve('');
+              reader.readAsDataURL(blob);
+            });
+          }
+        }
+        setPerChatTheme(c.id, {
+          mineBg: parsed.mineBg,
+          theirsBg: parsed.theirsBg,
+          chatBg: parsed.chatBg,
+          bgDim: parsed.bgDim,
+          bgImage,
+        });
+        callbacks.onChatThemeApplied?.();
+        btn.textContent = 'Applied';
+        showToast('Chat theme applied');
+        setTimeout(() => {
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = prevText;
+          }
+        }, 1600);
+      } catch {
+        btn.disabled = false;
+        btn.textContent = prevText;
+        showToast('Could not apply shared theme');
+      }
     };
   });
 
@@ -1809,6 +1926,25 @@ export function renderComposeContext() {
     bar.classList.add('hidden');
     bar.innerHTML = '';
   }
+  syncComposerActionState();
+}
+
+export function syncComposerActionState() {
+  const slot = $('#composer-action-slot');
+  if (!slot) return;
+  const text = ($('#message-input')?.value || '').trim();
+  const hasSend = Boolean(text) || Boolean(state.pendingAttachments?.length) || Boolean(state.editingMessage);
+  slot.classList.toggle('has-send', hasSend);
+  const micBtn = $('#mic-btn');
+  const sendBtn = slot.querySelector('.send-btn');
+  if (micBtn) {
+    micBtn.tabIndex = hasSend ? -1 : 0;
+    micBtn.setAttribute('aria-hidden', hasSend ? 'true' : 'false');
+  }
+  if (sendBtn) {
+    sendBtn.tabIndex = hasSend ? 0 : -1;
+    sendBtn.setAttribute('aria-hidden', hasSend ? 'false' : 'true');
+  }
 }
 
 export function clearComposeContext() {
@@ -1824,6 +1960,7 @@ export function renderAttachmentPreview() {
   if (!list.length) {
     bar.classList.add('hidden');
     bar.innerHTML = '';
+    syncComposerActionState();
     return;
   }
 
@@ -1895,6 +2032,7 @@ export function clearPendingAttachment(itemId = null) {
     if (mediaInput) mediaInput.value = '';
   }
   renderAttachmentPreview();
+  syncComposerActionState();
 }
 
 export function updateTypingBanner() {

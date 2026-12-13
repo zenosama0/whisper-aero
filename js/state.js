@@ -429,7 +429,16 @@ const DEFAULT_DEV_OPTIONS = {
   enabled: false,
   previewStreakPet: false,
   showInspector: false,
+  glassOpacity: 26,
+  glassBlur: 18,
+  liquidRefraction: 22,
 };
+
+function clampNum(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
 
 function loadDevOptions() {
   try {
@@ -439,6 +448,9 @@ function loadDevOptions() {
         enabled: Boolean(raw.enabled),
         previewStreakPet: Boolean(raw.previewStreakPet),
         showInspector: Boolean(raw.showInspector),
+        glassOpacity: clampNum(raw.glassOpacity, 8, 75, DEFAULT_DEV_OPTIONS.glassOpacity),
+        glassBlur: clampNum(raw.glassBlur, 4, 36, DEFAULT_DEV_OPTIONS.glassBlur),
+        liquidRefraction: clampNum(raw.liquidRefraction, 0, 48, DEFAULT_DEV_OPTIONS.liquidRefraction),
       };
     }
   } catch {
@@ -451,6 +463,31 @@ export function setDevOption(key, value) {
   if (!state.devOptions) state.devOptions = loadDevOptions();
   if (!(key in DEFAULT_DEV_OPTIONS)) return state.devOptions;
   state.devOptions[key] = Boolean(value);
+  try {
+    localStorage.setItem(DEV_OPTIONS_KEY, JSON.stringify(state.devOptions));
+  } catch {
+    // ignore quota errors
+  }
+  return state.devOptions;
+}
+
+export function setDevNumberOption(key, value, min = 0, max = 100) {
+  if (!state.devOptions) state.devOptions = loadDevOptions();
+  if (!(key in DEFAULT_DEV_OPTIONS)) return state.devOptions;
+  state.devOptions[key] = clampNum(value, min, max, DEFAULT_DEV_OPTIONS[key]);
+  try {
+    localStorage.setItem(DEV_OPTIONS_KEY, JSON.stringify(state.devOptions));
+  } catch {
+    // ignore quota errors
+  }
+  return state.devOptions;
+}
+
+export function resetDevGlassOptions() {
+  if (!state.devOptions) state.devOptions = loadDevOptions();
+  state.devOptions.glassOpacity = DEFAULT_DEV_OPTIONS.glassOpacity;
+  state.devOptions.glassBlur = DEFAULT_DEV_OPTIONS.glassBlur;
+  state.devOptions.liquidRefraction = DEFAULT_DEV_OPTIONS.liquidRefraction;
   try {
     localStorage.setItem(DEV_OPTIONS_KEY, JSON.stringify(state.devOptions));
   } catch {

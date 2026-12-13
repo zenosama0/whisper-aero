@@ -264,11 +264,94 @@ export function consumePopLayer() {
 }
 
 let lastModalTrigger = null;
+let modalCloseTimer = null;
+let modalDragBound = false;
+
+function initModalSheetDrag(modal) {
+  if (!modal || modalDragBound) return;
+  modalDragBound = true;
+  let startY = 0;
+  let lastY = 0;
+  let lastT = 0;
+  let velocity = 0;
+  let dragging = false;
+  let eligible = false;
+
+  modal.addEventListener('touchstart', (e) => {
+    if (!modal.classList.contains('modal-as-page') || window.innerWidth > 700) return;
+    if (e.touches.length !== 1) return;
+    const card = modal.querySelector('.modal-card');
+    if (!card) return;
+    const onHeader = !!e.target.closest('.modal-page-bar, .modal-sheet-grab');
+    const atTop = card.scrollTop <= 1;
+    if (!onHeader && !atTop) return;
+    eligible = true;
+    dragging = false;
+    startY = e.touches[0].clientY;
+    lastY = startY;
+    lastT = performance.now();
+    velocity = 0;
+  }, { passive: true });
+
+  modal.addEventListener('touchmove', (e) => {
+    if (!eligible || e.touches.length !== 1) return;
+    const card = modal.querySelector('.modal-card');
+    if (!card) return;
+    const y = e.touches[0].clientY;
+    const dy = y - startY;
+    if (!dragging) {
+      if (dy < 8) {
+        if (dy < -8) eligible = false;
+        return;
+      }
+      if (!e.target.closest('.modal-page-bar, .modal-sheet-grab') && card.scrollTop > 1) {
+        eligible = false;
+        return;
+      }
+      dragging = true;
+      modal.style.transition = 'none';
+    }
+    const now = performance.now();
+    const dt = Math.max(1, now - lastT);
+    velocity = (y - lastY) / dt;
+    lastY = y;
+    lastT = now;
+    const clamped = Math.max(0, dy);
+    modal.style.transform = `translateY(${clamped}px)`;
+  }, { passive: true });
+
+  const finishDrag = () => {
+    if (!eligible) return;
+    const wasDragging = dragging;
+    eligible = false;
+    dragging = false;
+    if (!wasDragging) return;
+    const dy = Math.max(0, lastY - startY);
+    modal.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+    if (dy > 110 || velocity > 0.55) {
+      closeModal();
+    } else {
+      modal.style.transform = '';
+      setTimeout(() => { modal.style.transition = ''; }, 210);
+    }
+  };
+
+  modal.addEventListener('touchend', finishDrag, { passive: true });
+  modal.addEventListener('touchcancel', finishDrag, { passive: true });
+}
 
 export function openModal(html, { mode = 'compact', title = '' } = {}) {
   const modal = $('#modal');
   const body = $('#modal-body');
   if (!modal || !body) return;
+  if (modalCloseTimer) {
+    clearTimeout(modalCloseTimer);
+    modalCloseTimer = null;
+  }
+  modal.classList.remove('modal-closing');
+  modal.style.transform = '';
+  modal.style.transition = '';
+  initModalSheetDrag(modal);
   if (!modal.open && document.activeElement instanceof HTMLElement) {
     lastModalTrigger = document.activeElement;
   }
@@ -276,24 +359,50 @@ export function openModal(html, { mode = 'compact', title = '' } = {}) {
   modal.classList.toggle('modal-as-page', isPage);
   modal.classList.toggle('modal-compact', !isPage);
   const pageHeader = isPage
-    ? `<div class="modal-page-bar"><button type="button" class="back-btn modal-page-back" data-modal-page-back aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><span class="modal-page-title">${esc(title)}</span></div>`
+    ? `<div class="modal-page-bar"><span class="modal-sheet-grab" aria-hidden="true"></span><div class="modal-page-bar-row"><button type="button" class="back-btn modal-page-back" data-modal-page-back aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><span class="modal-page-title">${esc(title)}</span></div></div>`
     : '';
   body.innerHTML = `${pageHeader}${html}`;
   body.querySelector('[data-modal-page-back]')?.addEventListener('click', () => closeModal());
+  body.querySelectorAll('[value="cancel"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeModal();
+    });
+  });
   if (!modal.open) {
     pushUiLayer('modal');
     modal.showModal();
   }
 }
 
-export function closeModal() {
+export function closeModal(immediate = false) {
   const modal = $('#modal');
-  if (modal?.open) modal.close();
-  const trigger = lastModalTrigger;
-  lastModalTrigger = null;
-  if (trigger && typeof trigger.focus === 'function' && trigger.isConnected) {
-    setTimeout(() => trigger.focus({ preventScroll: true }), 10);
+  if (!modal) return;
+  const finishClose = () => {
+    modalCloseTimer = null;
+    modal.classList.remove('modal-closing');
+    modal.style.transform = '';
+    modal.style.transition = '';
+    if (modal.open) modal.close();
+    const trigger = lastModalTrigger;
+    lastModalTrigger = null;
+    if (trigger && typeof trigger.focus === 'function' && trigger.isConnected) {
+      setTimeout(() => trigger.focus({ preventScroll: true }), 10);
+    }
+  };
+  if (modal.open && !immediate && modal.classList.contains('modal-as-page') && window.innerWidth <= 700) {
+    if (modalCloseTimer) return;
+    modal.classList.add('modal-closing');
+    modal.style.transition = 'transform 0.2s cubic-bezier(0.32, 0.72, 0, 1)';
+    modal.style.transform = 'translateY(100%)';
+    modalCloseTimer = setTimeout(finishClose, 200);
+    return;
   }
+  if (modalCloseTimer) {
+    clearTimeout(modalCloseTimer);
+    modalCloseTimer = null;
+  }
+  finishClose();
 }
 
 export function playNotificationChime(enabled = true, type = 'message') {

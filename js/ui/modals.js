@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=55';
+import * as api from '../api.js?v=56';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=55';
-import { searchEmojis } from '../emoji.js?v=55';
+} from '../e2ee.js?v=56';
+import { searchEmojis } from '../emoji.js?v=56';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=55';
+} from '../native.js?v=56';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -37,7 +37,9 @@ import {
   saveCustomTheme,
   setChatTheme,
   setDoubleTapEmoji,
+  setDevNumberOption,
   setDevOption,
+  resetDevGlassOptions,
   setFeatureFlag,
   setFriendNickname,
   setFrostedGlass,
@@ -45,16 +47,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=55';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=55';
+} from '../state.js?v=56';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=56';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=55';
-import { renderChats, selectChat } from './chat.js?v=55';
+} from '../features.js?v=56';
+import { renderChats, selectChat } from './chat.js?v=56';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -717,7 +719,7 @@ export function openStreakMenuModal(chat, { onRestore } = {}) {
   });
 }
 
-export function openChatThemeModal(chat, onThemeChange) {
+export function openChatThemeModal(chat, onThemeChange, { onShareTheme } = {}) {
   if (!chat?.id) return;
   const t = getEffectiveChatTheme(chat.id);
   const label = getDisplayName(chat);
@@ -757,6 +759,7 @@ export function openChatThemeModal(chat, onThemeChange) {
       <input type="range" id="m-bg-dim" min="0" max="75" value="${Math.round((t.bgDim ?? 0.22) * 100)}" style="width:110px">
     </div>
     <div class="modal-actions">
+      ${!chat.isImported && onShareTheme ? '<button class="secondary-btn" type="button" id="m-theme-share-btn">Share current theme in chat</button>' : ''}
       <button class="secondary-btn" type="button" id="m-theme-reset">Use global default</button>
       <button class="primary-btn" value="cancel">Done</button>
     </div>
@@ -849,6 +852,21 @@ export function openChatThemeModal(chat, onThemeChange) {
     setPerChatTheme(chat.id, { bgDim: Number(e.target.value) / 100 });
     syncModalPreview();
   };
+  $('#m-theme-share-btn')?.addEventListener('click', async () => {
+    const btn = $('#m-theme-share-btn');
+    if (!btn || !onShareTheme) return;
+    btn.disabled = true;
+    const prev = btn.textContent;
+    btn.textContent = 'Sharing…';
+    try {
+      await onShareTheme(chat, getEffectiveChatTheme(chat.id));
+    } finally {
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
+    }
+  });
   $('#m-theme-reset').onclick = () => {
     resetPerChatTheme(chat.id);
     syncModalPreview();
@@ -1252,6 +1270,22 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
             <span>Realtime &amp; cache inspector<small>Show sync latency and connection status</small></span>
             <input type="checkbox" role="switch" id="dev-inspector-toggle" ${state.devOptions?.showInspector ? 'checked' : ''}>
           </div>
+          <div class="settings-row">
+            <span>Glass opacity<small>Bar &amp; card tint (<strong id="dev-glass-opacity-val">${state.devOptions?.glassOpacity ?? 26}%</strong>)</small></span>
+            <input type="range" id="dev-glass-opacity" min="8" max="75" value="${state.devOptions?.glassOpacity ?? 26}">
+          </div>
+          <div class="settings-row">
+            <span>Glass blur<small>Backdrop blur radius (<strong id="dev-glass-blur-val">${state.devOptions?.glassBlur ?? 18}px</strong>)</small></span>
+            <input type="range" id="dev-glass-blur" min="4" max="36" value="${state.devOptions?.glassBlur ?? 18}">
+          </div>
+          <div class="settings-row">
+            <span>Liquid refraction<small>Displacement distortion (<strong id="dev-liquid-refract-val">${state.devOptions?.liquidRefraction ?? 22}</strong>)</small></span>
+            <input type="range" id="dev-liquid-refract" min="0" max="48" value="${state.devOptions?.liquidRefraction ?? 22}">
+          </div>
+          <div class="settings-row">
+            <span>Reset glass tuning<small>Restore default opacity, blur, and refraction</small></span>
+            <button type="button" class="secondary-btn" id="dev-glass-reset">Reset</button>
+          </div>
         </div>
       </div>
 
@@ -1423,6 +1457,42 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
   });
   $('#dev-test-streak-reminder', page)?.addEventListener('click', () => {
     window.WhisperTriggerColdStreakReminderTest?.();
+  });
+
+  const opacitySlider = $('#dev-glass-opacity', page);
+  const blurSlider = $('#dev-glass-blur', page);
+  const refractSlider = $('#dev-liquid-refract', page);
+  opacitySlider?.addEventListener('input', (e) => {
+    const next = setDevNumberOption('glassOpacity', e.target.value, 8, 75);
+    const valEl = $('#dev-glass-opacity-val', page);
+    if (valEl) valEl.textContent = `${next.glassOpacity}%`;
+    window.WhisperApplyGlassTuning?.();
+  });
+  blurSlider?.addEventListener('input', (e) => {
+    const next = setDevNumberOption('glassBlur', e.target.value, 4, 36);
+    const valEl = $('#dev-glass-blur-val', page);
+    if (valEl) valEl.textContent = `${next.glassBlur}px`;
+    window.WhisperApplyGlassTuning?.();
+  });
+  refractSlider?.addEventListener('input', (e) => {
+    const next = setDevNumberOption('liquidRefraction', e.target.value, 0, 48);
+    const valEl = $('#dev-liquid-refract-val', page);
+    if (valEl) valEl.textContent = `${next.liquidRefraction}`;
+    window.WhisperApplyGlassTuning?.();
+  });
+  $('#dev-glass-reset', page)?.addEventListener('click', () => {
+    const next = resetDevGlassOptions();
+    if (opacitySlider) opacitySlider.value = String(next.glassOpacity);
+    if (blurSlider) blurSlider.value = String(next.glassBlur);
+    if (refractSlider) refractSlider.value = String(next.liquidRefraction);
+    const oVal = $('#dev-glass-opacity-val', page);
+    const bVal = $('#dev-glass-blur-val', page);
+    const rVal = $('#dev-liquid-refract-val', page);
+    if (oVal) oVal.textContent = `${next.glassOpacity}%`;
+    if (bVal) bVal.textContent = `${next.glassBlur}px`;
+    if (rVal) rVal.textContent = `${next.liquidRefraction}`;
+    window.WhisperApplyGlassTuning?.();
+    showToast('Glass tuning reset');
   });
 
   const wirePlatformSettings = () => {

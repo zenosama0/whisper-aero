@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=55';
-import * as api from './api.js?v=55';
+import { config, configured, supabase } from './config.js?v=56';
+import * as api from './api.js?v=56';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=55';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=55';
+} from './e2ee.js?v=56';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=56';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=55';
+} from './media.js?v=56';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -33,8 +33,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=55';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=55';
+} from './native.js?v=56';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=56';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -49,8 +49,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=55';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=55';
+} from './features.js?v=56';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=56';
 import {
   applyStreakRestore,
   getActiveChat,
@@ -64,7 +64,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=55';
+} from './state.js?v=56';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -82,10 +82,11 @@ import {
   selectChat,
   stepChatSearch,
   syncChatMessages,
+  syncComposerActionState,
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=55';
+} from './ui/chat.js?v=56';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -104,7 +105,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=55';
+} from './ui/modals.js?v=56';
 import {
   $,
   $$,
@@ -125,7 +126,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=55';
+} from './utils.js?v=56';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -794,7 +795,7 @@ function openChatMoreMenu(anchorEl) {
         $('#chat-search-btn')?.classList.add('is-active');
         if (window.innerWidth <= 700) pushUiLayer('search');
       } else if (action === 'theme') {
-        openChatThemeModal(c, () => applyChatTheme());
+        openChatThemeModal(c, () => applyChatTheme(), { onShareTheme: shareChatThemeInConversation });
       } else if (action === 'nickname') {
         openNicknameModal(c, () => {
           updatePeerHeader();
@@ -1775,6 +1776,46 @@ async function handleSignOut() {
   }
 }
 
+async function shareChatThemeInConversation(chat, curTheme) {
+  if (!chat?.id || chat.isImported) return;
+  const payload = {
+    v: 1,
+    mineBg: String(curTheme?.mineBg || ''),
+    theirsBg: String(curTheme?.theirsBg || ''),
+    chatBg: String(curTheme?.chatBg || ''),
+    bgDim: Number.isFinite(Number(curTheme?.bgDim)) ? Number(curTheme.bgDim) : 0.22,
+    hasWallpaper: Boolean(curTheme?.bgImage),
+  };
+  const body = `[whisper-chat-theme]${JSON.stringify(payload)}`;
+  let wallpaperFile = null;
+  if (curTheme?.bgImage && String(curTheme.bgImage).startsWith('data:image/')) {
+    try {
+      const resp = await fetch(curTheme.bgImage);
+      const blob = await resp.blob();
+      const ext = (blob.type.split('/')[1] || 'jpg').replace(/[^a-z0-9]/gi, '') || 'jpg';
+      wallpaperFile = new File([blob], `chat-wallpaper.${ext}`, { type: blob.type || 'image/jpeg' });
+    } catch {
+      wallpaperFile = null;
+    }
+  }
+  closeModal();
+  try {
+    const sent = wallpaperFile
+      ? await api.sendAttachment(chat.id, wallpaperFile, { body, peerId: chat.peerId })
+      : await api.sendMessage(chat.id, body, { peerId: chat.peerId });
+    if (sent) {
+      upsertMessage(chat.id, sent);
+      renderChats();
+      if (state.activeChatId === chat.id) {
+        renderMessages({ scrollToBottom: true });
+      }
+    }
+    showToast('Shared chat theme in chat');
+  } catch (error) {
+    showToast(error.message || 'Could not share chat theme');
+  }
+}
+
 async function handleSendText() {
   const c = getActiveChat();
   const input = $('#message-input');
@@ -1787,6 +1828,7 @@ async function handleSendText() {
     clearComposeContext();
     input.value = '';
     input.style.height = 'auto';
+    syncComposerActionState();
     input.focus({ preventScroll: true });
     try {
       await api.editMessage(targetId, txt, { conversationId: c.id, peerId: c.peerId });
@@ -1802,6 +1844,7 @@ async function handleSendText() {
   renderChats();
   input.value = '';
   input.style.height = 'auto';
+  syncComposerActionState();
   input.focus({ preventScroll: true });
   sendTypingSignal(c.id, state.user.id, false);
 
@@ -1945,6 +1988,7 @@ function wireEvents() {
       }
     },
     onRefreshInbox: () => refreshInbox(),
+    onChatThemeApplied: () => applyChatTheme(),
     onEditNickname: (chatObj) => openNicknameModal(chatObj, () => {
       renderChats();
       updatePeerHeader();
@@ -2369,6 +2413,7 @@ function wireEvents() {
     }
     el.style.height = 'auto';
     el.style.height = `${Math.min(110, el.scrollHeight)}px`;
+    syncComposerActionState();
     const c = getActiveChat();
     if (c) {
       setChatDraft(c.id, el.value);
@@ -2446,6 +2491,7 @@ function wireEvents() {
     input.setSelectionRange(nextPos, nextPos);
     input.style.height = 'auto';
     input.style.height = `${Math.min(110, input.scrollHeight)}px`;
+    syncComposerActionState();
     if (window.innerWidth > 700) {
       input.focus({ preventScroll: true });
     }
@@ -2724,7 +2770,8 @@ function wireEvents() {
   if (peerMeta) {
     peerMeta.addEventListener('pointerdown', (e) => e.preventDefault());
     peerMeta.addEventListener('mousedown', (e) => e.preventDefault());
-    peerMeta.addEventListener('click', () => {
+    peerMeta.addEventListener('click', (e) => {
+      if (e.target?.closest?.('[data-streak-open]')) return;
       if ($('#details').classList.contains('hidden')) openDetailsPanel();
       else closeDetailsPanel();
     });
@@ -3296,6 +3343,7 @@ function wireEvents() {
         input.value = input.value ? `${input.value}\n${clean}` : clean;
         input.style.height = 'auto';
         input.style.height = `${Math.min(110, input.scrollHeight)}px`;
+        syncComposerActionState();
         input.focus({ preventScroll: true });
       }
     } else {
@@ -3398,7 +3446,22 @@ function wireEvents() {
   };
 }
 
+function applyGlassTuningVars() {
+  const opts = state.devOptions || {};
+  const opacity = Number.isFinite(Number(opts.glassOpacity)) ? Number(opts.glassOpacity) : 26;
+  const blur = Number.isFinite(Number(opts.glassBlur)) ? Number(opts.glassBlur) : 18;
+  const refraction = Number.isFinite(Number(opts.liquidRefraction)) ? Number(opts.liquidRefraction) : 22;
+  const root = document.documentElement;
+  root.style.setProperty('--user-glass-alpha', (opacity / 100).toFixed(2));
+  root.style.setProperty('--user-glass-card-alpha', Math.min(0.85, (opacity + 6) / 100).toFixed(2));
+  root.style.setProperty('--user-glass-blur', `${blur}px`);
+  document.getElementById('liquid-glass-displacement')?.setAttribute('scale', String(refraction));
+}
+
+window.WhisperApplyGlassTuning = applyGlassTuningVars;
+
 async function bootstrap() {
+  applyGlassTuningVars();
   if (isNativeAndroid()) {
     document.body.classList.add('native-android');
   }
@@ -3449,6 +3512,7 @@ async function bootstrap() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   wireEvents();
+  syncComposerActionState();
 
   if (!configured) {
     showAuth('login');

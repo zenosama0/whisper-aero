@@ -1053,12 +1053,37 @@ body.theme-ios .chat-header .peer-status {
   display: none;
 }
 
+body.theme-ios .composer {
+  align-items: center !important;
+  gap: 8px !important;
+}
+
 body.theme-ios .attach-btn {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50% !important;
   background: #e9e9eb !important;
   color: #636366 !important;
+  align-self: center;
+}
+
+body.theme-ios .composer-action-slot,
+body.theme-ios .composer-action-slot .mic-btn,
+body.theme-ios .composer-action-slot .send-btn {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  align-self: center;
+}
+
+body.theme-ios .composer-action-slot .mic-btn {
+  background: rgba(118, 118, 128, 0.14) !important;
+  color: #007aff !important;
+}
+
+body.theme-ios.dark .composer-action-slot .mic-btn {
+  background: rgba(118, 118, 128, 0.28) !important;
+  color: #0a84ff !important;
 }
 
 body.theme-ios .chat-context-menu,
@@ -2329,54 +2354,137 @@ body.theme-whatsapp .settings-row input[type="checkbox"]:checked {
    FROSTED GLASS (Frostpane v1.1.0) & LIQUID GLASS (UI Layouts SVG Lens)
    Active ONLY when toggled on in Settings; adapts per standard/overhaul theme
    ===================================================================== */
+body.frosted-bars,
+body.liquid-glass {
+  --glass-alpha-pct: calc(var(--user-glass-alpha, 0.26) * 100%);
+  --glass-card-alpha-pct: calc(var(--user-glass-card-alpha, 0.32) * 100%);
+  --glass-blur-px: var(--user-glass-blur, 18px);
+}
+
 body.frosted-bars {
-  --glass-surface: rgba(255, 255, 255, 0.54);
-  --glass-card: rgba(255, 255, 255, 0.48);
-  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-surface: color-mix(in srgb, var(--panel, #ffffff) var(--glass-alpha-pct, 26%), transparent);
+  --glass-card: color-mix(in srgb, var(--panel, #ffffff) var(--glass-card-alpha-pct, 32%), transparent);
+  --glass-border: rgba(255, 255, 255, 0.42);
   --glass-shadow: rgba(12, 28, 26, 0.14);
 }
 
 body.dark.frosted-bars {
-  --glass-surface: rgba(18, 26, 24, 0.58);
-  --glass-card: rgba(24, 34, 32, 0.52);
+  --glass-surface: color-mix(in srgb, var(--panel, #121a18) var(--glass-alpha-pct, 28%), transparent);
+  --glass-card: color-mix(in srgb, var(--panel, #182220) var(--glass-card-alpha-pct, 34%), transparent);
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-shadow: rgba(0, 0, 0, 0.44);
 }
 
 body.theme-amoled.frosted-bars {
-  --glass-surface: rgba(8, 12, 11, 0.68);
-  --glass-card: rgba(14, 18, 17, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-surface: rgba(8, 12, 11, var(--user-glass-alpha, 0.28));
+  --glass-card: rgba(14, 18, 17, var(--user-glass-card-alpha, 0.34));
+  --glass-border: rgba(255, 255, 255, 0.12);
 }
 
 body.theme-nord.frosted-bars {
-  --glass-surface: rgba(46, 52, 64, 0.66);
-  --glass-card: rgba(59, 66, 82, 0.58);
+  --glass-surface: rgba(46, 52, 64, var(--user-glass-alpha, 0.32));
+  --glass-card: rgba(59, 66, 82, var(--user-glass-card-alpha, 0.38));
   --glass-border: rgba(216, 222, 233, 0.16);
 }
 
 body.theme-rosepine.frosted-bars {
-  --glass-surface: rgba(31, 29, 46, 0.66);
-  --glass-card: rgba(38, 35, 58, 0.58);
+  --glass-surface: rgba(31, 29, 46, var(--user-glass-alpha, 0.32));
+  --glass-card: rgba(38, 35, 58, var(--user-glass-card-alpha, 0.38));
   --glass-border: rgba(224, 222, 244, 0.15);
 }
 
 body.theme-discord.frosted-bars {
-  --glass-surface: rgba(30, 31, 34, 0.68);
-  --glass-card: rgba(43, 45, 49, 0.62);
+  --glass-surface: rgba(30, 31, 34, var(--user-glass-alpha, 0.34));
+  --glass-card: rgba(43, 45, 49, var(--user-glass-card-alpha, 0.4));
   --glass-border: rgba(255, 255, 255, 0.11);
 }
 
 body.theme-material.frosted-bars {
-  --glass-surface: rgba(232, 242, 236, 0.68);
-  --glass-card: rgba(220, 233, 225, 0.6);
-  --glass-border: rgba(255, 255, 255, 0.68);
+  --glass-surface: rgba(232, 242, 236, var(--user-glass-alpha, 0.34));
+  --glass-card: rgba(220, 233, 225, var(--user-glass-card-alpha, 0.4));
+  --glass-border: rgba(255, 255, 255, 0.58);
 }
 
 body.theme-whatsapp.frosted-bars {
-  --glass-surface: rgba(255, 255, 255, 0.64);
-  --glass-card: rgba(255, 255, 255, 0.56);
-  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-surface: rgba(255, 255, 255, var(--user-glass-alpha, 0.3));
+  --glass-card: rgba(255, 255, 255, var(--user-glass-card-alpha, 0.36));
+  --glass-border: rgba(255, 255, 255, 0.54);
+}
+
+/* Scroll-under overlay layout when Frosted or Liquid Glass is active */
+body.frosted-bars .thread,
+body.liquid-glass .thread {
+  position: relative;
+}
+
+body.frosted-bars .chat-header,
+body.liquid-glass .chat-header {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+}
+
+body.frosted-bars .composer,
+body.liquid-glass .composer {
+  position: absolute !important;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+}
+
+body.frosted-bars .messages,
+body.liquid-glass .messages {
+  height: 100%;
+  padding-top: calc(76px + env(safe-area-inset-top)) !important;
+  padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+}
+
+body.frosted-bars .scroll-bottom-btn,
+body.liquid-glass .scroll-bottom-btn {
+  bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+}
+
+@media (max-width: 700px) {
+  body.frosted-bars .shell,
+  body.liquid-glass .shell {
+    position: relative;
+  }
+
+  body.frosted-bars .topbar,
+  body.liquid-glass .topbar {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 8;
+  }
+
+  body.frosted-bars .rail,
+  body.liquid-glass .rail {
+    position: fixed !important;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 8;
+  }
+
+  body.frosted-bars .sidebar,
+  body.liquid-glass .sidebar,
+  body.frosted-bars .workspace-panel,
+  body.liquid-glass .workspace-panel,
+  body.frosted-bars .settings-page,
+  body.liquid-glass .settings-page {
+    padding-top: calc(64px + env(safe-area-inset-top)) !important;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+  }
+
+  body.frosted-bars .fab-new-chat,
+  body.liquid-glass .fab-new-chat {
+    z-index: 9;
+  }
 }
 
 body.frosted-bars.frosted-bars .topbar,
@@ -2387,17 +2495,18 @@ body.frosted-bars.frosted-bars .m3-nav-drawer,
 body.frosted-bars.frosted-bars .details-page-bar,
 body.frosted-bars.frosted-bars .modal-page-bar,
 body.frosted-bars.frosted-bars .streak-restore-bar,
-body.frosted-bars.frosted-bars .pinned-msg-bar {
+body.frosted-bars.frosted-bars .pinned-msg-bar,
+body.frosted-bars.frosted-bars .filter {
   background: var(--glass-surface) !important;
-  backdrop-filter: blur(15px) saturate(165%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(15px) saturate(165%) brightness(1.06) !important;
+  backdrop-filter: blur(var(--glass-blur-px, 18px)) saturate(175%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur-px, 18px)) saturate(175%) brightness(1.04) !important;
   border-color: var(--glass-border) !important;
   box-shadow: inset 1px 1px 0 var(--glass-border), inset 0 0 6px var(--glass-border), 0 8px 24px var(--glass-shadow) !important;
 }
 
 body.frosted-bars.frosted-bars.theme-whatsapp .topbar,
 body.frosted-bars.frosted-bars.theme-whatsapp .chat-header {
-  background: rgba(0, 128, 105, 0.78) !important;
+  background: rgba(0, 128, 105, var(--user-glass-alpha, 0.34)) !important;
 }
 
 body.frosted-bars.frosted-bars .settings-card,
@@ -2410,42 +2519,34 @@ body.frosted-bars.frosted-bars .chat-context-menu,
 body.frosted-bars.frosted-bars .chat-more-menu,
 body.frosted-bars.frosted-bars .msg-action-bar {
   background: var(--glass-card) !important;
-  backdrop-filter: blur(14px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
+  backdrop-filter: blur(calc(var(--glass-blur-px, 18px) * 0.85)) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur-px, 18px) * 0.85)) saturate(165%) !important;
   border-color: var(--glass-border) !important;
   box-shadow: inset 1px 1px 0 var(--glass-border), 0 8px 22px var(--glass-shadow) !important;
 }
 
-body.frosted-bars.frosted-bars .sidebar,
-body.frosted-bars.frosted-bars .workspace-panel,
-body.frosted-bars.frosted-bars .settings-page,
-body.frosted-bars.frosted-bars .details {
-  backdrop-filter: blur(12px) saturate(145%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(145%) !important;
-}
-
 body.liquid-glass.liquid-glass {
-  --lq-surface: linear-gradient(155deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
-  --lq-card: linear-gradient(155deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.14));
-  --lq-border: rgba(255, 255, 255, 0.56);
+  --lq-surface: linear-gradient(155deg, color-mix(in srgb, var(--panel, #ffffff) var(--glass-card-alpha-pct, 32%), transparent), color-mix(in srgb, var(--panel, #ffffff) calc(var(--user-glass-alpha, 0.26) * 55%), transparent));
+  --lq-card: linear-gradient(155deg, color-mix(in srgb, var(--panel, #ffffff) var(--glass-card-alpha-pct, 32%), transparent), color-mix(in srgb, var(--panel, #ffffff) calc(var(--user-glass-alpha, 0.26) * 50%), transparent));
+  --lq-border: rgba(255, 255, 255, 0.48);
   --lq-shadow: rgba(10, 24, 22, 0.18);
 }
 
 body.dark.liquid-glass.liquid-glass {
-  --lq-surface: linear-gradient(155deg, rgba(36, 50, 48, 0.56), rgba(14, 20, 19, 0.36));
-  --lq-card: linear-gradient(155deg, rgba(34, 46, 44, 0.5), rgba(16, 22, 21, 0.34));
+  --lq-surface: linear-gradient(155deg, rgba(36, 50, 48, var(--user-glass-card-alpha, 0.34)), rgba(14, 20, 19, calc(var(--user-glass-alpha, 0.26) * 0.72)));
+  --lq-card: linear-gradient(155deg, rgba(34, 46, 44, var(--user-glass-card-alpha, 0.34)), rgba(16, 22, 21, calc(var(--user-glass-alpha, 0.26) * 0.7)));
   --lq-border: rgba(255, 255, 255, 0.18);
   --lq-shadow: rgba(0, 0, 0, 0.5);
 }
 
 body.theme-discord.liquid-glass.liquid-glass {
-  --lq-surface: linear-gradient(155deg, rgba(49, 51, 56, 0.64), rgba(30, 31, 34, 0.48));
-  --lq-card: linear-gradient(155deg, rgba(56, 58, 64, 0.56), rgba(43, 45, 49, 0.42));
+  --lq-surface: linear-gradient(155deg, rgba(49, 51, 56, var(--user-glass-card-alpha, 0.36)), rgba(30, 31, 34, var(--user-glass-alpha, 0.26)));
+  --lq-card: linear-gradient(155deg, rgba(56, 58, 64, var(--user-glass-card-alpha, 0.36)), rgba(43, 45, 49, var(--user-glass-alpha, 0.26)));
 }
 
 body.theme-material.liquid-glass.liquid-glass {
-  --lq-surface: linear-gradient(155deg, rgba(220, 233, 225, 0.62), rgba(232, 242, 236, 0.38));
-  --lq-card: linear-gradient(155deg, rgba(220, 233, 225, 0.56), rgba(245, 251, 246, 0.34));
+  --lq-surface: linear-gradient(155deg, rgba(220, 233, 225, var(--user-glass-card-alpha, 0.36)), rgba(232, 242, 236, var(--user-glass-alpha, 0.24)));
+  --lq-card: linear-gradient(155deg, rgba(220, 233, 225, var(--user-glass-card-alpha, 0.34)), rgba(245, 251, 246, var(--user-glass-alpha, 0.22)));
 }
 
 body.liquid-glass.liquid-glass .topbar,
@@ -2457,17 +2558,18 @@ body.liquid-glass.liquid-glass .details-page-bar,
 body.liquid-glass.liquid-glass .modal-page-bar,
 body.liquid-glass.liquid-glass .fab-new-chat,
 body.liquid-glass.liquid-glass .streak-restore-bar,
-body.liquid-glass.liquid-glass .pinned-msg-bar {
+body.liquid-glass.liquid-glass .pinned-msg-bar,
+body.liquid-glass.liquid-glass .filter {
   background: var(--lq-surface) !important;
-  backdrop-filter: blur(11px) saturate(185%) brightness(1.06) url(#liquid-glass-filter) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(185%) !important;
+  backdrop-filter: blur(calc(var(--glass-blur-px, 18px) * 0.78)) saturate(190%) brightness(1.06) url(#liquid-glass-filter) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur-px, 18px)) saturate(190%) !important;
   border-color: var(--lq-border) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.68), inset 0 -1px 1px rgba(255, 255, 255, 0.18), inset 1px 0 2px rgba(255, 255, 255, 0.3), 0 10px 28px var(--lq-shadow) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.62), inset 0 -1px 1px rgba(255, 255, 255, 0.16), inset 1px 0 2px rgba(255, 255, 255, 0.28), 0 10px 28px var(--lq-shadow) !important;
 }
 
 body.liquid-glass.liquid-glass.theme-whatsapp .topbar,
 body.liquid-glass.liquid-glass.theme-whatsapp .chat-header {
-  background: linear-gradient(155deg, rgba(0, 128, 105, 0.84), rgba(0, 102, 84, 0.72)) !important;
+  background: linear-gradient(155deg, rgba(0, 128, 105, var(--user-glass-card-alpha, 0.42)), rgba(0, 102, 84, var(--user-glass-alpha, 0.3))) !important;
 }
 
 body.liquid-glass.liquid-glass .settings-card,
@@ -2480,10 +2582,10 @@ body.liquid-glass.liquid-glass .chat-context-menu,
 body.liquid-glass.liquid-glass .chat-more-menu,
 body.liquid-glass.liquid-glass .msg-action-bar {
   background: var(--lq-card) !important;
-  backdrop-filter: blur(10px) saturate(180%) url(#liquid-glass-filter) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(180%) !important;
+  backdrop-filter: blur(calc(var(--glass-blur-px, 18px) * 0.72)) saturate(185%) url(#liquid-glass-filter) !important;
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur-px, 18px) * 0.78)) saturate(185%) !important;
   border-color: var(--lq-border) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.56), inset 0 -1px 1px rgba(255, 255, 255, 0.14), 0 10px 26px var(--lq-shadow) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.52), inset 0 -1px 1px rgba(255, 255, 255, 0.14), 0 10px 26px var(--lq-shadow) !important;
 }
 
 /* =====================================================================

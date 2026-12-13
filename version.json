@@ -1,6 +1,6 @@
 {
-  "version": "2026.11.27.55",
+  "version": "2026.11.27.56",
   "minNativeVersion": "2026.11.27.55",
-  "requiresApk": true,
+  "requiresApk": false,
   "notes": "Server-synced streak restores & Streak Menu, 11 PM cold-streak reminders, Direct Share for images, Notification sound channel & native Android Toasts, full-page modals, refreshed Frosted/Liquid Glass, and Developer Options."
 }
