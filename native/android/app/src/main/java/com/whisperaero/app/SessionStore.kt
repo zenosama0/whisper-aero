@@ -11,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -94,6 +95,8 @@ object SessionStore {
                             put("avatar", item.optString("avatar", ""))
                             put("avatarPath", item.optString("avatarPath", ""))
                             put("muted", item.optBoolean("muted", false))
+                            put("streakCount", item.optInt("streakCount", 0))
+                            put("streakLitDay", item.optString("streakLitDay", ""))
                         },
                     )
                 }
@@ -403,6 +406,119 @@ object SessionStore {
     }
 
     fun getFirstChatId(context: Context): String? = getFirstChat(context)?.first
+
+    fun getUnlitStreakChats(context: Context, todayKey: String): List<Triple<String, String, Int>> {
+        val result = mutableListOf<Triple<String, String, Int>>()
+        synchronized(lock) {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHATS, null)
+                ?: return result
+            try {
+                val obj = JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val item = obj.optJSONObject(id) ?: continue
+                    val muted = item.optBoolean("muted", false)
+                    val count = item.optInt("streakCount", 0)
+                    val litDay = item.optString("streakLitDay", "")
+                    val name = item.optString("name", "Whisper").ifBlank { "Whisper" }
+                    if (!muted && count >= 3 && litDay != todayKey) {
+                        result.add(Triple(id, name, count))
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return result
+    }
+
+    fun getAllNonMutedChatIds(context: Context): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
+        synchronized(lock) {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHATS, null)
+                ?: return result
+            try {
+                val obj = JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val item = obj.optJSONObject(id) ?: continue
+                    if (item.optBoolean("muted", false)) continue
+                    val name = item.optString("name", "Whisper").ifBlank { "Whisper" }
+                    result.add(id to name)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return result
+    }
+
+    fun encodeSharedImageUris(context: Context, uris: List<Uri>): String {
+        val out = JSONArray()
+        val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+        for ((idx, uri) in uris.take(8).withIndex()) {
+            var tmp: File? = null
+            try {
+                tmp = File(sharedDir, "share-${System.currentTimeMillis()}-$idx.tmp")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                } ?: continue
+                if (!tmp.exists() || tmp.length() <= 0L) continue
+
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(tmp.absolutePath, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) continue
+
+                var sampleSize = 1
+                val maxDim = max(bounds.outWidth, bounds.outHeight)
+                while (maxDim / sampleSize > 1600) {
+                    sampleSize *= 2
+                }
+                var bmp = BitmapFactory.decodeFile(
+                    tmp.absolutePath,
+                    BitmapFactory.Options().apply { inSampleSize = sampleSize },
+                ) ?: continue
+
+                val matrix = Matrix()
+                val orientation = try {
+                    ExifInterface(tmp.absolutePath).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL,
+                    )
+                } catch (_: Exception) {
+                    ExifInterface.ORIENTATION_NORMAL
+                }
+                when (orientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                    ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                    ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                }
+                if (!matrix.isIdentity) {
+                    val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+                    if (rotated !== bmp) {
+                        bmp.recycle()
+                        bmp = rotated
+                    }
+                }
+                val baos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, 86, baos)
+                bmp.recycle()
+                val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                out.put(
+                    JSONObject()
+                        .put("base64", b64)
+                        .put("fileName", "shared-${idx + 1}.jpg")
+                        .put("mimeType", "image/jpeg"),
+                )
+            } catch (_: Exception) {
+            } finally {
+                runCatching { tmp?.delete() }
+            }
+        }
+        return out.toString()
+    }
 
     fun resolveFreshAvatarUrl(context: Context, client: OkHttpClient, avatarPath: String): String? {
         val clean = avatarPath.trim().trimStart('/')

@@ -1,5 +1,5 @@
-import { supabase } from './config.js?v=54';
-import { touchLastSeen } from './api.js?v=54';
+import { supabase } from './config.js?v=55';
+import { touchLastSeen } from './api.js?v=55';
 
 let dbChannel = null;
 let presenceChannel = null;
@@ -34,6 +34,9 @@ export function startRealtime(userId, handlers) {
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'user_e2ee_keys' }, (payload) => {
       handlers.onE2eeKeyEvent?.(payload);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_streak_restores' }, (payload) => {
+      handlers.onStreakRestoreEvent?.(payload);
     })
     .subscribe();
 
@@ -89,6 +92,13 @@ export function sendTypingSignal(conversationId, userId, isTyping = true) {
     event: 'typing',
     payload: { userId, isTyping, ts: now },
   }).catch(() => {});
+}
+
+export function getRealtimeStatus() {
+  return {
+    dbConnected: dbChannel?.state === 'joined',
+    presenceConnected: presenceChannel?.state === 'joined',
+  };
 }
 
 export function stopRealtime() {

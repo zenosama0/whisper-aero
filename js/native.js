@@ -221,16 +221,38 @@ export function openNativeChatBubble(chat) {
 export function pushNativeChatShortcuts(chats) {
   try {
     if (isNativeAndroid() && typeof window.WhisperNative.pushChatShortcuts === 'function') {
-      const top = (chats || []).slice(0, 6).map((c) => ({
-        id: c.id,
-        name: c.name || 'Whisper',
-        avatar: c.avatar || '',
-      }));
-      window.WhisperNative.pushChatShortcuts(JSON.stringify(top));
+      const ranked = [...(chats || [])]
+        .filter((c) => c?.id && !c.isImported)
+        .map((c, idx) => {
+          const msgCount = Number(c.totalMessages) || 0;
+          const favBonus = c.favorite ? 25 : 0;
+          const recencyBonus = Math.max(0, 20 - idx * 2);
+          return { c, score: msgCount * 10 + favBonus + recencyBonus };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5)
+        .map(({ c }) => ({
+          id: c.id,
+          name: c.name || 'Whisper',
+          avatar: c.avatar || '',
+        }));
+      window.WhisperNative.pushChatShortcuts(JSON.stringify(ranked));
     }
   } catch {
     // Ignore
   }
+}
+
+export function triggerNativeStreakReminderTest() {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.testStreakReminder === 'function') {
+      window.WhisperNative.testStreakReminder();
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
 }
 
 export function setNativeBackgroundSync(enabled) {

@@ -465,6 +465,16 @@ class BubbleActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun showToast(message: String?) {
+            NotificationHelper.showNativeToast(this@BubbleActivity, message ?: "")
+        }
+
+        @JavascriptInterface
+        fun playNotificationSound() {
+            NotificationHelper.playInAppNotificationSound(this@BubbleActivity)
+        }
+
+        @JavascriptInterface
         fun consumePendingCameraPhoto() {
             deliverPendingCameraPhotoIfAny()
         }

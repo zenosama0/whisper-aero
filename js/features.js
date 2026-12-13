@@ -1,4 +1,4 @@
-import { $, closeModal, esc, formatTime, openModal, showToast } from './utils.js?v=54';
+import { $, closeModal, esc, formatTime, openModal, showToast } from './utils.js?v=55';
 
 const PINNED_CHATS_KEY = 'whisper-pinned-chats-v1';
 const ARCHIVED_CHATS_KEY = 'whisper-archived-chats-v1';
@@ -141,7 +141,7 @@ export function openStarredMessagesModal(onJumpToChat) {
       <div class="modal-actions">
         <button type="button" class="primary-btn" id="starred-close-btn">Done</button>
       </div>
-    `);
+    `, { mode: 'page', title: 'Starred messages' });
     $('#starred-close-btn').onclick = () => closeModal();
     document.querySelectorAll('[data-star-jump]').forEach((btn) => {
       btn.onclick = () => {
@@ -241,7 +241,7 @@ export function openFoldersManagerModal(chats, onChanged) {
       <div class="modal-actions">
         <button type="button" class="primary-btn" id="folders-done-btn">Done</button>
       </div>
-    `);
+    `, { mode: 'page', title: 'Chat folders' });
     $('#add-folder-btn').onclick = () => {
       const name = ($('#new-folder-name').value || '').trim().slice(0, 24);
       if (!name) return;

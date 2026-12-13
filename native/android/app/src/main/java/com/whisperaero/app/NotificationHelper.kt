@@ -20,6 +20,9 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -42,16 +45,26 @@ data class BufferedMsgLine(
 )
 
 object NotificationHelper {
-    const val CHANNEL_MESSAGES = "whisper_messages_v2"
+    const val CHANNEL_MESSAGES = "whisper_messages_v3"
     private const val LEGACY_CHANNEL_MESSAGES = "whisper_messages"
-    const val CHANNEL_CALLS = "whisper_calls"
+    private const val LEGACY_CHANNEL_MESSAGES_V2 = "whisper_messages_v2"
+    const val CHANNEL_CALLS = "whisper_calls_v2"
+    private const val LEGACY_CHANNEL_CALLS = "whisper_calls"
     const val CHANNEL_CALLS_ALARM = "whisper_calls_alarm_v2"
     const val CHANNEL_SERVICE = "whisper_service"
     const val SERVICE_NOTIF_ID = 7001
     private const val CALL_NOTIF_OFFSET = 44000
+    private const val COLD_STREAK_NOTIF_ID = 7911
+    const val DIRECT_SHARE_CATEGORY = "com.whisperaero.app.category.DIRECT_SHARE"
 
     const val EXTRA_CHAT_ID = "conversationId"
     const val KEY_REPLY_TEXT = "key_reply_text"
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile
+    private var activeToast: Toast? = null
+    @Volatile
+    private var lastSoundAtMs: Long = 0L
 
     private val chatHistory = ConcurrentHashMap<String, MutableList<BufferedMsgLine>>()
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
@@ -68,10 +81,18 @@ object NotificationHelper {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        try {
-            nm.deleteNotificationChannel(LEGACY_CHANNEL_MESSAGES)
-        } catch (_: Exception) {
+        for (legacyId in listOf(LEGACY_CHANNEL_MESSAGES, LEGACY_CHANNEL_MESSAGES_V2, LEGACY_CHANNEL_CALLS)) {
+            try {
+                nm.deleteNotificationChannel(legacyId)
+            } catch (_: Exception) {
+            }
         }
+
+        val notifUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val notifAudioAttr = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
 
         val messages = NotificationChannel(
             CHANNEL_MESSAGES,
@@ -80,6 +101,7 @@ object NotificationHelper {
         ).apply {
             description = "Incoming Whisper messages and floating chat bubbles"
             enableVibration(true)
+            if (notifUri != null) setSound(notifUri, notifAudioAttr)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 setAllowBubbles(true)
             }
@@ -92,6 +114,7 @@ object NotificationHelper {
         ).apply {
             description = "Incoming Whisper call notifications"
             enableVibration(true)
+            if (notifUri != null) setSound(notifUri, notifAudioAttr)
         }
 
         val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -200,7 +223,9 @@ object NotificationHelper {
                         ShortcutInfoCompat.Builder(context, "chat_$id")
                             .setShortLabel(name)
                             .setLongLabel(name)
+                            .setRank(i)
                             .setLongLived(true)
+                            .setCategories(setOf(DIRECT_SHARE_CATEGORY))
                             .setIcon(adaptiveIcon)
                             .setPerson(person)
                             .setLocusId(LocusIdCompat("chat_$id"))
@@ -209,7 +234,10 @@ object NotificationHelper {
                     )
                 }
                 if (shortcuts.isNotEmpty()) {
-                    ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts)
+                    ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+                    shortcuts.forEach { sc ->
+                        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, sc) }
+                    }
                 }
             } catch (_: Exception) {
             }
@@ -687,6 +715,88 @@ object NotificationHelper {
             Bitmap.createBitmap(src, x, y, side, side)
         }
         return Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)
+    }
+
+    fun showNativeToast(context: Context, message: String) {
+        val clean = message.trim()
+        if (clean.isEmpty()) return
+        mainHandler.post {
+            runCatching {
+                activeToast?.cancel()
+                val t = Toast.makeText(context.applicationContext, clean, Toast.LENGTH_SHORT)
+                activeToast = t
+                t.show()
+            }
+        }
+    }
+
+    fun playInAppNotificationSound(context: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastSoundAtMs < 1200L) return
+        lastSoundAtMs = now
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (am != null && am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
+            val ringtone = RingtoneManager.getRingtone(context.applicationContext, uri) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ringtone.audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                ringtone.streamType = AudioManager.STREAM_NOTIFICATION
+            }
+            ringtone.play()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun showColdStreakReminder(context: Context, unlitChats: List<Triple<String, String, Int>>) {
+        if (unlitChats.isEmpty()) return
+        ensureChannels(context)
+        if (!isPermissionGranted(context)) return
+
+        val first = unlitChats.first()
+        val title = if (unlitChats.size == 1) {
+            "1 hour left on your ${first.third}-day streak"
+        } else {
+            "1 hour left to keep ${unlitChats.size} streaks alive"
+        }
+        val body = if (unlitChats.size == 1) {
+            "Send a message to ${first.second} before midnight or you'll need a streak restore."
+        } else {
+            val names = unlitChats.take(4).joinToString(", ") { "${it.second} (${it.third}d)" }
+            "Unlit today: $names. Message before midnight."
+        }
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (unlitChats.size == 1 && first.first.isNotBlank()) {
+                putExtra(EXTRA_CHAT_ID, first.first)
+            }
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            COLD_STREAK_NOTIF_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notif = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(COLD_STREAK_NOTIF_ID, notif)
+        }
     }
 
     private fun toSquareAdaptiveBitmap(src: Bitmap): Bitmap = centerCropSquare(src, 192)

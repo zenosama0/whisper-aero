@@ -1,19 +1,19 @@
-import { config, supabase } from './config.js?v=54';
+import { config, supabase } from './config.js?v=55';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=54';
+} from './e2ee.js?v=55';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=54';
-import { downloadNativeFile } from './native.js?v=54';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=54';
+} from './state.js?v=55';
+import { downloadNativeFile } from './native.js?v=55';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=55';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -25,7 +25,11 @@ function localDateKey(dateOrIso, offsetDays = 0) {
   return `${y}-${m}-${day}`;
 }
 
-export function computeStreakFromMaskMap(maskMap, nowDate = new Date(), { convId = null, restoredDays = null } = {}) {
+export function computeStreakFromMaskMap(
+  maskMap,
+  nowDate = new Date(),
+  { convId = null, restoredDays = null, restoresUsed = null } = {},
+) {
   const mergedMap = { ...(maskMap && typeof maskMap === 'object' ? maskMap : {}) };
   const extraDays = Array.isArray(restoredDays)
     ? restoredDays
@@ -84,7 +88,9 @@ export function computeStreakFromMaskMap(maskMap, nowDate = new Date(), { convId
     && brokenStreak.gapDays.length <= 3
     && brokenStreak.lastGapOffset >= -3,
   );
-  const restoresLeft = convId ? getRestoresLeftThisMonth(convId, nowDate) : MAX_MONTHLY_STREAK_RESTORES;
+  const restoresLeft = typeof restoresUsed === 'number' && !Number.isNaN(restoresUsed)
+    ? Math.max(0, MAX_MONTHLY_STREAK_RESTORES - restoresUsed)
+    : (convId ? getRestoresLeftThisMonth(convId, nowDate) : MAX_MONTHLY_STREAK_RESTORES);
 
   return {
     count: streak,
@@ -123,7 +129,29 @@ export function recordStreakActivity(chat, senderId, createdAt, myUserId) {
   }
   const bit = senderId === myUserId ? 1 : 2;
   chat.streakDayMask[k] = (Number(chat.streakDayMask[k]) || 0) | bit;
-  chat.streak = computeStreakFromMaskMap(chat.streakDayMask, new Date(), { convId: chat.id });
+  chat.streak = computeStreakFromMaskMap(chat.streakDayMask, new Date(), {
+    convId: chat.id,
+    restoresUsed: typeof chat.restoresUsedThisMonth === 'number' ? chat.restoresUsedThisMonth : null,
+  });
+}
+
+export async function restoreConversationStreak(convId, gapDays, nowDate = new Date()) {
+  requireConversationId(convId);
+  const days = Array.isArray(gapDays) ? gapDays.filter(Boolean).slice(0, 3) : [];
+  if (!days.length) throw new Error('No missed days to restore.');
+  const d = nowDate instanceof Date ? nowDate : new Date(nowDate);
+  const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const { data, error } = await supabase.rpc('restore_conversation_streak', {
+    conv_id: convId,
+    gap_days_in: days,
+    month_key_in: monthKey,
+  });
+  if (error) throw error;
+  return {
+    ok: Boolean(data?.ok ?? true),
+    restoresUsed: Number(data?.restores_used ?? 0),
+    restoresLeft: Number(data?.restores_left ?? 0),
+  };
 }
 
 function requireConversationId(value) {
@@ -401,8 +429,10 @@ export async function loadInboxSummary(userId) {
       }
     }
 
-    const tzOffsetMinutes = -new Date().getTimezoneOffset();
-    const [{ data: recentRows, error: msgError }, streakRpcRes] = await Promise.all([
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const tzOffsetMinutes = -now.getTimezoneOffset();
+    const [{ data: recentRows, error: msgError }, streakRpcRes, streakMetaRes] = await Promise.all([
       supabase
         .from('messages')
         .select('id,conversation_id,sender_id,body,attachment_id,deleted_at,created_at')
@@ -415,8 +445,25 @@ export async function loadInboxSummary(userId) {
           tz_offset_minutes: tzOffsetMinutes,
         }),
       ).catch(() => ({ data: null, error: true })),
+      Promise.resolve(
+        supabase.rpc('get_conversation_streak_meta', {
+          conv_ids: conversationIds,
+          month_key_in: currentMonthKey,
+        }),
+      ).catch(() => ({ data: null, error: true })),
     ]);
     if (msgError) throw msgError;
+
+    const streakMetaByConv = new Map();
+    if (!streakMetaRes?.error && Array.isArray(streakMetaRes?.data)) {
+      for (const sm of streakMetaRes.data) {
+        if (!sm?.conversation_id) continue;
+        streakMetaByConv.set(sm.conversation_id, {
+          restoresUsed: Number(sm.restores_used || 0),
+          totalMessages: Number(sm.total_messages || 0),
+        });
+      }
+    }
 
     const streakMaskByConv = new Map();
     if (!streakRpcRes?.error && Array.isArray(streakRpcRes?.data)) {
@@ -503,7 +550,9 @@ export async function loadInboxSummary(userId) {
             .filter(Boolean);
           const groupTitle = String(meta.title || 'Group chat').trim() || 'Group chat';
           const maskMap = streakMaskByConv.get(convId) || {};
-          const streakRes = computeStreakFromMaskMap(maskMap, new Date(), { convId });
+          const metaStats = streakMetaByConv.get(convId) || null;
+          const restoresUsed = metaStats ? metaStats.restoresUsed : null;
+          const streakRes = computeStreakFromMaskMap(maskMap, now, { convId, restoresUsed });
           return {
             id: convId,
             isGroup: true,
@@ -525,6 +574,8 @@ export async function loadInboxSummary(userId) {
             favorite: Boolean(own?.is_favorite),
             muted: Boolean(own?.is_muted),
             unread: unreadByConv.get(convId) || 0,
+            totalMessages: metaStats ? metaStats.totalMessages : 0,
+            restoresUsedThisMonth: typeof restoresUsed === 'number' ? restoresUsed : undefined,
             streak: streakRes,
             streakDayMask: maskMap,
             latestMessage: latestByConv.get(convId) || null,
@@ -540,7 +591,9 @@ export async function loadInboxSummary(userId) {
         const peer = peerMap.get(row.user_id);
         if (!peer) return null;
         const maskMap = streakMaskByConv.get(convId) || {};
-        const streakRes = computeStreakFromMaskMap(maskMap, new Date(), { convId });
+        const metaStats = streakMetaByConv.get(convId) || null;
+        const restoresUsed = metaStats ? metaStats.restoresUsed : null;
+        const streakRes = computeStreakFromMaskMap(maskMap, now, { convId, restoresUsed });
         return {
           id: convId,
           isGroup: false,
@@ -562,6 +615,8 @@ export async function loadInboxSummary(userId) {
           favorite: Boolean(own?.is_favorite),
           muted: Boolean(own?.is_muted),
           unread: unreadByConv.get(convId) || 0,
+          totalMessages: metaStats ? metaStats.totalMessages : 0,
+          restoresUsedThisMonth: typeof restoresUsed === 'number' ? restoresUsed : undefined,
           streak: streakRes,
           streakDayMask: maskMap,
           latestMessage: latestByConv.get(convId) || null,

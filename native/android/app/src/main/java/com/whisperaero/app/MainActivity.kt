@@ -69,6 +69,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingWebPermRequest: PermissionRequest? = null
     private var pendingChatFromIntent: String? = null
     private var pendingSharedText: String? = null
+    private var pendingSharedImageUris: List<Uri>? = null
+    private var pendingSharedChatId: String? = null
     private var pendingInstallApkPath: String? = null
     @Volatile
     private var isDownloadingUpdate: Boolean = false
@@ -185,6 +187,11 @@ class MainActivity : AppCompatActivity() {
             if (!camChat.isNullOrBlank()) pendingChatFromIntent = camChat
         }
         pendingSharedText = extractSharedText(intent)
+        val sharedImgs = extractSharedImageUris(intent)
+        if (sharedImgs.isNotEmpty()) {
+            pendingSharedImageUris = sharedImgs
+            pendingSharedChatId = pendingChatFromIntent
+        }
 
         val initialDark = getSharedPreferences("whisper_ui_prefs", MODE_PRIVATE).getBoolean("is_dark", false)
         val initialBg = Color.parseColor(if (initialDark) "#202B29" else "#EEF6F8")
@@ -294,6 +301,7 @@ class MainActivity : AppCompatActivity() {
                     pendingSharedText = null
                     deliverSharedText(shared)
                 }
+                deliverPendingSharedImagesIfAny()
                 deliverPendingCameraPhotoIfAny()
                 notifyCapabilitiesChanged()
             }
@@ -468,6 +476,7 @@ class MainActivity : AppCompatActivity() {
         }
         WhisperSyncService.syncState(this)
         WhisperSyncWorker.schedule(this)
+        StreakReminderReceiver.scheduleNext11Pm(this)
         pendingChatFromIntent?.let { if (it.isNotBlank()) NotificationHelper.clearIncomingCall(this, it) }
         syncFcmIfConfigured()
     }
@@ -490,6 +499,12 @@ class MainActivity : AppCompatActivity() {
         val shared = extractSharedText(intent)
         if (!shared.isNullOrBlank()) {
             deliverSharedText(shared)
+        }
+        val sharedImgs = extractSharedImageUris(intent)
+        if (sharedImgs.isNotEmpty()) {
+            pendingSharedImageUris = sharedImgs
+            pendingSharedChatId = chatId
+            deliverPendingSharedImagesIfAny()
         }
     }
 
@@ -538,6 +553,11 @@ class MainActivity : AppCompatActivity() {
         if (intent == null) return null
         val fromExtra = intent.getStringExtra(NotificationHelper.EXTRA_CHAT_ID)
         if (!fromExtra.isNullOrBlank()) return fromExtra
+        val shortcutId = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+            ?: intent.getStringExtra("android.intent.extra.shortcut.ID")
+        if (!shortcutId.isNullOrBlank()) {
+            return shortcutId.removePrefix("chat_")
+        }
         return intent.data?.getQueryParameter("chat")
     }
 
@@ -545,6 +565,68 @@ class MainActivity : AppCompatActivity() {
         if (intent?.action != Intent.ACTION_SEND) return null
         if (intent.type != "text/plain") return null
         return intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun extractSharedImageUris(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        val action = intent.action ?: return emptyList()
+        val type = intent.type?.lowercase().orEmpty()
+        if (!type.startsWith("image/")) return emptyList()
+        val list = mutableListOf<Uri>()
+        if (action == Intent.ACTION_SEND) {
+            @Suppress("DEPRECATION")
+            val single = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (single != null) list.add(single)
+        } else if (action == Intent.ACTION_SEND_MULTIPLE) {
+            @Suppress("DEPRECATION")
+            val multi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+            }
+            if (multi != null) list.addAll(multi)
+        }
+        if (list.isEmpty()) {
+            val clip = intent.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i)?.uri?.let { list.add(it) }
+                }
+            }
+        }
+        return list.distinct()
+    }
+
+    private fun deliverPendingSharedImagesIfAny() {
+        val uris = pendingSharedImageUris ?: return
+        if (uris.isEmpty() || !::webView.isInitialized) return
+        val targetChat = pendingSharedChatId.orEmpty()
+        runOnUiThread {
+            if (!::webView.isInitialized) return@runOnUiThread
+            webView.evaluateJavascript("typeof window.WhisperReceiveSharedMedia === 'function'") { ready ->
+                if (ready != "true") return@evaluateJavascript
+                pendingSharedImageUris = null
+                pendingSharedChatId = null
+                Thread {
+                    val json = SessionStore.encodeSharedImageUris(this@MainActivity, uris)
+                    if (json == "[]" || json.isBlank()) return@Thread
+                    val qJson = JSONObject.quote(json)
+                    val qChat = JSONObject.quote(targetChat)
+                    runOnUiThread {
+                        if (::webView.isInitialized) {
+                            webView.evaluateJavascript(
+                                "if(typeof window.WhisperReceiveSharedMedia==='function') window.WhisperReceiveSharedMedia($qJson,$qChat);",
+                                null,
+                            )
+                        }
+                    }
+                }.start()
+            }
+        }
     }
 
     private fun openChatInWeb(chatId: String) {
@@ -959,8 +1041,26 @@ class MainActivity : AppCompatActivity() {
             if (json.isNullOrBlank()) return
             SessionStore.saveFromJson(this@MainActivity, json)
             WhisperSyncService.syncState(this@MainActivity)
+            StreakReminderReceiver.scheduleNext11Pm(this@MainActivity)
             syncFcmIfConfigured()
             Thread { SessionStore.syncFcmTokenToServer(this@MainActivity, http) }.start()
+        }
+
+        @JavascriptInterface
+        fun showToast(message: String?) {
+            NotificationHelper.showNativeToast(this@MainActivity, message ?: "")
+        }
+
+        @JavascriptInterface
+        fun playNotificationSound() {
+            NotificationHelper.playInAppNotificationSound(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun testStreakReminder() {
+            Thread {
+                StreakReminderReceiver.runCheckAsync(this@MainActivity, forceTest = true)
+            }.start()
         }
 
         @JavascriptInterface

@@ -424,6 +424,41 @@ export function applyStreakRestore(convId, gapDays, nowDate = new Date()) {
   return { ok: true, restoresLeft: Math.max(0, MAX_MONTHLY_STREAK_RESTORES - nextUsed[mKey]) };
 }
 
+const DEV_OPTIONS_KEY = 'whisper-dev-options-v1';
+const DEFAULT_DEV_OPTIONS = {
+  enabled: false,
+  previewStreakPet: false,
+  showInspector: false,
+};
+
+function loadDevOptions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DEV_OPTIONS_KEY) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return {
+        enabled: Boolean(raw.enabled),
+        previewStreakPet: Boolean(raw.previewStreakPet),
+        showInspector: Boolean(raw.showInspector),
+      };
+    }
+  } catch {
+    // ignore malformed dev options
+  }
+  return { ...DEFAULT_DEV_OPTIONS };
+}
+
+export function setDevOption(key, value) {
+  if (!state.devOptions) state.devOptions = loadDevOptions();
+  if (!(key in DEFAULT_DEV_OPTIONS)) return state.devOptions;
+  state.devOptions[key] = Boolean(value);
+  try {
+    localStorage.setItem(DEV_OPTIONS_KEY, JSON.stringify(state.devOptions));
+  } catch {
+    // ignore quota errors
+  }
+  return state.devOptions;
+}
+
 export const state = {
   user: {
     id: null,
@@ -448,6 +483,7 @@ export const state = {
   soundEnabled: savedSound,
   frostedGlass: savedFrosted,
   liquidGlass: savedLiquid,
+  devOptions: loadDevOptions(),
   featureFlags: loadSavedFeatureFlags(),
   customThemes: loadSavedCustomThemes(),
   reactionPalette: loadSavedReactionPalette(),

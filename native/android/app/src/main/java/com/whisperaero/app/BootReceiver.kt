@@ -12,6 +12,7 @@ class BootReceiver : BroadcastReceiver() {
             WhisperSyncService.syncState(context)
             WhisperSyncWorker.schedule(context)
             WhisperSyncWorker.enqueueNow(context)
+            StreakReminderReceiver.scheduleNext11Pm(context)
         }
     }
 }

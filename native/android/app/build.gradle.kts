@@ -11,8 +11,8 @@ android {
         applicationId = "com.whisperaero.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 48)
-        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.48")
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 55)
+        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.55")
     }
 
     signingConfigs {
@@ -51,6 +51,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.sharetarget:sharetarget:1.2.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")

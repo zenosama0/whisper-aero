@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=54';
+import * as api from '../api.js?v=55';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=54';
-import { searchEmojis } from '../emoji.js?v=54';
+} from '../e2ee.js?v=55';
+import { searchEmojis } from '../emoji.js?v=55';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=54';
+} from '../native.js?v=55';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -37,6 +37,7 @@ import {
   saveCustomTheme,
   setChatTheme,
   setDoubleTapEmoji,
+  setDevOption,
   setFeatureFlag,
   setFriendNickname,
   setFrostedGlass,
@@ -44,16 +45,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=54';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=54';
+} from '../state.js?v=55';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=55';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=54';
-import { renderChats, selectChat } from './chat.js?v=54';
+} from '../features.js?v=55';
+import { renderChats, selectChat } from './chat.js?v=55';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -527,7 +528,7 @@ export function openProfileModal(onProfileUpdated) {
       <button class="secondary-btn" value="cancel">Cancel</button>
       <button class="primary-btn" type="button" id="save-profile">Save changes</button>
     </div>
-  `);
+  `, { mode: 'page', title: 'Your profile' });
 
   $('#profile-avatar-preview')?.addEventListener('click', () => {
     openAvatarLightbox(previewObjectUrl ? { ...state.user, avatar: previewObjectUrl } : state.user);
@@ -617,6 +618,105 @@ export function openNicknameModal(chat, onUpdated) {
   };
 }
 
+export function openStreakMenuModal(chat, { onRestore } = {}) {
+  if (!chat) return;
+  const st = chat.streak || { count: 0, lit: false, hasFreeze: false, canRestore: false, brokenCount: 0, restoresLeft: 3, restoresMax: 3 };
+  const count = Number(st.count || 0);
+  const canRestore = Boolean(st.canRestore && Number(st.brokenCount) >= 3);
+  const displayCount = canRestore ? Number(st.brokenCount) : count;
+  const restoresLeft = Number(st.restoresLeft ?? 3);
+  const restoresMax = Number(st.restoresMax || 3);
+  const totalMsgs = Number(chat.totalMessages || chat.messages?.length || 0);
+  const petUnlocked = count >= 5 || Boolean(state.devOptions?.enabled && state.devOptions?.previewStreakPet);
+  const petProgress = Math.min(5, count);
+  const titleName = getDisplayName(chat);
+
+  const statusText = canRestore
+    ? `Your ${displayCount}-day streak ended. Restore it before the window closes.`
+    : count >= 3
+      ? (st.lit ? 'Lit today. Next day resets at midnight.' : 'Cold today. Send a message before midnight to keep it lit.')
+      : `Exchange messages on ${Math.max(0, 3 - count)} more day${3 - count === 1 ? '' : 's'} to unlock this streak.`;
+
+  const petHtml = petUnlocked
+    ? `
+      <div class="streak-pet-card is-unlocked">
+        <div class="streak-pet-art" aria-hidden="true">
+          <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="34" r="22" fill="#ffe6cf"/>
+            <path d="M32 10c4 9-3 14-6 18-4 5-6 9-6 14a12 12 0 0 0 24 0c0-7-4-12-8-16-1 3-3 5-5 6 2-5 2-13 1-22Z" fill="#ff7a2f"/>
+            <circle cx="27" cy="39" r="2.5" fill="#231814"/>
+            <circle cx="37" cy="39" r="2.5" fill="#231814"/>
+            <path d="M29 44c1.8 1.6 4.2 1.6 6 0" stroke="#231814" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="46" cy="18" r="3" fill="#ffb84d"/>
+          </svg>
+        </div>
+        <div class="streak-pet-meta">
+          <strong>Ember Sprite · Stage 1</strong>
+          <small>${count >= 5 ? 'Unlocked at 5-day streak.' : 'Developer preview active.'} Co-op care and synced actions are coming in the next update.</small>
+        </div>
+      </div>
+    `
+    : `
+      <div class="streak-pet-card">
+        <div class="streak-pet-meta">
+          <strong>Shared streak pet</strong>
+          <small>Unlocks at a 5-day streak (${petProgress} / 5 days).</small>
+          <div class="streak-pet-progress"><span style="width:${Math.round((petProgress / 5) * 100)}%"></span></div>
+        </div>
+      </div>
+    `;
+
+  openModal(`
+    <p class="streak-menu-chat-label">${esc(titleName)}</p>
+    <div class="streak-menu-hero ${st.lit ? 'is-lit' : (canRestore ? 'is-restorable' : 'is-dim')}">
+      <div class="streak-hero-flame" aria-hidden="true">
+        <svg width="40" height="40" viewBox="0 0 24 24">
+          <path class="streak-flame-outer" d="M12.3 2c.5 3.1-1.3 5.2-2.8 7-1.7 2-3.2 3.9-3.2 6.7a5.7 5.7 0 0 0 11.4 0c0-3.5-2-6.2-3.7-8.1-.5 1.5-1.5 2.4-2.6 2.9.8-2.3 1-5.4.9-8.5Z"/>
+          <path class="streak-flame-core" d="M12 10.6c-.9 1.6-2.2 2.9-2.2 4.9a2.2 2.2 0 0 0 4.4 0c0-1.9-1-3.3-2.2-4.9Z"/>
+          <circle class="streak-flame-spark" cx="16.5" cy="5.5" r="1.1"/>
+        </svg>
+      </div>
+      <div class="streak-hero-copy">
+        <strong>${displayCount} day${displayCount === 1 ? '' : 's'}</strong>
+        <small>${esc(statusText)}</small>
+        ${st.hasFreeze ? '<span class="streak-freeze-pill">Weekly freeze ready</span>' : ''}
+      </div>
+    </div>
+    <div class="streak-menu-stats">
+      <div class="streak-stat-box">
+        <small>Messages exchanged</small>
+        <strong>${totalMsgs.toLocaleString()}</strong>
+      </div>
+      <div class="streak-stat-box">
+        <small>Monthly restores</small>
+        <strong>${restoresLeft} of ${restoresMax} left</strong>
+      </div>
+    </div>
+    ${canRestore ? '<button type="button" class="primary-btn streak-menu-restore-cta" id="streak-modal-restore-btn">Restore streak now</button>' : ''}
+    ${petHtml}
+    <div class="modal-actions">
+      <button type="button" class="secondary-btn" value="cancel">Close</button>
+    </div>
+  `, { mode: 'page', title: 'Streak' });
+
+  $('#streak-modal-restore-btn')?.addEventListener('click', async () => {
+    const btn = $('#streak-modal-restore-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Restoring…';
+    }
+    try {
+      await onRestore?.();
+      closeModal();
+    } catch {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Restore streak now';
+      }
+    }
+  });
+}
+
 export function openChatThemeModal(chat, onThemeChange) {
   if (!chat?.id) return;
   const t = getEffectiveChatTheme(chat.id);
@@ -660,7 +760,7 @@ export function openChatThemeModal(chat, onThemeChange) {
       <button class="secondary-btn" type="button" id="m-theme-reset">Use global default</button>
       <button class="primary-btn" value="cancel">Done</button>
     </div>
-  `);
+  `, { mode: 'page', title: 'Chat theme' });
 
   const syncModalPreview = () => {
     const cur = getEffectiveChatTheme(chat.id);
@@ -970,11 +1070,11 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
         </div>
         <div class="settings-row">
           <span>Frosted glass<small>Frostpane blur and specular edge on bars and menus</small></span>
-          <input type="checkbox" id="frosted-toggle" ${state.frostedGlass ? 'checked' : ''}>
+          <input type="checkbox" role="switch" id="frosted-toggle" ${state.frostedGlass ? 'checked' : ''}>
         </div>
         <div class="settings-row">
           <span>Liquid glass<small>Optical refraction lens on bars and floating controls</small></span>
-          <input type="checkbox" id="liquid-glass-toggle" ${state.liquidGlass ? 'checked' : ''}>
+          <input type="checkbox" role="switch" id="liquid-glass-toggle" ${state.liquidGlass ? 'checked' : ''}>
         </div>
         <div class="settings-row">
           <span>Custom theme<small>Create or delete a custom palette</small></span>
@@ -1035,7 +1135,7 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
         ${renderPlatformExtraSettings()}
         <div class="settings-row">
           <span>Sound alerts<small>Play a tone for new messages</small></span>
-          <input type="checkbox" id="sound-toggle" ${state.soundEnabled ? 'checked' : ''}>
+          <input type="checkbox" role="switch" id="sound-toggle" ${state.soundEnabled ? 'checked' : ''}>
         </div>
       </div>
 
@@ -1088,8 +1188,8 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
                   <div class="settings-row ${live ? '' : 'flag-planned-row'}">
                     <span>${esc(flag.label)}<small>${esc(flag.description)}</small></span>
                     ${live
-                      ? `<input type="checkbox" data-feature-flag="${esc(flag.id)}" ${checked ? 'checked' : ''}>`
-                      : `<input type="checkbox" disabled aria-disabled="true" title="Planned">`
+                      ? `<input type="checkbox" role="switch" data-feature-flag="${esc(flag.id)}" ${checked ? 'checked' : ''}>`
+                      : `<input type="checkbox" role="switch" disabled aria-disabled="true" title="Planned">`
                     }
                   </div>
                 `;
@@ -1131,6 +1231,28 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           <button class="secondary-btn" type="button" id="backup-gen-btn" disabled>Generate</button>
         </div>
         <div id="backup-codes-area" class="hidden"></div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">Developer options</div>
+        <div class="settings-row">
+          <span>Enable developer options<small>Tools for testing experimental features</small></span>
+          <input type="checkbox" role="switch" id="dev-mode-toggle" ${state.devOptions?.enabled ? 'checked' : ''}>
+        </div>
+        <div id="dev-options-list" class="${state.devOptions?.enabled ? '' : 'hidden'}">
+          <div class="settings-row">
+            <span>Test 11 PM streak reminder<small>Preview the cold-streak notification now</small></span>
+            <button type="button" class="secondary-btn" id="dev-test-streak-reminder">Trigger</button>
+          </div>
+          <div class="settings-row">
+            <span>Preview 5-day streak pet<small>Show Stage 1 pet card inside any streak menu</small></span>
+            <input type="checkbox" role="switch" id="dev-preview-pet-toggle" ${state.devOptions?.previewStreakPet ? 'checked' : ''}>
+          </div>
+          <div class="settings-row">
+            <span>Realtime &amp; cache inspector<small>Show sync latency and connection status</small></span>
+            <input type="checkbox" role="switch" id="dev-inspector-toggle" ${state.devOptions?.showInspector ? 'checked' : ''}>
+          </div>
+        </div>
       </div>
 
       <div class="settings-card">
@@ -1284,6 +1406,24 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     localStorage.setItem('whisper-sound', state.soundEnabled ? 'true' : 'false');
     renderChats();
   };
+
+  const devModeToggle = $('#dev-mode-toggle', page);
+  const devList = $('#dev-options-list', page);
+  devModeToggle?.addEventListener('change', (e) => {
+    const next = setDevOption('enabled', e.target.checked);
+    devList?.classList.toggle('hidden', !next.enabled);
+    window.WhisperUpdateDevInspector?.();
+  });
+  $('#dev-preview-pet-toggle', page)?.addEventListener('change', (e) => {
+    setDevOption('previewStreakPet', e.target.checked);
+  });
+  $('#dev-inspector-toggle', page)?.addEventListener('change', (e) => {
+    setDevOption('showInspector', e.target.checked);
+    window.WhisperUpdateDevInspector?.();
+  });
+  $('#dev-test-streak-reminder', page)?.addEventListener('click', () => {
+    window.WhisperTriggerColdStreakReminderTest?.();
+  });
 
   const wirePlatformSettings = () => {
     const notifyBtn = $('#notify-enable', page);
@@ -1906,7 +2046,7 @@ export function openCustomThemeStudioModal(onSaved) {
       <button class="secondary-btn" value="cancel">Cancel</button>
       <button class="primary-btn" type="button" id="ct-save-btn">Save theme</button>
     </div>
-  `);
+  `, { mode: 'page', title: 'Custom theme' });
 
   const darkBox = $('#ct-is-dark');
   darkBox.onchange = () => {

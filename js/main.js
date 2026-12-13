@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=54';
-import * as api from './api.js?v=54';
+import { config, configured, supabase } from './config.js?v=55';
+import * as api from './api.js?v=55';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=54';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=54';
+} from './e2ee.js?v=55';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=55';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=54';
+} from './media.js?v=55';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -32,8 +32,9 @@ import {
   syncNativeSession,
   syncNativeTheme,
   triggerNativeCallAlarm,
-} from './native.js?v=54';
-import { joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=54';
+  triggerNativeStreakReminderTest,
+} from './native.js?v=55';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=55';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -48,8 +49,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=54';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=54';
+} from './features.js?v=55';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=55';
 import {
   applyStreakRestore,
   getActiveChat,
@@ -63,7 +64,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=54';
+} from './state.js?v=55';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -84,7 +85,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=54';
+} from './ui/chat.js?v=55';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -99,10 +100,11 @@ import {
   openProfileModal,
   openRequestsPage,
   openSettingsPage,
+  openStreakMenuModal,
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=54';
+} from './ui/modals.js?v=55';
 import {
   $,
   $$,
@@ -123,7 +125,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=54';
+} from './utils.js?v=55';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -138,7 +140,10 @@ let refreshPromise = null;
 let resumePromise = null;
 let lastResumeSyncAt = 0;
 let pendingSharedText = '';
+let pendingSharedFiles = null;
 let pendingNativeCameraPhoto = null;
+let lastInboxSyncMs = 0;
+let lastWebReminderDay = '';
 let availableAppUpdate = null;
 let dismissedUpdateVersion = '';
 let isExplicitSignOut = false;
@@ -241,6 +246,8 @@ function saveInboxCache(userId) {
         muted: Boolean(c.muted),
         favorite: Boolean(c.favorite),
         lastReadAt: c.lastReadAt || null,
+        totalMessages: Number(c.totalMessages) || 0,
+        restoresUsedThisMonth: typeof c.restoresUsedThisMonth === 'number' ? c.restoresUsedThisMonth : undefined,
         streak: c.streak || null,
         streakDayMask: c.streakDayMask || null,
         latestMessage: sanitizeCachedMsg(c.latestMessage),
@@ -692,6 +699,7 @@ function openChatMoreMenu(anchorEl) {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       <span>View profile</span>
     </button>
+    ${!c.isImported ? '<button type="button" data-chat-more="streak" role="menuitem"><span>🔥 Streak &amp; restores</span></button>' : ''}
     ${isFlagEnabled('starredMessages') ? '<button type="button" data-chat-more="starred" role="menuitem"><span>★ Starred messages</span></button>' : ''}
     ${isFlagEnabled('disappearingMessages') && !c.isImported ? '<button type="button" data-chat-more="disappear" role="menuitem"><span>⏱ Disappearing messages</span></button>' : ''}
     ${isFlagEnabled('scheduledMessages') && !c.isImported ? '<button type="button" data-chat-more="schedule" role="menuitem"><span>⏰ Schedule message</span></button>' : ''}
@@ -796,6 +804,8 @@ function openChatMoreMenu(anchorEl) {
         });
       } else if (action === 'profile') {
         openDetailsPanel();
+      } else if (action === 'streak') {
+        openStreakMenuModal(c, { onRestore: () => performStreakRestore(c) });
       } else if (action === 'starred') {
         openStarredMessagesModal((cid) => { if (cid) selectChat(cid); });
       } else if (action === 'disappear') {
@@ -1040,15 +1050,22 @@ async function pushNativeSession(providedSession = null) {
       refreshToken: sess.refresh_token || '',
       expiresAt: sess.expires_at || 0,
       userId: state.user.id,
-      chats: state.chats.map((c) => ({
-        id: c.id,
-        peerId: c.peerId || '',
-        name: getDisplayName(c),
-        avatar: c.avatar || '',
-        avatarThumb: c.avatarThumb || (c.peerId ? getCachedAvatarThumb(`peer:${c.peerId}`) : '') || '',
-        avatarPath: c.avatarPath || '',
-        muted: Boolean(c.muted),
-      })),
+      chats: state.chats.map((c) => {
+        const today = new Date();
+        const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        return {
+          id: c.id,
+          peerId: c.peerId || '',
+          name: getDisplayName(c),
+          avatar: c.avatar || '',
+          avatarThumb: c.avatarThumb || (c.peerId ? getCachedAvatarThumb(`peer:${c.peerId}`) : '') || '',
+          avatarPath: c.avatarPath || '',
+          muted: Boolean(c.muted),
+          streakCount: Number(c.streak?.count || 0),
+          streakLitDay: c.streak?.lit ? todayKey : '',
+          totalMessages: Number(c.totalMessages || c.messages?.length || 0),
+        };
+      }),
     });
     pushNativeChatShortcuts(state.chats);
   } catch {
@@ -1065,6 +1082,7 @@ function getRealtimeHandlers() {
     onRequestEvent: handleRequestRealtime,
     onCallInvite: handleCallInviteRealtime,
     onE2eeKeyEvent: handleE2eeKeyRealtime,
+    onStreakRestoreEvent: () => refreshInbox({ preserveActive: true }).catch(() => {}),
     onPresenceSync: (onlineIds) => {
       state.onlineUsers = onlineIds;
       renderChats();
@@ -1118,8 +1136,10 @@ async function refreshInbox({ preserveActive = true } = {}) {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     try {
+      const t0 = performance.now();
       const existingById = new Map(state.chats.map((c) => [c.id, c]));
       const data = await api.loadInboxSummary(state.user.id);
+      lastInboxSyncMs = Math.round(performance.now() - t0);
       state.chats = data.chats.map((c) => {
         const prev = existingById.get(c.id);
         return prev?.loaded
@@ -1184,7 +1204,10 @@ async function handleMessageRealtime(payload) {
 
     if (chat.loaded) upsertMessage(chat.id, msg);
     chat.latestMessage = msg;
+    if (!isDuplicate) chat.totalMessages = (Number(chat.totalMessages) || 0) + 1;
+    const prevLit = Boolean(chat.streak?.lit);
     api.recordStreakActivity(chat, msg.senderId, msg.createdAt, state.user.id);
+    if (!prevLit && chat.streak?.lit) pushNativeSession();
     if (state.activeChatId === chat.id) updatePeerHeader();
 
     if (msg.file && !msg.file.isViewOnce && (msg.file.type?.startsWith('image/') || msg.file.type?.startsWith('video/'))) {
@@ -1471,6 +1494,97 @@ async function stageAttachmentFiles(fileList) {
   }
 }
 
+async function performStreakRestore(chat) {
+  if (!chat || chat.isImported || !chat.streak?.canRestore) return;
+  const gapDays = [...(chat.streak.gapDays || [])];
+  if (!gapDays.length) return;
+
+  const prevMask = { ...(chat.streakDayMask || {}) };
+  const prevUsed = chat.restoresUsedThisMonth;
+  const prevStreak = chat.streak;
+
+  // Optimistic update
+  chat.streakDayMask = { ...prevMask };
+  for (const d of gapDays) chat.streakDayMask[d] = (Number(chat.streakDayMask[d]) || 0) | 4;
+  if (typeof prevUsed === 'number') chat.restoresUsedThisMonth = prevUsed + 1;
+  else applyStreakRestore(chat.id, gapDays);
+  chat.streak = api.computeStreakFromMaskMap(chat.streakDayMask, new Date(), {
+    convId: chat.id,
+    restoresUsed: typeof chat.restoresUsedThisMonth === 'number' ? chat.restoresUsedThisMonth : null,
+  });
+  updatePeerHeader();
+  renderChats();
+
+  try {
+    const res = await api.restoreConversationStreak(chat.id, gapDays);
+    chat.restoresUsedThisMonth = res.restoresUsed;
+    chat.streak = api.computeStreakFromMaskMap(chat.streakDayMask, new Date(), {
+      convId: chat.id,
+      restoresUsed: res.restoresUsed,
+    });
+    updatePeerHeader();
+    renderChats();
+    pushNativeSession();
+    scheduleSaveInboxCache(state.user.id);
+    showToast(`${chat.streak.count}-day streak restored (${res.restoresLeft} left this month)`);
+  } catch (error) {
+    chat.streakDayMask = prevMask;
+    chat.restoresUsedThisMonth = prevUsed;
+    chat.streak = prevStreak;
+    updatePeerHeader();
+    renderChats();
+    showToast(error.message || 'Could not restore streak');
+    throw error;
+  }
+}
+
+function updateDevInspector() {
+  let bar = $('#dev-inspector-bar');
+  const active = Boolean(state.devOptions?.enabled && state.devOptions?.showInspector);
+  if (!active) {
+    if (bar) bar.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'dev-inspector-bar';
+    bar.className = 'dev-inspector-bar';
+    document.body.append(bar);
+  }
+  const rt = getRealtimeStatus();
+  const c = getActiveChat();
+  const st = c?.streak;
+  bar.textContent = `RT:${rt.dbConnected ? 'on' : 'off'} | Sync:${lastInboxSyncMs}ms | Chats:${state.chats.length} | Streak:${st ? `${st.count}d (${st.lit ? 'lit' : 'cold'}, ${st.restoresLeft}/3)` : 'none'}`;
+}
+
+function runColdStreakReminderCheck({ forceTest = false } = {}) {
+  if (forceTest && triggerNativeStreakReminderTest()) return;
+  const now = new Date();
+  if (!forceTest && now.getHours() !== 23) return;
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (!forceTest && lastWebReminderDay === todayKey) return;
+
+  const unlit = (state.chats || []).filter((c) => !c.isImported && !c.muted && Number(c.streak?.count || 0) >= 3 && !c.streak?.lit);
+  if (!unlit.length) {
+    if (forceTest) showToast('All active streaks are already lit tonight');
+    return;
+  }
+  if (!forceTest) lastWebReminderDay = todayKey;
+  const first = unlit[0];
+  const title = unlit.length === 1
+    ? `1 hour left on your ${first.streak.count}-day streak`
+    : `1 hour left to keep ${unlit.length} streaks alive`;
+  const body = unlit.length === 1
+    ? `Send a message to ${getDisplayName(first)} before midnight or you'll need a restore.`
+    : `Unlit today: ${unlit.slice(0, 4).map((c) => `${getDisplayName(c)} (${c.streak.count}d)`).join(', ')}.`;
+  showToast(title);
+  if (!isNativeApp() && 'Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification(title, { body, tag: 'whisper-cold-streak' });
+    } catch {}
+  }
+}
+
 async function attachCapturedPhotoPayload({ file, chatId }) {
   if (!file) return;
   if (!state.user?.id || !state.chats.length) {
@@ -1617,6 +1731,11 @@ async function enterCloud(user) {
       const queuedPhoto = pendingNativeCameraPhoto;
       pendingNativeCameraPhoto = null;
       await attachCapturedPhotoPayload(queuedPhoto);
+    }
+    if (pendingSharedFiles) {
+      const queuedMedia = pendingSharedFiles;
+      pendingSharedFiles = null;
+      await attachSharedMediaFiles(queuedMedia);
     }
     consumeNativePendingCameraPhoto();
     window.WhisperReloadChatsAfterE2ee = async () => {
@@ -1818,6 +1937,11 @@ function wireEvents() {
           setChatDraft(convId, input.value);
         }
         pendingSharedText = '';
+      }
+      if (pendingSharedFiles?.files?.length && (!pendingSharedFiles.chatId || pendingSharedFiles.chatId === convId)) {
+        const staged = pendingSharedFiles.files;
+        pendingSharedFiles = null;
+        void stageAttachmentFiles(staged);
       }
     },
     onRefreshInbox: () => refreshInbox(),
@@ -2691,20 +2815,31 @@ function wireEvents() {
   $('#details-backdrop')?.addEventListener('click', () => closeDetailsPanel());
 
   document.addEventListener('click', (e) => {
+    const streakTrigger = e.target.closest('[data-streak-open]');
+    if (streakTrigger) {
+      e.stopPropagation();
+      const targetChat = getChat(streakTrigger.dataset.streakOpen) || getActiveChat();
+      if (targetChat && !targetChat.isImported) {
+        openStreakMenuModal(targetChat, { onRestore: () => performStreakRestore(targetChat) });
+      }
+      return;
+    }
     const restoreBtn = e.target.closest('.streak-restore-btn');
     if (!restoreBtn) return;
     const c = getActiveChat();
-    if (!c || c.isImported || !c.streak?.canRestore) return;
-    const res = applyStreakRestore(c.id, c.streak.gapDays);
-    if (!res.ok) {
-      showToast('No streak restores left this month');
-      return;
+    if (c) performStreakRestore(c);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const streakTrigger = e.target.closest('[data-streak-open]');
+    if (!streakTrigger) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const targetChat = getChat(streakTrigger.dataset.streakOpen) || getActiveChat();
+    if (targetChat && !targetChat.isImported) {
+      openStreakMenuModal(targetChat, { onRestore: () => performStreakRestore(targetChat) });
     }
-    c.streak = api.computeStreakFromMaskMap(c.streakDayMask, new Date(), { convId: c.id });
-    updatePeerHeader();
-    renderChats();
-    scheduleSaveInboxCache(state.user.id);
-    showToast(`${c.streak.count}-day streak restored (${res.restoresLeft} left this month)`);
   });
 
   const moreBtn = $('#more-btn');
@@ -3168,6 +3303,44 @@ function wireEvents() {
       showToast('Pick a chat to share text');
     }
   };
+  async function attachSharedMediaFiles({ files, chatId }) {
+    if (!Array.isArray(files) || !files.length) return;
+    if (!state.user?.id || !state.chats.length) {
+      pendingSharedFiles = { files, chatId };
+      return;
+    }
+    if (chatId && state.activeChatId !== chatId && getChat(chatId)) {
+      await selectChat(chatId, { allowInBubble: true });
+    }
+    if (!getActiveChat()) {
+      pendingSharedFiles = { files, chatId };
+      showToast('Pick a chat to send shared photos');
+      return;
+    }
+    await stageAttachmentFiles(files);
+  }
+  window.WhisperReceiveSharedMedia = async (itemsJson, chatId) => {
+    try {
+      const items = JSON.parse(String(itemsJson || '[]'));
+      if (!Array.isArray(items) || !items.length) return;
+      const files = [];
+      for (let idx = 0; idx < items.length; idx++) {
+        const it = items[idx];
+        if (!it?.base64) continue;
+        const bin = atob(String(it.base64));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        files.push(new File([bytes], it.fileName || `shared-${idx + 1}.jpg`, { type: it.mimeType || 'image/jpeg' }));
+      }
+      if (files.length) {
+        await attachSharedMediaFiles({ files, chatId: String(chatId || '').trim() });
+      }
+    } catch {
+      showToast('Could not load shared photos');
+    }
+  };
+  window.WhisperUpdateDevInspector = updateDevInspector;
+  window.WhisperTriggerColdStreakReminderTest = () => runColdStreakReminderCheck({ forceTest: true });
   window.WhisperHandleNativeBack = () => {
     if (document.querySelector('dialog.avatar-lightbox-dialog[open]')) {
       closeAvatarLightbox();
@@ -3241,6 +3414,11 @@ async function bootstrap() {
     showAppLockOverlay();
   }
   setInterval(flushDueScheduledMessages, 10000);
+  setInterval(() => runColdStreakReminderCheck({ forceTest: false }), 60000);
+  updateDevInspector();
+  setInterval(() => {
+    if (state.devOptions?.enabled && state.devOptions?.showInspector) updateDevInspector();
+  }, 3000);
   setInterval(() => {
     if (document.visibilityState === 'visible' && activeUserId) {
       saveProfileAndInboxSnapshot(activeUserId);

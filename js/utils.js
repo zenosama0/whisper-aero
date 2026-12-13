@@ -215,9 +215,19 @@ export function formatFileSize(bytes) {
 
 let toastTimer = 0;
 export function showToast(msg) {
+  const clean = String(msg ?? '').trim();
+  if (!clean) return;
+  if (typeof window !== 'undefined' && typeof window.WhisperNative?.showToast === 'function') {
+    try {
+      window.WhisperNative.showToast(clean);
+      return;
+    } catch {
+      // Fall back to web toast
+    }
+  }
   const el = $('#toast');
   if (!el) return;
-  el.textContent = msg;
+  el.textContent = clean;
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
@@ -253,11 +263,23 @@ export function consumePopLayer() {
   return true;
 }
 
-export function openModal(html) {
+let lastModalTrigger = null;
+
+export function openModal(html, { mode = 'compact', title = '' } = {}) {
   const modal = $('#modal');
   const body = $('#modal-body');
   if (!modal || !body) return;
-  body.innerHTML = html;
+  if (!modal.open && document.activeElement instanceof HTMLElement) {
+    lastModalTrigger = document.activeElement;
+  }
+  const isPage = mode === 'page';
+  modal.classList.toggle('modal-as-page', isPage);
+  modal.classList.toggle('modal-compact', !isPage);
+  const pageHeader = isPage
+    ? `<div class="modal-page-bar"><button type="button" class="back-btn modal-page-back" data-modal-page-back aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><span class="modal-page-title">${esc(title)}</span></div>`
+    : '';
+  body.innerHTML = `${pageHeader}${html}`;
+  body.querySelector('[data-modal-page-back]')?.addEventListener('click', () => closeModal());
   if (!modal.open) {
     pushUiLayer('modal');
     modal.showModal();
@@ -267,10 +289,23 @@ export function openModal(html) {
 export function closeModal() {
   const modal = $('#modal');
   if (modal?.open) modal.close();
+  const trigger = lastModalTrigger;
+  lastModalTrigger = null;
+  if (trigger && typeof trigger.focus === 'function' && trigger.isConnected) {
+    setTimeout(() => trigger.focus({ preventScroll: true }), 10);
+  }
 }
 
 export function playNotificationChime(enabled = true, type = 'message') {
   if (!enabled) return;
+  if (type !== 'call' && typeof window !== 'undefined' && typeof window.WhisperNative?.playNotificationSound === 'function') {
+    try {
+      window.WhisperNative.playNotificationSound();
+      return;
+    } catch {
+      // Fall back to WebAudio chime
+    }
+  }
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;

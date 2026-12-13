@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=54';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=54';
+import * as api from '../api.js?v=55';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=55';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=54';
+} from '../native.js?v=55';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=54';
+} from '../media.js?v=55';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -27,7 +27,7 @@ import {
   isFlagEnabled,
   setChatDraft,
   state,
-} from '../state.js?v=54';
+} from '../state.js?v=55';
 import {
   $,
   avatarMarkup,
@@ -45,8 +45,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=54';
-import { openViewOnceMedia } from '../viewOnce.js?v=54';
+} from '../utils.js?v=55';
+import { openViewOnceMedia } from '../viewOnce.js?v=55';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -68,7 +68,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=54';
+} from '../features.js?v=55';
 
 const MUTE_SVG = '<svg class="mute-svg-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted" title="Muted"><path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 const E2EE_LOCK_SVG = '<span class="peer-e2ee-lock" title="End-to-end encrypted" aria-label="End-to-end encrypted"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
@@ -77,12 +77,13 @@ const PIN_MINI_SVG = '<svg class="inline-meta-svg chat-pin-ico" width="11" heigh
 const TIMER_MINI_SVG = '<svg class="inline-meta-svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>';
 const STAR_MINI_SVG = '<svg class="inline-meta-svg msg-star-ico" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
 
-function streakBadgeHtml(streak) {
+function streakBadgeHtml(streak, convId = '') {
   if (!streak) return '';
+  const openAttr = convId ? `role="button" tabindex="0" data-streak-open="${esc(convId)}"` : '';
   if (Number(streak.count) < 3) {
     if (streak.canRestore && Number(streak.brokenCount) >= 3) {
       const bCount = Number(streak.brokenCount);
-      return `<span class="streak-badge is-restorable" title="${esc(`${bCount}-day streak ended · ${streak.restoresLeft} restores left this month`)}" aria-label="Restore ${esc(bCount)} day streak">${bCount}d · Restore</span>`;
+      return `<span class="streak-badge is-restorable" ${openAttr} title="${esc(`${bCount}-day streak ended · ${streak.restoresLeft} restores left this month`)}" aria-label="Restore ${esc(bCount)} day streak">${bCount}d · Restore</span>`;
     }
     return '';
   }
@@ -90,7 +91,7 @@ function streakBadgeHtml(streak) {
   const title = lit
     ? `${streak.count}-day streak active`
     : `${streak.count}-day streak · Send a message today to keep it lit`;
-  return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg class="streak-flame-svg" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path class="streak-flame-outer" d="M12.3 2c.5 3.1-1.3 5.2-2.8 7-1.7 2-3.2 3.9-3.2 6.7a5.7 5.7 0 0 0 11.4 0c0-3.5-2-6.2-3.7-8.1-.5 1.5-1.5 2.4-2.6 2.9.8-2.3 1-5.4.9-8.5Z"/><path class="streak-flame-core" d="M12 10.6c-.9 1.6-2.2 2.9-2.2 4.9a2.2 2.2 0 0 0 4.4 0c0-1.9-1-3.3-2.2-4.9Z"/><circle class="streak-flame-spark" cx="16.5" cy="5.5" r="1.1"/></svg><span>${Number(streak.count)}</span></span>`;
+  return `<span class="streak-badge ${lit ? 'is-lit' : 'is-dim'}" ${openAttr} title="${esc(title)}" aria-label="${esc(streak.count)} day streak"><svg class="streak-flame-svg" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path class="streak-flame-outer" d="M12.3 2c.5 3.1-1.3 5.2-2.8 7-1.7 2-3.2 3.9-3.2 6.7a5.7 5.7 0 0 0 11.4 0c0-3.5-2-6.2-3.7-8.1-.5 1.5-1.5 2.4-2.6 2.9.8-2.3 1-5.4.9-8.5Z"/><path class="streak-flame-core" d="M12 10.6c-.9 1.6-2.2 2.9-2.2 4.9a2.2 2.2 0 0 0 4.4 0c0-1.9-1-3.3-2.2-4.9Z"/><circle class="streak-flame-spark" cx="16.5" cy="5.5" r="1.1"/></svg><span>${Number(streak.count)}</span></span>`;
 }
 
 export function updateStreakRestoreUi(c = getActiveChat()) {
@@ -119,9 +120,12 @@ export function updateStreakRestoreUi(c = getActiveChat()) {
       detRow.innerHTML = `
         <span class="details-nick-meta">
           <small>Streak</small>
-          <strong>${esc(label)} · ${left}/${max} restores left this month</strong>
+          <strong>${esc(label)} · ${left}/${max} restores left</strong>
         </span>
-        ${canRestore ? '<button type="button" class="primary-btn streak-restore-btn">Restore</button>' : ''}
+        <div style="display:flex;gap:6px;flex:none">
+          <button type="button" class="secondary-btn" data-streak-open="${esc(c.id)}">Details</button>
+          ${canRestore ? '<button type="button" class="primary-btn streak-restore-btn">Restore</button>' : ''}
+        </div>
       `;
       detRow.classList.remove('hidden');
     } else {
@@ -479,14 +483,14 @@ export function renderChats() {
           ? `${m.file.isViewOnce ? '1× ' : '▣ '}${esc(m.file.name)}`
           : esc(m?.text || 'Start a conversation');
     return `
-      <div class="chat-item ${c.id === state.activeChatId ? 'active' : ''}" data-chat="${esc(c.id)}">
+      <div class="chat-item ${c.id === state.activeChatId ? 'active' : ''}" data-chat="${esc(c.id)}" role="listitem" tabindex="0" aria-current="${c.id === state.activeChatId ? 'true' : 'false'}">
         <div class="avatar-wrap">
           ${avatarMarkup({ ...c, name: displayName })}
           ${online ? '<span class="presence-dot" title="Online"></span>' : ''}
         </div>
         <div class="chat-main">
           <div class="chat-row">
-            <span class="chat-name"><span class="chat-name-text">${esc(displayName)}</span>${c.isGroup ? '<span class="chat-tag-pill">Group</span>' : ''}${c.isImported ? '<span class="chat-tag-pill">Imported</span>' : ''}${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}</span>
+            <span class="chat-name"><span class="chat-name-text">${esc(displayName)}</span>${c.isGroup ? '<span class="chat-tag-pill">Group</span>' : ''}${c.isImported ? '<span class="chat-tag-pill">Imported</span>' : ''}${streakBadgeHtml(c.streak, c.id)}${c.muted ? MUTE_SVG : ''}</span>
             <span class="chat-time">${isPinned ? PIN_MINI_SVG : ''}${esc(m?.time || '')}</span>
           </div>
           <div class="chat-row">
@@ -524,6 +528,14 @@ export function renderChats() {
     let startY = 0;
     let moved = false;
     let longPressFired = false;
+
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target.closest('[data-streak-open]')) return;
+        e.preventDefault();
+        selectChat(chatId);
+      }
+    });
 
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -595,7 +607,7 @@ export function updatePeerHeader() {
   }
   const online = !c.isGroup && !c.isImported && state.onlineUsers.has(c.peerId);
   $('.chat-header')?.classList.toggle('is-group', Boolean(c.isGroup));
-  $('#peer-name').innerHTML = `<span class="peer-name-text">${esc(displayName)}</span>${streakBadgeHtml(c.streak)}${c.muted ? MUTE_SVG : ''}`;
+  $('#peer-name').innerHTML = `<span class="peer-name-text">${esc(displayName)}</span>${streakBadgeHtml(c.streak, c.id)}${c.muted ? MUTE_SVG : ''}`;
   const disappearSec = isFlagEnabled('disappearingMessages') ? getChatDisappearSeconds(c) : 0;
   const disappearPill = disappearSec > 0 ? ` <span class="disappear-pill" title="Disappearing messages active">${TIMER_MINI_SVG} ${esc(formatDisappearLabel(disappearSec))}</span>` : '';
   const encTarget = c.isGroup ? c.memberIds : c.peerId;
