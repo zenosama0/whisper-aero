@@ -1,6 +1,6 @@
 {
-  "version": "2026.11.27.56",
+  "version": "2026.11.27.57",
   "minNativeVersion": "2026.11.27.55",
   "requiresApk": false,
-  "notes": "Server-synced streak restores & Streak Menu, 11 PM cold-streak reminders, Direct Share for images, Notification sound channel & native Android Toasts, full-page modals, refreshed Frosted/Liquid Glass, and Developer Options."
+  "notes": "Self-hosted local DM Sans & Manrope fonts, vendored heic2any & Supabase SDK (zero third-party CDNs), strict self CSP, sheet drag/close fixes, morphing voice/send, scroll-under glass + Dev sliders, and shared chat themes."
 }

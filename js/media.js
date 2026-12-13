@@ -45,13 +45,28 @@ export function isAudioFile(fileOrMeta) {
 }
 
 async function loadHeic2Any() {
+  if (typeof globalThis.heic2any === 'function') return globalThis.heic2any;
   if (!heic2anyPromise) {
-    heic2anyPromise = import('https://esm.sh/heic2any@0.0.4')
-      .then((mod) => mod.default || mod)
-      .catch((err) => {
-        heic2anyPromise = null;
-        throw err;
-      });
+    heic2anyPromise = new Promise((resolve, reject) => {
+      if (typeof document === 'undefined') {
+        import('./vendor/heic2any.min.js?v=57')
+          .then((m) => resolve(m.default || globalThis.heic2any || m))
+          .catch(reject);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = './js/vendor/heic2any.min.js?v=57';
+      script.async = true;
+      script.onload = () => {
+        if (typeof globalThis.heic2any === 'function') resolve(globalThis.heic2any);
+        else reject(new Error('HEIC converter failed to initialize'));
+      };
+      script.onerror = () => reject(new Error('Could not load local HEIC converter'));
+      document.head.appendChild(script);
+    }).catch((err) => {
+      heic2anyPromise = null;
+      throw err;
+    });
   }
   return heic2anyPromise;
 }

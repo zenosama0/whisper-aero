@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=56';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=56';
+import * as api from '../api.js?v=57';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=57';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +8,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=56';
+} from '../native.js?v=57';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +16,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=56';
+} from '../media.js?v=57';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -28,7 +28,7 @@ import {
   setChatDraft,
   setPerChatTheme,
   state,
-} from '../state.js?v=56';
+} from '../state.js?v=57';
 import {
   $,
   avatarMarkup,
@@ -46,8 +46,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=56';
-import { openViewOnceMedia } from '../viewOnce.js?v=56';
+} from '../utils.js?v=57';
+import { openViewOnceMedia } from '../viewOnce.js?v=57';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -69,7 +69,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=56';
+} from '../features.js?v=57';
 
 export function parseSharedThemeMessage(text) {
   const raw = String(text || '').trim();

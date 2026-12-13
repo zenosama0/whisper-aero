@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=56';
-import * as api from './api.js?v=56';
+import { config, configured, supabase } from './config.js?v=57';
+import * as api from './api.js?v=57';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=56';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=56';
+} from './e2ee.js?v=57';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=57';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=56';
+} from './media.js?v=57';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -33,8 +33,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=56';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=56';
+} from './native.js?v=57';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=57';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -49,8 +49,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=56';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=56';
+} from './features.js?v=57';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=57';
 import {
   applyStreakRestore,
   getActiveChat,
@@ -64,7 +64,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=56';
+} from './state.js?v=57';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -86,7 +86,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=56';
+} from './ui/chat.js?v=57';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -105,7 +105,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=56';
+} from './ui/modals.js?v=57';
 import {
   $,
   $$,
@@ -126,7 +126,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=56';
+} from './utils.js?v=57';
 
 let authMode = 'login';
 let resetTab = 'code';

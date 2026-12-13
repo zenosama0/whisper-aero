@@ -1,11 +1,11 @@
-import * as api from '../api.js?v=56';
+import * as api from '../api.js?v=57';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=56';
-import { searchEmojis } from '../emoji.js?v=56';
+} from '../e2ee.js?v=57';
+import { searchEmojis } from '../emoji.js?v=57';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +19,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=56';
+} from '../native.js?v=57';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -47,16 +47,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=56';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=56';
+} from '../state.js?v=57';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=57';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=56';
-import { renderChats, selectChat } from './chat.js?v=56';
+} from '../features.js?v=57';
+import { renderChats, selectChat } from './chat.js?v=57';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
