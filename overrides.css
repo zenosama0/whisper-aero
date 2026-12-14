@@ -391,6 +391,12 @@ select:focus-visible {
   font-weight: 600;
 }
 
+.shell-top-stack,
+.thread-top-stack,
+.thread-bottom-stack {
+  display: contents;
+}
+
 .composer {
   align-items: flex-end;
 }

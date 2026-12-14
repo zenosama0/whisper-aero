@@ -1,5 +1,5 @@
-import { supabase } from './config.js?v=57';
-import { $, esc, showToast } from './utils.js?v=57';
+import { supabase } from './config.js?v=58';
+import { $, esc, showToast } from './utils.js?v=58';
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },

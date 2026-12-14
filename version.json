@@ -1,6 +1,6 @@
 {
-  "version": "2026.11.27.57",
-  "minNativeVersion": "2026.11.27.55",
-  "requiresApk": false,
-  "notes": "Self-hosted local DM Sans & Manrope fonts, vendored heic2any & Supabase SDK (zero third-party CDNs), strict self CSP, sheet drag/close fixes, morphing voice/send, scroll-under glass + Dev sliders, and shared chat themes."
+  "version": "2026.11.27.58",
+  "minNativeVersion": "2026.11.27.58",
+  "requiresApk": true,
+  "notes": "Fix Discord/WhatsApp Glass navbars, stacked offline/attachment bars, false offline banner, bubble auth/empty-inbox race, and 11 PM streak reminder copy."
 }

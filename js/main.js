@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=57';
-import * as api from './api.js?v=57';
+import { config, configured, supabase } from './config.js?v=58';
+import * as api from './api.js?v=58';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=57';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=57';
+} from './e2ee.js?v=58';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=58';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=57';
+} from './media.js?v=58';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -33,8 +33,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=57';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=57';
+} from './native.js?v=58';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=58';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -49,8 +49,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=57';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=57';
+} from './features.js?v=58';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=58';
 import {
   applyStreakRestore,
   getActiveChat,
@@ -64,7 +64,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=57';
+} from './state.js?v=58';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -86,7 +86,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=57';
+} from './ui/chat.js?v=58';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -105,7 +105,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=57';
+} from './ui/modals.js?v=58';
 import {
   $,
   $$,
@@ -126,7 +126,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=57';
+} from './utils.js?v=58';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -170,8 +170,43 @@ function isInvalidAuthError(error) {
   return /invalid.*(refresh|token|jwt|grant|claim)|refresh_token_not_found|session_not_found|user_not_found|bad_jwt|not authenticated/i.test(msg);
 }
 
+let offlineProbeInflight = null;
+
+function markNetworkOnline() {
+  $('#offline-banner')?.classList.add('hidden');
+}
+
 function updateOfflineBanner() {
-  $('#offline-banner')?.classList.toggle('hidden', navigator.onLine !== false);
+  const banner = $('#offline-banner');
+  if (!banner) return;
+  if (navigator.onLine !== false || getRealtimeStatus().dbConnected) {
+    banner.classList.add('hidden');
+    return;
+  }
+  if (offlineProbeInflight) return;
+  offlineProbeInflight = (async () => {
+    try {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const t = ctrl ? setTimeout(() => ctrl.abort(), 3500) : 0;
+      const res = await fetch(`./version.json?t=${Date.now()}`, {
+        method: 'HEAD',
+        cache: 'no-store',
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+      if (t) clearTimeout(t);
+      if (res.ok) {
+        banner.classList.add('hidden');
+        return;
+      }
+    } catch {}
+    if (navigator.onLine === false && !getRealtimeStatus().dbConnected) {
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  })().finally(() => {
+    offlineProbeInflight = null;
+  });
 }
 
 function readWebStoredSessionMeta() {
@@ -342,7 +377,7 @@ function clearInboxCache(userId) {
   } catch {}
 }
 
-async function syncNewerNativeSessionToWeb() {
+async function syncNewerNativeSessionToWeb({ force = false } = {}) {
   if (!isNativeApp()) return null;
   if (recoveringSessionPromise) return recoveringSessionPromise;
   recoveringSessionPromise = (async () => {
@@ -353,10 +388,11 @@ async function syncNewerNativeSessionToWeb() {
       const webMeta = readWebStoredSessionMeta();
       const webExp = Number(webMeta?.expiresAt || 0);
       const nativeExp = Number(stored.expiresAt || 0);
-      if (webMeta && webMeta.refreshToken === stored.refreshToken && nativeExp <= webExp + 10) {
+      const needsTokens = force || !webMeta || nativeExp > webExp + 10;
+      if (webMeta && webMeta.refreshToken === stored.refreshToken && nativeExp <= webExp + 10 && !force) {
         return null;
       }
-      if (!webMeta || nativeExp > webExp + 10) {
+      if (needsTokens) {
         const restored = await withTimeout(
           api.setSessionTokens(stored.accessToken, stored.refreshToken).catch(() => null),
           6000,
@@ -1085,6 +1121,7 @@ function getRealtimeHandlers() {
     onE2eeKeyEvent: handleE2eeKeyRealtime,
     onStreakRestoreEvent: () => refreshInbox({ preserveActive: true }).catch(() => {}),
     onPresenceSync: (onlineIds) => {
+      markNetworkOnline();
       state.onlineUsers = onlineIds;
       renderChats();
       updatePeerHeader();
@@ -1095,6 +1132,15 @@ function getRealtimeHandlers() {
 async function resumeSync({ forceChatId = '' } = {}) {
   if (!state.user.id) {
     if (forceChatId) pendingChatId = forceChatId;
+    if (isNativeApp() && !isExplicitSignOut) {
+      const recovered = await syncNewerNativeSessionToWeb({ force: true });
+      if (recovered?.user) {
+        await enterCloud(recovered.user);
+        if (forceChatId && getChat(forceChatId)) {
+          await selectChat(forceChatId, { forceSync: true, allowInBubble: true });
+        }
+      }
+    }
     return;
   }
   const now = Date.now();
@@ -1111,6 +1157,19 @@ async function resumeSync({ forceChatId = '' } = {}) {
   resumePromise = (async () => {
     try {
       await syncNewerNativeSessionToWeb();
+      if (isBubbleWindow()) {
+        const curSess = (await supabase?.auth?.getSession?.())?.data?.session;
+        const exp = Number(curSess?.expires_at || 0);
+        if (!curSess?.access_token || (exp > 0 && exp - Math.floor(Date.now() / 1000) < 180)) {
+          await syncNewerNativeSessionToWeb({ force: true });
+          const afterNative = (await supabase?.auth?.getSession?.())?.data?.session;
+          const afterExp = Number(afterNative?.expires_at || 0);
+          if (!afterNative?.access_token || (afterExp > 0 && afterExp - Math.floor(Date.now() / 1000) < 120)) {
+            const refreshed = await supabase?.auth?.refreshSession?.().catch(() => null);
+            if (refreshed?.data?.session) pushNativeSession(refreshed.data.session);
+          }
+        }
+      }
       await initE2eeForUser(state.user.id).catch(() => {});
       startRealtime(state.user.id, getRealtimeHandlers());
       if (state.activeChatId) {
@@ -1140,7 +1199,12 @@ async function refreshInbox({ preserveActive = true } = {}) {
       const t0 = performance.now();
       const existingById = new Map(state.chats.map((c) => [c.id, c]));
       const data = await api.loadInboxSummary(state.user.id);
+      markNetworkOnline();
       lastInboxSyncMs = Math.round(performance.now() - t0);
+      if (data.chats.length === 0 && existingById.size > 0) {
+        const sess = (await supabase?.auth?.getSession?.())?.data?.session;
+        if (!sess?.access_token || sess.user?.id !== state.user.id) return;
+      }
       state.chats = data.chats.map((c) => {
         const prev = existingById.get(c.id);
         return prev?.loaded
@@ -1571,13 +1635,10 @@ function runColdStreakReminderCheck({ forceTest = false } = {}) {
     return;
   }
   if (!forceTest) lastWebReminderDay = todayKey;
-  const first = unlit[0];
   const title = unlit.length === 1
-    ? `1 hour left on your ${first.streak.count}-day streak`
-    : `1 hour left to keep ${unlit.length} streaks alive`;
-  const body = unlit.length === 1
-    ? `Send a message to ${getDisplayName(first)} before midnight or you'll need a restore.`
-    : `Unlit today: ${unlit.slice(0, 4).map((c) => `${getDisplayName(c)} (${c.streak.count}d)`).join(', ')}.`;
+    ? 'Your streak is at risk!'
+    : 'Your streaks are at risk!';
+  const body = 'Send a message and save your streak!!';
   showToast(title);
   if (!isNativeApp() && 'Notification' in window && Notification.permission === 'granted') {
     try {
@@ -3460,8 +3521,43 @@ function applyGlassTuningVars() {
 
 window.WhisperApplyGlassTuning = applyGlassTuningVars;
 
+function setupStackHeightObservers() {
+  const root = document.documentElement;
+  const pairs = [
+    ['shell-top-stack', '--shell-top-h'],
+    ['thread-top-stack', '--thread-top-h'],
+    ['thread-bottom-stack', '--thread-bottom-h'],
+  ];
+  const updateAll = () => {
+    for (const [id, varName] of pairs) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) root.style.setProperty(varName, `${h}px`);
+    }
+  };
+  let rafId = 0;
+  const scheduleUpdate = () => {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      updateAll();
+    });
+  };
+  updateAll();
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(scheduleUpdate);
+    for (const [id] of pairs) {
+      const el = document.getElementById(id);
+      if (el) ro.observe(el);
+    }
+  }
+  window.addEventListener('resize', scheduleUpdate);
+}
+
 async function bootstrap() {
   applyGlassTuningVars();
+  setupStackHeightObservers();
   if (isNativeAndroid()) {
     document.body.classList.add('native-android');
   }
@@ -3599,7 +3695,7 @@ async function bootstrap() {
           return;
         }
         if (!isExplicitSignOut && isNativeApp()) {
-          const recovered = await syncNewerNativeSessionToWeb();
+          const recovered = await syncNewerNativeSessionToWeb({ force: true });
           if (recovered?.user) {
             enterCloud(recovered.user);
             pushNativeSession(recovered);

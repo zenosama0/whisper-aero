@@ -1,19 +1,19 @@
-import { config, supabase } from './config.js?v=57';
+import { config, supabase } from './config.js?v=58';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=57';
+} from './e2ee.js?v=58';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=57';
-import { downloadNativeFile } from './native.js?v=57';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=57';
+} from './state.js?v=58';
+import { downloadNativeFile } from './native.js?v=58';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=58';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -385,6 +385,17 @@ export function mapAttachment(fileRow) {
 }
 
 export async function loadInboxSummary(userId) {
+  let { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token || session.user?.id !== userId) {
+    const refreshed = await supabase.auth.refreshSession().catch(() => null);
+    session = refreshed?.data?.session || null;
+  }
+  if (!session?.access_token || session.user?.id !== userId) {
+    const err = new Error('Session not ready');
+    err.status = 401;
+    throw err;
+  }
+
   const { data: ownMemberships, error: memberError } = await supabase
     .from('conversation_members')
     .select('conversation_id,last_read_at,is_favorite,is_muted')

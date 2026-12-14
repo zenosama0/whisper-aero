@@ -2417,18 +2417,22 @@ body.liquid-glass .thread {
   position: relative;
 }
 
-body.frosted-bars .chat-header,
-body.liquid-glass .chat-header {
-  position: absolute !important;
+body.frosted-bars .thread-top-stack,
+body.liquid-glass .thread-top-stack {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
   top: 0;
   left: 0;
   right: 0;
   z-index: 6;
 }
 
-body.frosted-bars .composer,
-body.liquid-glass .composer {
-  position: absolute !important;
+body.frosted-bars .thread-bottom-stack,
+body.liquid-glass .thread-bottom-stack {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
@@ -2438,34 +2442,27 @@ body.liquid-glass .composer {
 body.frosted-bars .messages,
 body.liquid-glass .messages {
   height: 100%;
-  padding-top: calc(76px + env(safe-area-inset-top)) !important;
-  padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+  padding-top: calc(var(--thread-top-h, 64px) + 12px) !important;
+  padding-bottom: calc(var(--thread-bottom-h, 64px) + 14px) !important;
 }
 
 body.frosted-bars .scroll-bottom-btn,
 body.liquid-glass .scroll-bottom-btn {
-  bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+  bottom: calc(var(--thread-bottom-h, 64px) + 12px) !important;
 }
 
 @media (max-width: 700px) {
-  body.frosted-bars .shell,
-  body.liquid-glass .shell {
+  body.frosted-bars .app-shell,
+  body.liquid-glass .app-shell {
     position: relative;
   }
 
-  body.frosted-bars .topbar,
-  body.liquid-glass .topbar {
-    position: fixed !important;
+  body.frosted-bars .shell-top-stack,
+  body.liquid-glass .shell-top-stack {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
     top: 0;
-    left: 0;
-    right: 0;
-    z-index: 8;
-  }
-
-  body.frosted-bars .rail,
-  body.liquid-glass .rail {
-    position: fixed !important;
-    bottom: 0;
     left: 0;
     right: 0;
     z-index: 8;
@@ -2477,8 +2474,34 @@ body.liquid-glass .scroll-bottom-btn {
   body.liquid-glass .workspace-panel,
   body.frosted-bars .settings-page,
   body.liquid-glass .settings-page {
-    padding-top: calc(64px + env(safe-area-inset-top)) !important;
+    padding-top: calc(var(--shell-top-h, 56px) + 8px) !important;
     padding-bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+  }
+
+  body.theme-discord.frosted-bars .rail,
+  body.theme-discord.liquid-glass .rail,
+  body.theme-whatsapp.frosted-bars .rail,
+  body.theme-whatsapp.liquid-glass .rail {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    z-index: 8 !important;
+  }
+
+  body.theme-discord.frosted-bars .fab-new-chat,
+  body.theme-discord.liquid-glass .fab-new-chat,
+  body.theme-whatsapp.frosted-bars .fab-new-chat,
+  body.theme-whatsapp.liquid-glass .fab-new-chat {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    z-index: 9;
+  }
+
+  body.theme-discord.native-android.frosted-bars .fab-new-chat,
+  body.theme-discord.native-android.liquid-glass .fab-new-chat,
+  body.theme-whatsapp.native-android.frosted-bars .fab-new-chat,
+  body.theme-whatsapp.native-android.liquid-glass .fab-new-chat {
+    bottom: 72px !important;
   }
 
   body.frosted-bars .fab-new-chat,
@@ -2496,6 +2519,12 @@ body.frosted-bars.frosted-bars .details-page-bar,
 body.frosted-bars.frosted-bars .modal-page-bar,
 body.frosted-bars.frosted-bars .streak-restore-bar,
 body.frosted-bars.frosted-bars .pinned-msg-bar,
+body.frosted-bars.frosted-bars .attachment-preview,
+body.frosted-bars.frosted-bars .compose-context,
+body.frosted-bars.frosted-bars .voice-recorder,
+body.frosted-bars.frosted-bars .scheduled-bar,
+body.frosted-bars.frosted-bars .chat-search-bar,
+body.frosted-bars.frosted-bars .offline-banner,
 body.frosted-bars.frosted-bars .filter {
   background: var(--glass-surface) !important;
   backdrop-filter: blur(var(--glass-blur-px, 18px)) saturate(175%) brightness(1.04) !important;
@@ -2559,6 +2588,12 @@ body.liquid-glass.liquid-glass .modal-page-bar,
 body.liquid-glass.liquid-glass .fab-new-chat,
 body.liquid-glass.liquid-glass .streak-restore-bar,
 body.liquid-glass.liquid-glass .pinned-msg-bar,
+body.liquid-glass.liquid-glass .attachment-preview,
+body.liquid-glass.liquid-glass .compose-context,
+body.liquid-glass.liquid-glass .voice-recorder,
+body.liquid-glass.liquid-glass .scheduled-bar,
+body.liquid-glass.liquid-glass .chat-search-bar,
+body.liquid-glass.liquid-glass .offline-banner,
 body.liquid-glass.liquid-glass .filter {
   background: var(--lq-surface) !important;
   backdrop-filter: blur(calc(var(--glass-blur-px, 18px) * 0.78)) saturate(190%) brightness(1.06) url(#liquid-glass-filter) !important;

@@ -760,16 +760,11 @@ object NotificationHelper {
 
         val first = unlitChats.first()
         val title = if (unlitChats.size == 1) {
-            "1 hour left on your ${first.third}-day streak"
+            "Your streak is at risk!"
         } else {
-            "1 hour left to keep ${unlitChats.size} streaks alive"
+            "Your streaks are at risk!"
         }
-        val body = if (unlitChats.size == 1) {
-            "Send a message to ${first.second} before midnight or you'll need a streak restore."
-        } else {
-            val names = unlitChats.take(4).joinToString(", ") { "${it.second} (${it.third}d)" }
-            "Unlit today: $names. Message before midnight."
-        }
+        val body = "Send a message and save your streak!!"
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
