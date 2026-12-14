@@ -29,11 +29,11 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
   <link rel="preload" href="fonts/dm-sans-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/manrope-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="fonts.css?v=58">
-  <link rel="stylesheet" href="styles.css?v=58"><link rel="stylesheet" href="auth.css?v=58"><link rel="stylesheet" href="overrides.css?v=58"><link rel="stylesheet" href="themes.css?v=58">
+  <link rel="stylesheet" href="fonts.css?v=59">
+  <link rel="stylesheet" href="styles.css?v=59"><link rel="stylesheet" href="auth.css?v=59"><link rel="stylesheet" href="overrides.css?v=59"><link rel="stylesheet" href="themes.css?v=59">
   <title>Whisper | messages, made personal</title>
   <script>
-    window.WHISPER_VERSION = '2026.11.27.58';
+    window.WHISPER_VERSION = '2026.11.27.59';
     (function () {
       try {
         var cur = new URL(window.location.href);
@@ -95,7 +95,7 @@
             const reg = await navigator.serviceWorker.getRegistration();
             if (reg) await reg.update().catch(() => {});
           }
-          if (!needsApk && (!document.body || !document.body.classList.contains('authenticated') || (Date.now() - bootStartedAt < 2500))) {
+          if (!document.body || !document.body.classList.contains('authenticated') || (Date.now() - bootStartedAt < 2500)) {
             reloadFresh(latest);
           }
         } catch {}
@@ -188,17 +188,6 @@
   </section>
   <main class="app-shell">
     <div class="shell-top-stack" id="shell-top-stack"><header class="topbar"><button class="icon-btn m3-drawer-btn" id="m3-drawer-btn" type="button" title="Navigation menu" aria-label="Open navigation menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></button><a class="brand" href="#" aria-label="Whisper home"><span class="brand-mark">w</span><span>whisper</span></a><div class="top-actions"><div class="ios-top-nav" id="ios-top-nav"><button class="ios-top-back hidden" id="ios-nav-chats" type="button" data-ios-tab="chats" aria-label="Back to chats"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span>Chats</span></button><button class="icon-btn ios-top-btn" id="ios-nav-requests" type="button" data-ios-tab="requests" title="Requests" aria-label="Requests"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="nav-dot-badge" data-req-badge></span></button><button class="icon-btn ios-top-btn" id="ios-nav-people" type="button" data-ios-tab="people" title="People" aria-label="Find people"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></button><button class="icon-btn ios-top-btn" id="ios-nav-settings" type="button" data-ios-tab="settings" title="Settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button class="discord-add-friends-btn" id="discord-add-friends-btn" type="button" title="Add friends" aria-label="Add friends"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span>Add Friends</span></button><button class="icon-btn" id="sidebar-search-toggle" title="Search chats" aria-label="Search chats" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button><button class="profile-chip" id="profile-open" aria-label="Open profile settings"><span class="avatar avatar-me" id="me-avatar"></span><span class="profile-name" id="me-name"></span><svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div></header>
-    <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
-      <div class="update-banner-main">
-        <span class="update-banner-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5" stroke-opacity="0.35"/><path d="M12 7v8"/><path d="m8.5 11.5 3.5 3.5 3.5-3.5"/><path d="M8 17.5h8" stroke-opacity="0.7"/></svg></span>
-        <span class="update-banner-text" id="update-banner-text">Update available</span>
-      </div>
-      <div class="update-banner-progress hidden" id="update-banner-progress"><span id="update-banner-bar"></span></div>
-      <div class="update-banner-actions">
-        <button type="button" class="primary-btn update-banner-btn" id="update-banner-btn">Update</button>
-        <button type="button" class="update-banner-close" id="update-banner-close" aria-label="Dismiss update"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-      </div>
-    </div>
     <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">
       <span class="offline-dot" aria-hidden="true"></span>
       <span>Offline. Showing cached chats.</span>
@@ -309,9 +298,26 @@
       } catch {}
     })();
   </script>
+  <div id="update-banner" class="update-banner hidden" role="dialog" aria-modal="true" aria-labelledby="update-banner-title" aria-describedby="update-banner-text">
+    <div class="update-popup-card">
+      <div class="update-popup-head">
+        <span class="update-banner-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></span>
+        <div class="update-popup-titles">
+          <span class="update-popup-eyebrow" id="update-banner-eyebrow">App update</span>
+          <h2 class="update-popup-title" id="update-banner-title">Update Whisper</h2>
+        </div>
+      </div>
+      <p class="update-banner-text" id="update-banner-text">A newer version of Whisper is ready to install.</p>
+      <div class="update-banner-progress hidden" id="update-banner-progress"><span id="update-banner-bar"></span></div>
+      <div class="update-banner-actions">
+        <button type="button" class="secondary-btn update-banner-close" id="update-banner-close">Later</button>
+        <button type="button" class="primary-btn update-banner-btn" id="update-banner-btn">Install update</button>
+      </div>
+    </div>
+  </div>
   <dialog id="modal" class="modal"><form method="dialog" class="modal-card" id="modal-content"><button class="modal-x" value="cancel" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button><div id="modal-body"></div></form></dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="./app-config.js"></script>
-  <script src="./js/vendor/supabase.min.js?v=58"></script>
-  <script type="module" src="app.js?v=58"></script>
+  <script src="./js/vendor/supabase.min.js?v=59"></script>
+  <script type="module" src="app.js?v=59"></script>
 </body></html>

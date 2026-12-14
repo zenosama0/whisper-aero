@@ -1019,6 +1019,14 @@ body.theme-ios .chat-header {
   height: 64px;
 }
 
+body.theme-ios:not(.native-android) .chat-header {
+  height: calc(62px + env(safe-area-inset-top, 0px));
+}
+
+body.theme-ios.native-android .chat-header {
+  height: 62px;
+}
+
 body.theme-ios .chat-header .back-btn {
   color: #007aff;
   font-weight: 600;
@@ -1034,13 +1042,20 @@ body.theme-ios .chat-header #peer-avatar {
   font-size: 11px !important;
 }
 
+body.theme-ios:not(.native-android) .chat-header #peer-avatar {
+  top: calc(6px + env(safe-area-inset-top, 0px));
+}
+
 body.theme-ios .chat-header .peer-meta {
   position: absolute;
   left: 50%;
   bottom: 6px;
   transform: translateX(-50%);
   text-align: center;
-  max-width: 54%;
+  max-width: calc(100% - 232px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.theme-ios .chat-header .peer-name {
@@ -2469,13 +2484,33 @@ body.liquid-glass .scroll-bottom-btn {
   }
 
   body.frosted-bars .sidebar,
-  body.liquid-glass .sidebar,
+  body.liquid-glass .sidebar {
+    padding-top: calc(var(--shell-top-h, 56px) + 8px) !important;
+    padding-bottom: 0 !important;
+  }
+
   body.frosted-bars .workspace-panel,
   body.liquid-glass .workspace-panel,
   body.frosted-bars .settings-page,
   body.liquid-glass .settings-page {
-    padding-top: calc(var(--shell-top-h, 56px) + 8px) !important;
-    padding-bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+    padding-top: calc(var(--shell-top-h, 56px) + 12px) !important;
+    padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+  }
+
+  body.frosted-bars #sidebar .chat-list,
+  body.liquid-glass #sidebar .chat-list {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+  }
+
+  body.theme-ios.frosted-bars .workspace-panel,
+  body.theme-ios.liquid-glass .workspace-panel,
+  body.theme-ios.frosted-bars .settings-page,
+  body.theme-ios.liquid-glass .settings-page {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom)) !important;
+  }
+
+  body.theme-ios .top-actions {
+    gap: 6px;
   }
 
   body.theme-discord.frosted-bars .rail,

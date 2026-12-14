@@ -1,19 +1,19 @@
-import { config, configured, supabase } from './config.js?v=58';
-import * as api from './api.js?v=58';
+import { config, configured, supabase } from './config.js?v=59';
+import * as api from './api.js?v=59';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=58';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=58';
+} from './e2ee.js?v=59';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=59';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=58';
+} from './media.js?v=59';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -33,8 +33,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=58';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=58';
+} from './native.js?v=59';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=59';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -49,8 +49,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=58';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=58';
+} from './features.js?v=59';
+import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=59';
 import {
   applyStreakRestore,
   getActiveChat,
@@ -64,7 +64,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=58';
+} from './state.js?v=59';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -86,7 +86,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=58';
+} from './ui/chat.js?v=59';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -105,7 +105,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=58';
+} from './ui/modals.js?v=59';
 import {
   $,
   $$,
@@ -126,7 +126,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=58';
+} from './utils.js?v=59';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -424,20 +424,24 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function showUpdateBanner(version, { isQuickWebUpdate = false } = {}) {
+function showUpdateBanner(version, { isQuickWebUpdate = false, notes = '' } = {}) {
   const banner = $('#update-banner');
+  const eyebrowEl = $('#update-banner-eyebrow');
+  const titleEl = $('#update-banner-title');
   const textEl = $('#update-banner-text');
   const progEl = $('#update-banner-progress');
   const barEl = $('#update-banner-bar');
   const btn = $('#update-banner-btn');
   if (!banner || !textEl || !btn) return;
+  if (eyebrowEl) eyebrowEl.textContent = isQuickWebUpdate ? 'Quick update' : 'App update';
+  if (titleEl) titleEl.textContent = isQuickWebUpdate ? 'Refresh Whisper' : 'Update Whisper';
   textEl.textContent = isQuickWebUpdate
-    ? `New update ready (v${version})`
-    : `App update v${version} available`;
+    ? `Version ${version} is ready to load. Reload to apply the latest fixes.`
+    : (notes ? `v${version}: ${notes}` : `Version ${version} is ready to install. Your chats and settings stay intact.`);
   if (progEl) progEl.classList.add('hidden');
   if (barEl) barEl.style.width = '0%';
   btn.disabled = false;
-  btn.textContent = isQuickWebUpdate ? 'Apply update' : 'Update app';
+  btn.textContent = isQuickWebUpdate ? 'Reload now' : 'Install update';
   banner.classList.remove('hidden');
 }
 
@@ -458,7 +462,8 @@ async function checkAppUpdate({ manual = false } = {}) {
     const webVersion = window.WHISPER_VERSION || '';
     const nativeInstalled = getNativeAppVersion() || '';
     const minNative = String(data?.minNativeVersion || '').trim();
-    const targetNative = minNative || latest;
+    const apkTarget = String(data?.apkVersion || minNative || '').trim();
+    const targetNative = apkTarget || (data?.requiresApk ? latest : '');
     const nativeBehind = Boolean(
       isNativeApp()
       && nativeInstalled
@@ -467,18 +472,20 @@ async function checkAppUpdate({ manual = false } = {}) {
     );
     const needsNativeInstaller = nativeBehind && (
       Boolean(data?.requiresApk)
-      || Boolean(minNative && compareVersions(minNative, nativeInstalled) > 0)
+      || Boolean(apkTarget && compareVersions(apkTarget, nativeInstalled) > 0)
     );
     const needsWebUpdate = Boolean(latest && webVersion && compareVersions(latest, webVersion) > 0);
     if (!latest) return;
 
     if (needsNativeInstaller || needsWebUpdate) {
-      availableAppUpdate = { version: latest, minNativeVersion: minNative, needsNativeInstaller };
-      if (manual || dismissedUpdateVersion !== latest) {
-        showUpdateBanner(latest, { isQuickWebUpdate: !needsNativeInstaller });
+      const displayVersion = needsNativeInstaller ? (apkTarget || latest) : latest;
+      const notes = String(data?.notes || '').trim();
+      availableAppUpdate = { version: latest, minNativeVersion: apkTarget || minNative, needsNativeInstaller, notes };
+      if (manual || dismissedUpdateVersion !== displayVersion) {
+        showUpdateBanner(displayVersion, { isQuickWebUpdate: !needsNativeInstaller, notes });
       }
       if (manual) {
-        showToast(needsNativeInstaller ? `App update v${latest} is ready` : `In-place update v${latest} is ready`);
+        showToast(needsNativeInstaller ? `App update v${displayVersion} is ready` : `In-place update v${latest} is ready`);
       }
     } else {
       availableAppUpdate = null;
@@ -3378,8 +3385,16 @@ function wireEvents() {
     }
   });
   $('#update-banner-close')?.addEventListener('click', () => {
-    if (availableAppUpdate?.version) dismissedUpdateVersion = availableAppUpdate.version;
+    const dismissKey = availableAppUpdate?.needsNativeInstaller
+      ? (availableAppUpdate.minNativeVersion || availableAppUpdate.version)
+      : availableAppUpdate?.version;
+    if (dismissKey) dismissedUpdateVersion = dismissKey;
     $('#update-banner')?.classList.add('hidden');
+  });
+  $('#update-banner')?.addEventListener('click', (e) => {
+    if (e.target === $('#update-banner') && !$('#update-banner-btn')?.disabled) {
+      $('#update-banner-close')?.click();
+    }
   });
   window.WhisperOpenChat = (chatId) => {
     if (chatId) resumeSync({ forceChatId: String(chatId) });

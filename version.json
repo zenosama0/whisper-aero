@@ -1,6 +1,7 @@
 {
-  "version": "2026.11.27.58",
-  "minNativeVersion": "2026.11.27.58",
-  "requiresApk": true,
-  "notes": "Fix Discord/WhatsApp Glass navbars, stacked offline/attachment bars, false offline banner, bubble auth/empty-inbox race, and 11 PM streak reminder copy."
+  "version": "2026.11.27.59",
+  "minNativeVersion": "2026.11.27.55",
+  "apkVersion": "2026.11.27.58",
+  "requiresApk": false,
+  "notes": "Fixes update popup overlap, overhaul Glass navigation, attachment tray stacking, floating bubble sign-in, self-hosted local fonts, and 11 PM streak reminders."
 }

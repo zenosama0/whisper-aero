@@ -1,19 +1,19 @@
-import { config, supabase } from './config.js?v=58';
+import { config, supabase } from './config.js?v=59';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=58';
+} from './e2ee.js?v=59';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=58';
-import { downloadNativeFile } from './native.js?v=58';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=58';
+} from './state.js?v=59';
+import { downloadNativeFile } from './native.js?v=59';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=59';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
