@@ -1,19 +1,19 @@
-import { config, supabase } from './config.js?v=59';
+import { config, supabase } from './config.js?v=60';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=59';
+} from './e2ee.js?v=60';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=59';
-import { downloadNativeFile } from './native.js?v=59';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=59';
+} from './state.js?v=60';
+import { downloadNativeFile } from './native.js?v=60';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=60';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -1318,4 +1318,148 @@ export async function fetchLinkPreview(rawUrl) {
 
   linkPreviewInflight.set(url, p);
   return p;
+}
+
+const PET_CACHE_LS_KEY = 'whisper-streak-pets-v1';
+
+export function DEFAULT_PET_STATE(conversationId = '') {
+  const nowIso = new Date().toISOString();
+  return {
+    conversation_id: String(conversationId || ''),
+    pet_type: 'ember_sprite',
+    pet_name: 'Ember Sprite',
+    color_variant: 'classic',
+    accessory: 'none',
+    backdrop: 'hearth',
+    hunger: 82,
+    cleanliness: 86,
+    energy: 88,
+    care_xp: 0,
+    is_sleeping: false,
+    is_paused: false,
+    is_removed: false,
+    notify_care: true,
+    last_action: 'idle',
+    last_action_by: null,
+    last_action_by_name: '',
+    last_action_at: nowIso,
+    stats_updated_at: nowIso,
+    updated_at: nowIso,
+  };
+}
+
+function clampStat(n, fallback = 80) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
+export function computeEffectivePetStats(pet, nowMs = Date.now()) {
+  const base = pet || DEFAULT_PET_STATE();
+  const h0 = clampStat(base.hunger, 82);
+  const c0 = clampStat(base.cleanliness, 86);
+  const e0 = clampStat(base.energy, 88);
+  if (base.is_paused || base.is_removed) {
+    return { hunger: h0, cleanliness: c0, energy: e0 };
+  }
+  const updatedMs = Date.parse(base.stats_updated_at || base.updated_at || '') || nowMs;
+  const elapsedHrs = Math.max(0, Math.min(72, (nowMs - updatedMs) / 3600000));
+  const hungerDecay = base.is_sleeping ? 1.8 : 3.5;
+  const cleanDecay = 2.5;
+  const energyDelta = base.is_sleeping ? 18 : -3.0;
+  return {
+    hunger: clampStat(h0 - elapsedHrs * hungerDecay, h0),
+    cleanliness: clampStat(c0 - elapsedHrs * cleanDecay, c0),
+    energy: clampStat(e0 + elapsedHrs * energyDelta, e0),
+  };
+}
+
+export function computePetStage(streakCount = 0, careXp = 0) {
+  const s = Number(streakCount || 0);
+  const xp = Number(careXp || 0);
+  if (s >= 30 || xp >= 300) return 3;
+  if (s >= 14 || xp >= 120) return 2;
+  return 1;
+}
+
+function loadPetCacheMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PET_CACHE_LS_KEY) || '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getCachedPetState(conversationId) {
+  if (!conversationId) return DEFAULT_PET_STATE('');
+  const map = loadPetCacheMap();
+  const hit = map[conversationId];
+  return hit ? { ...DEFAULT_PET_STATE(conversationId), ...hit, conversation_id: conversationId } : DEFAULT_PET_STATE(conversationId);
+}
+
+export function saveCachedPetState(conversationId, pet) {
+  if (!conversationId || !pet) return;
+  try {
+    const map = loadPetCacheMap();
+    map[conversationId] = { ...DEFAULT_PET_STATE(conversationId), ...pet, conversation_id: conversationId };
+    localStorage.setItem(PET_CACHE_LS_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export async function fetchConversationPet(conversationId) {
+  const fallback = getCachedPetState(conversationId);
+  if (!conversationId || !supabase) return fallback;
+  try {
+    const { data, error } = await supabase
+      .from('conversation_streak_pets')
+      .select('*')
+      .eq('conversation_id', conversationId)
+      .maybeSingle();
+    if (error || !data) return fallback;
+    const merged = { ...DEFAULT_PET_STATE(conversationId), ...data };
+    saveCachedPetState(conversationId, merged);
+    return merged;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function saveConversationPet(conversationId, patch = {}) {
+  if (!conversationId) return DEFAULT_PET_STATE('');
+  const cur = getCachedPetState(conversationId);
+  const eff = computeEffectivePetStats(cur);
+  const nowIso = new Date().toISOString();
+  const next = {
+    ...cur,
+    hunger: eff.hunger,
+    cleanliness: eff.cleanliness,
+    energy: eff.energy,
+    ...patch,
+    conversation_id: conversationId,
+    stats_updated_at: nowIso,
+    updated_at: nowIso,
+  };
+  next.hunger = clampStat(next.hunger, eff.hunger);
+  next.cleanliness = clampStat(next.cleanliness, eff.cleanliness);
+  next.energy = clampStat(next.energy, eff.energy);
+  next.care_xp = Math.max(0, Math.round(Number(next.care_xp || 0)));
+  saveCachedPetState(conversationId, next);
+
+  if (!supabase) return next;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return next;
+    const { data, error } = await supabase
+      .from('conversation_streak_pets')
+      .upsert(next, { onConflict: 'conversation_id' })
+      .select()
+      .single();
+    if (!error && data) {
+      const synced = { ...next, ...data };
+      saveCachedPetState(conversationId, synced);
+      return synced;
+    }
+  } catch {}
+  return next;
 }

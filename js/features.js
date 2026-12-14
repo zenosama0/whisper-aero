@@ -1,4 +1,4 @@
-import { $, closeModal, esc, formatTime, openModal, showToast } from './utils.js?v=59';
+import { $, closeModal, esc, formatTime, openModal, showToast } from './utils.js?v=60';
 
 const PINNED_CHATS_KEY = 'whisper-pinned-chats-v1';
 const ARCHIVED_CHATS_KEY = 'whisper-archived-chats-v1';

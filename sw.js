@@ -1,37 +1,39 @@
-const CACHE = 'whisper-shell-v59';
+const CACHE = 'whisper-shell-v60';
 const FILES = [
   './',
   './index.html',
-  './fonts.css?v=59',
+  './fonts.css?v=60',
   './fonts/dm-sans-normal-latin.woff2',
   './fonts/manrope-normal-latin.woff2',
-  './styles.css?v=59',
-  './auth.css?v=59',
-  './overrides.css?v=59',
-  './themes.css?v=59',
-  './app.js?v=59',
+  './styles.css?v=60',
+  './auth.css?v=60',
+  './overrides.css?v=60',
+  './themes.css?v=60',
+  './app.js?v=60',
   './app-config.js',
   './manifest.webmanifest',
   './icon.svg',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './js/vendor/supabase.min.js?v=59',
-  './js/config.js?v=59',
-  './js/features.js?v=59',
-  './js/webrtc.js?v=59',
-  './js/e2ee.js?v=59',
-  './js/emoji.js?v=59',
-  './js/media.js?v=59',
-  './js/native.js?v=59',
-  './js/utils.js?v=59',
-  './js/state.js?v=59',
-  './js/api.js?v=59',
-  './js/realtime.js?v=59',
-  './js/viewOnce.js?v=59',
-  './js/ui/chat.js?v=59',
-  './js/ui/modals.js?v=59',
-  './js/main.js?v=59',
+  './js/vendor/supabase.min.js?v=60',
+  './js/config.js?v=60',
+  './js/features.js?v=60',
+  './js/webrtc.js?v=60',
+  './js/e2ee.js?v=60',
+  './js/emoji.js?v=60',
+  './js/media.js?v=60',
+  './js/native.js?v=60',
+  './js/utils.js?v=60',
+  './js/state.js?v=60',
+  './js/api.js?v=60',
+  './js/realtime.js?v=60',
+  './js/viewOnce.js?v=60',
+  './js/pet-sprites.js?v=60',
+  './js/ui/chat.js?v=60',
+  './js/ui/pet.js?v=60',
+  './js/ui/modals.js?v=60',
+  './js/main.js?v=60',
 ];
 
 self.addEventListener('install', (event) => {
@@ -79,7 +81,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   const isImmutableAsset = url.search.includes('v=')
-    || /\.(png|svg|webmanifest|woff2)$/i.test(url.pathname)
+    || /\.(png|svg|gif|webp|webmanifest|woff2)$/i.test(url.pathname)
     || url.pathname.endsWith('/app-config.js');
 
   if (isImmutableAsset) {

@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.59",
+  "version": "2026.11.27.60",
   "minNativeVersion": "2026.11.27.55",
   "apkVersion": "2026.11.27.58",
   "requiresApk": false,
-  "notes": "Fixes update popup overlap, overhaul Glass navigation, attachment tray stacking, floating bubble sign-in, self-hosted local fonts, and 11 PM streak reminders."
+  "notes": "Fixes mic-to-send morph on attachments and adds Co-op Streak Pet sanctuary with real-time sync, care actions, appearance/type/name/options tabs, and drop-in pixel art support."
 }

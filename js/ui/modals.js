@@ -1,11 +1,13 @@
-import * as api from '../api.js?v=59';
+import * as api from '../api.js?v=60';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=59';
-import { searchEmojis } from '../emoji.js?v=59';
+} from '../e2ee.js?v=60';
+import { searchEmojis } from '../emoji.js?v=60';
+import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=60';
+import { openStreakPetPage } from './pet.js?v=60';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -19,7 +21,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=59';
+} from '../native.js?v=60';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -47,16 +49,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=59';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=59';
+} from '../state.js?v=60';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=60';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=59';
-import { renderChats, selectChat } from './chat.js?v=59';
+} from '../features.js?v=60';
+import { renderChats, selectChat } from './chat.js?v=60';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -639,23 +641,29 @@ export function openStreakMenuModal(chat, { onRestore } = {}) {
       ? (st.lit ? 'Lit today. Next day resets at midnight.' : 'Cold today. Send a message before midnight to keep it lit.')
       : `Exchange messages on ${Math.max(0, 3 - count)} more day${3 - count === 1 ? '' : 's'} to unlock this streak.`;
 
+  const cachedPet = api.getCachedPetState(chat.id);
+  const petStageNum = api.computePetStage(count, cachedPet?.care_xp || 0);
+  const petTitle = cachedPet?.is_removed
+    ? 'Adopt a streak pet'
+    : `${cachedPet?.pet_name || getPetTypeDef(cachedPet?.pet_type).name} · Stage ${petStageNum}`;
+
   const petHtml = petUnlocked
     ? `
-      <div class="streak-pet-card is-unlocked">
-        <div class="streak-pet-art" aria-hidden="true">
-          <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
-            <circle cx="32" cy="34" r="22" fill="#ffe6cf"/>
-            <path d="M32 10c4 9-3 14-6 18-4 5-6 9-6 14a12 12 0 0 0 24 0c0-7-4-12-8-16-1 3-3 5-5 6 2-5 2-13 1-22Z" fill="#ff7a2f"/>
-            <circle cx="27" cy="39" r="2.5" fill="#231814"/>
-            <circle cx="37" cy="39" r="2.5" fill="#231814"/>
-            <path d="M29 44c1.8 1.6 4.2 1.6 6 0" stroke="#231814" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="46" cy="18" r="3" fill="#ffb84d"/>
-          </svg>
+      <div class="streak-pet-card is-unlocked" id="streak-open-pet-btn" role="button" tabindex="0" aria-label="Open shared streak pet">
+        <div class="streak-pet-art" id="streak-pet-card-art" aria-hidden="true">
+          ${renderPetSpriteHtml({
+            petType: cachedPet?.pet_type || 'ember_sprite',
+            colorVariant: cachedPet?.color_variant || 'classic',
+            accessory: cachedPet?.accessory || 'none',
+            action: cachedPet?.is_sleeping ? 'sleep' : 'idle',
+            size: 54,
+          })}
         </div>
         <div class="streak-pet-meta">
-          <strong>Ember Sprite · Stage 1</strong>
-          <small>${count >= 5 ? 'Unlocked at 5-day streak.' : 'Developer preview active.'} Co-op care and synced actions are coming in the next update.</small>
+          <strong id="streak-pet-card-title">${esc(petTitle)}</strong>
+          <small>${count >= 5 ? 'Unlocked at 5-day streak. Tap to care together.' : 'Developer preview active. Tap to open co-op pet.'}</small>
         </div>
+        <span class="streak-pet-chevron" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
       </div>
     `
     : `
@@ -717,6 +725,34 @@ export function openStreakMenuModal(chat, { onRestore } = {}) {
       }
     }
   });
+
+  const openPetBtn = $('#streak-open-pet-btn');
+  if (openPetBtn) {
+    const launchPet = () => openStreakPetPage(chat, { onBack: () => openStreakMenuModal(chat, { onRestore }) });
+    openPetBtn.addEventListener('click', launchPet);
+    openPetBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        launchPet();
+      }
+    });
+    api.fetchConversationPet(chat.id).then((fresh) => {
+      const titleEl = $('#streak-pet-card-title');
+      const artEl = $('#streak-pet-card-art');
+      if (!titleEl || !artEl) return;
+      const stg = api.computePetStage(count, fresh?.care_xp || 0);
+      titleEl.textContent = fresh?.is_removed
+        ? 'Adopt a streak pet'
+        : `${fresh?.pet_name || getPetTypeDef(fresh?.pet_type).name} · Stage ${stg}`;
+      artEl.innerHTML = renderPetSpriteHtml({
+        petType: fresh?.pet_type || 'ember_sprite',
+        colorVariant: fresh?.color_variant || 'classic',
+        accessory: fresh?.accessory || 'none',
+        action: fresh?.is_sleeping ? 'sleep' : 'idle',
+        size: 54,
+      });
+    }).catch(() => {});
+  }
 }
 
 export function openChatThemeModal(chat, onThemeChange, { onShareTheme } = {}) {
