@@ -305,6 +305,7 @@ class MainActivity : AppCompatActivity() {
                     view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
                 }
                 val targetAutoAnswer = pendingAutoAnswerCallChat
+                val targetChat = pendingChatFromIntent
                 if (!targetAutoAnswer.isNullOrBlank()) {
                     pendingAutoAnswerCallChat = null
                     pendingChatFromIntent = null
@@ -313,12 +314,9 @@ class MainActivity : AppCompatActivity() {
                         "if(typeof window.WhisperAutoAnswerCall==='function') window.WhisperAutoAnswerCall($qAuto);",
                         null,
                     )
-                } else {
-                    val targetChat = pendingChatFromIntent
-                    if (!targetChat.isNullOrBlank()) {
-                        pendingChatFromIntent = null
-                        openChatInWeb(targetChat)
-                    }
+                } else if (!targetChat.isNullOrBlank()) {
+                    pendingChatFromIntent = null
+                    openChatInWeb(targetChat)
                 }
                 val shared = pendingSharedText
                 if (!shared.isNullOrBlank()) {
