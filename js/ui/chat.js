@@ -1,5 +1,8 @@
-import * as api from '../api.js?v=60';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=60';
+import * as api from '../api.js?v=61';
+import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=61';
+import { extractStickerId, getStickerById } from '../stickers.js?v=61';
+import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=61';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=61';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -8,7 +11,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=60';
+} from '../native.js?v=61';
 import {
   formatAudioClock,
   isAudioFile,
@@ -16,7 +19,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=60';
+} from '../media.js?v=61';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -28,7 +31,7 @@ import {
   setChatDraft,
   setPerChatTheme,
   state,
-} from '../state.js?v=60';
+} from '../state.js?v=61';
 import {
   $,
   avatarMarkup,
@@ -46,8 +49,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=60';
-import { openViewOnceMedia } from '../viewOnce.js?v=60';
+} from '../utils.js?v=61';
+import { openViewOnceMedia } from '../viewOnce.js?v=61';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -69,7 +72,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=60';
+} from '../features.js?v=61';
 
 export function parseSharedThemeMessage(text) {
   const raw = String(text || '').trim();
@@ -540,6 +543,38 @@ export function renderChats() {
     }
   }
   list.innerHTML = html || '<div class="empty-list">No conversations match this view.</div>';
+  if (q.length >= 2 && state.user?.id) {
+    const querySnapshot = q;
+    void searchMessagesIdb(state.user.id, querySnapshot, 18).then((hits) => {
+      if (state.query.trim().toLowerCase() !== querySnapshot || !hits.length) return;
+      const existingEmpty = list.querySelector('.empty-list');
+      if (existingEmpty) existingEmpty.remove();
+      const wrap = document.createElement('div');
+      wrap.id = 'search-msg-results';
+      wrap.innerHTML = `<div class="search-section-label">Messages</div>` + hits.map((h) => {
+        const c = getChat(h.conversationId);
+        const title = c ? getDisplayName(c) : 'Conversation';
+        return `
+          <button type="button" class="search-msg-hit" data-hit-conv="${esc(h.conversationId)}" data-hit-msg="${esc(h.messageId)}">
+            <div class="search-msg-hit-top">
+              <span>${esc(title)}</span>
+              <span>${esc(h.time || '')}</span>
+            </div>
+            <div class="search-msg-hit-snippet">${esc(h.text)}</div>
+          </button>
+        `;
+      }).join('');
+      list.append(wrap);
+      wrap.querySelectorAll('.search-msg-hit').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await selectChat(btn.dataset.hitConv);
+          const msgEl = $(`[data-msg-id="${CSS.escape(btn.dataset.hitMsg)}"]`);
+          msgEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          msgEl?.classList.add('search-row-match');
+        });
+      });
+    });
+  }
   $('#archived-drawer-toggle', list)?.addEventListener('click', () => {
     showArchivedDrawer = !showArchivedDrawer;
     renderChats();
@@ -693,6 +728,7 @@ export async function syncChatMessages(chatId, { reloadSharedMedia = false } = {
       if (!c.hasMore) c.hasMore = hasMore;
     }
     c.latestMessage = c.messages.at(-1) || c.latestMessage;
+    void saveChatHistoryIdb(state.user.id, c.id, c.messages);
     if (reloadSharedMedia) {
       c.sharedMedia = await api.loadSharedMedia(c.id).catch(() => c.sharedMedia || []);
     }
@@ -790,7 +826,15 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
       (c.latestMessage && c.latestMessage.id !== c.messages.at(-1)?.id));
 
   if (!c.loaded) {
-    $('#messages').innerHTML = '<div class="people-empty">Loading conversation…</div>';
+    const idbMsgs = await loadChatHistoryIdb(state.user.id, c.id).catch(() => []);
+    if (idbMsgs.length) {
+      c.messages = idbMsgs;
+      c.loaded = true;
+      c.latestMessage = idbMsgs.at(-1) || c.latestMessage;
+      renderMessages();
+    } else {
+      $('#messages').innerHTML = '<div class="people-empty">Loading conversation…</div>';
+    }
     try {
       const [{ messages, hasMore }, sharedMedia] = await Promise.all([
         api.loadMessages(c.id, state.user.id, { limit: 50 }),
@@ -801,8 +845,9 @@ export async function selectChat(chatId, { forceSync = false, allowInBubble = fa
       c.loaded = true;
       c.sharedMedia = sharedMedia;
       c.latestMessage = messages.at(-1) || c.latestMessage;
+      void saveChatHistoryIdb(state.user.id, c.id, c.messages);
     } catch (error) {
-      showToast(error.message || 'Could not load messages');
+      if (!idbMsgs.length) showToast(error.message || 'Could not load messages');
     }
   } else if (needsSync) {
     await syncChatMessages(c.id, { reloadSharedMedia: true });
@@ -1290,6 +1335,11 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
             mediaHtml = `<button type="button" class="view-once-card incoming" data-open-vo="${esc(m.id)}"><span>1×</span><div><strong>Tap to view once</strong><small>${esc(m.file.name)} · ${esc(m.file.size)}</small></div></button>`;
           }
         } else if (isAudioFile(m.file)) {
+          const vMeta = extractVoiceMeta(m.text);
+          const wfBars = vMeta?.waveform || quantizeWaveform([0.3, 0.7, 0.5, 0.9, 0.4, 0.8, 0.6, 0.35], 32);
+          const barsHtml = wfBars
+            .map((h, idx) => `<span class="voice-waveform-bar" data-wf-idx="${idx}" style="height:${Math.max(16, Math.round((h / 100) * 24))}px"></span>`)
+            .join('');
           mediaHtml = `
             <div class="audio-msg-card" data-audio-id="${esc(m.file.id)}" data-audio-name="${esc(m.file.name)}" data-audio-size="${esc(m.file.size)}">
               <button type="button" class="audio-play-btn" aria-label="Play voice message" disabled>
@@ -1297,9 +1347,10 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
                 <svg class="ico-pause hidden" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
               </button>
               <div class="audio-wave-col">
-                <input type="range" class="audio-seek" min="0" max="100" value="0" aria-label="Seek voice message" disabled>
+                <div class="voice-waveform-bars" role="slider" aria-label="Voice waveform" tabindex="0">${barsHtml}</div>
+                <input type="range" class="audio-seek hidden" min="0" max="100" value="0" aria-label="Seek voice message" disabled>
                 <div class="audio-meta-row">
-                  <span class="audio-clock">0:00</span>
+                  <span class="audio-clock">${vMeta?.durationSec ? formatAudioClock(vMeta.durationSec) : '0:00'}</span>
                   <span class="audio-size">${esc(m.file.size)}</span>
                   ${isFlagEnabled('voicePlaybackSpeed') ? `<button type="button" class="audio-speed-btn" title="Playback speed">${speedVal}×</button>` : ''}
                 </div>
@@ -1362,9 +1413,30 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
             </div>
           </div>
         `;
+      } else if (typeof m.text === 'string' && m.text.startsWith('[whisper-call]')) {
+        let callData = { kind: 'voice', status: 'completed', duration: 0 };
+        try { callData = { ...callData, ...JSON.parse(m.text.slice('[whisper-call]'.length)) }; } catch {}
+        const isMissed = callData.status === 'missed' || callData.status === 'declined';
+        const durLabel = callData.duration > 0 ? formatAudioClock(callData.duration) : '';
+        const title = `${callData.kind === 'video' ? 'Video' : 'Voice'} call`;
+        const sub = isMissed ? 'Missed call' : (durLabel || 'Completed');
+        bodyHtml = `
+          <div class="call-event-card ${isMissed ? 'missed' : ''}">
+            <span class="call-event-icon">${callData.kind === 'video' ? '📹' : '📞'}</span>
+            <div class="call-event-meta">
+              <span class="call-event-title">${esc(title)}</span>
+              <span class="call-event-sub">${esc(sub)}</span>
+            </div>
+            <button type="button" class="call-event-callback" data-call-back="${esc(callData.kind)}">Call</button>
+          </div>
+        `;
+      } else if (extractStickerId(m.text) && getStickerById(extractStickerId(m.text))) {
+        const sticker = getStickerById(extractStickerId(m.text));
+        bodyHtml = `<div class="sticker-msg-wrap">${replyHtml}<div class="sticker-msg-svg">${sticker.svg}</div></div>`;
       } else {
-        const textHtml = m.text ? `<div class="message-text">${highlightMatch(m.text, searchTerm)}</div>` : '';
-        const firstUrl = isFlagEnabled('linkPreviews') && m.text ? extractFirstUrl(m.text) : '';
+        const cleanBodyText = extractVoiceMeta(m.text) ? '' : m.text;
+        const textHtml = cleanBodyText ? `<div class="message-text">${highlightMatch(cleanBodyText, searchTerm)}</div>` : '';
+        const firstUrl = isFlagEnabled('linkPreviews') && cleanBodyText ? extractFirstUrl(cleanBodyText) : '';
         const previewSlotHtml = firstUrl
           ? `<div class="link-preview-slot" data-link-preview="${esc(firstUrl)}"></div>`
           : '';
@@ -1377,7 +1449,7 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       .join('');
 
     const isSeen = mine && c.peerLastReadAt && m.createdAt && new Date(c.peerLastReadAt) >= new Date(m.createdAt);
-    const ticks = mine ? (m.pending ? '\u23F3' : isSeen ? '✓✓' : '✓') : '';
+    const ticks = mine ? (m.queued ? '<span class="msg-queued-badge">Queued</span>' : m.pending ? '\u23F3' : isSeen ? '✓✓' : '✓') : '';
     const isStarred = isFlagEnabled('starredMessages') && isMessageStarred(m.id);
     const showMeta = !clusterNext || Boolean(m.editedAt) || Boolean(m.pending) || isStarred;
     const senderLabel = mine ? (state.user.name || state.user.username) : (c.isGroup ? (m.senderName || 'Member') : peerDisplayName);
@@ -1509,13 +1581,29 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       }
     });
     audio.addEventListener('timeupdate', () => {
+      const wfWrap = card.querySelector('.voice-waveform-bars');
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        seek.value = String(Math.round((audio.currentTime / audio.duration) * 100));
+        const ratio = audio.currentTime / audio.duration;
+        seek.value = String(Math.round(ratio * 100));
         clock.textContent = `${formatAudioClock(audio.currentTime)} / ${formatAudioClock(audio.duration)}`;
+        if (wfWrap) {
+          const bars = wfWrap.querySelectorAll('.voice-waveform-bar');
+          const activeCount = Math.round(ratio * bars.length);
+          bars.forEach((b, idx) => b.classList.toggle('played', idx < activeCount));
+        }
       } else {
         clock.textContent = formatAudioClock(audio.currentTime);
       }
     });
+    const wfWrap = card.querySelector('.voice-waveform-bars');
+    if (wfWrap) {
+      wfWrap.onclick = (e) => {
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const rect = wfWrap.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        audio.currentTime = ratio * audio.duration;
+      };
+    }
     audio.addEventListener('pause', () => syncIcons(false));
     audio.addEventListener('play', () => {
       if (activeChatAudio && activeChatAudio !== audio) {
@@ -1630,6 +1718,12 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
         btn.textContent = prevText;
         showToast('Could not apply shared theme');
       }
+    };
+  });
+
+  box.querySelectorAll('[data-call-back]').forEach((btn) => {
+    btn.onclick = () => {
+      document.getElementById('call-peer-btn')?.click();
     };
   });
 

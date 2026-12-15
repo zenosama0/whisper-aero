@@ -1,19 +1,31 @@
-import { config, supabase } from './config.js?v=60';
+import { config, supabase } from './config.js?v=61';
+import { getDeviceId } from './idb.js?v=61';
+import {
+  decryptAttachmentBytes,
+  embedFileKeyTag,
+  encryptAttachmentBytes,
+  extractFileKeyTag,
+} from './media-crypto.js?v=61';
+import {
+  requestPeerMediaSync,
+  resolveLocalMediaBlob,
+  saveLocalMediaAndAck,
+} from './media-sync.js?v=61';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=60';
+} from './e2ee.js?v=61';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=60';
-import { downloadNativeFile } from './native.js?v=60';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=60';
+} from './state.js?v=61';
+import { downloadNativeFile } from './native.js?v=61';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=61';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -443,13 +455,8 @@ export async function loadInboxSummary(userId) {
     const now = new Date();
     const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const tzOffsetMinutes = -now.getTimezoneOffset();
-    const [{ data: recentRows, error: msgError }, streakRpcRes, streakMetaRes] = await Promise.all([
-      supabase
-        .from('messages')
-        .select('id,conversation_id,sender_id,body,attachment_id,deleted_at,created_at')
-        .in('conversation_id', conversationIds)
-        .order('created_at', { ascending: false })
-        .limit(300),
+    const [overviewRes, streakRpcRes, streakMetaRes] = await Promise.all([
+      Promise.resolve(supabase.rpc('get_inbox_overview')).catch(() => ({ data: null, error: true })),
       Promise.resolve(
         supabase.rpc('get_conversation_streak_days', {
           conv_ids: conversationIds,
@@ -463,7 +470,32 @@ export async function loadInboxSummary(userId) {
         }),
       ).catch(() => ({ data: null, error: true })),
     ]);
-    if (msgError) throw msgError;
+
+    let recentRows = [];
+    const useOverviewRpc = !overviewRes?.error && Array.isArray(overviewRes?.data);
+    if (useOverviewRpc) {
+      recentRows = overviewRes.data
+        .filter((r) => r?.latest_id)
+        .map((r) => ({
+          id: r.latest_id,
+          conversation_id: r.conversation_id,
+          sender_id: r.latest_sender_id,
+          body: r.latest_body,
+          attachment_id: r.latest_attachment_id,
+          deleted_at: r.latest_deleted_at,
+          created_at: r.latest_created_at,
+          unread_count: Number(r.unread_count || 0),
+        }));
+    } else {
+      const { data: legacyRows, error: msgError } = await supabase
+        .from('messages')
+        .select('id,conversation_id,sender_id,body,attachment_id,deleted_at,created_at')
+        .in('conversation_id', conversationIds)
+        .order('created_at', { ascending: false })
+        .limit(300);
+      if (msgError) throw msgError;
+      recentRows = legacyRows || [];
+    }
 
     const streakMetaByConv = new Map();
     if (!streakMetaRes?.error && Array.isArray(streakMetaRes?.data)) {
@@ -516,9 +548,12 @@ export async function loadInboxSummary(userId) {
       if (!latestByConv.has(m.conversation_id)) {
         const file = m.attachment_id ? attachmentMap.get(m.attachment_id) : null;
         const peerId = convPeerMap.get(m.conversation_id) || '';
-        const text = m.deleted_at
+        const rawText = m.deleted_at
           ? 'Message deleted'
           : await decryptMessageText(m.conversation_id, peerId, m.body || '');
+        const { cleanText: text } = m.deleted_at
+          ? { cleanText: rawText }
+          : extractFileKeyTag(rawText);
         latestByConv.set(m.conversation_id, {
           id: m.id,
           from: m.sender_id === userId ? 'me' : 'them',
@@ -529,7 +564,9 @@ export async function loadInboxSummary(userId) {
           file: m.deleted_at ? null : mapAttachment(file),
         });
       }
-      if (
+      if (useOverviewRpc) {
+        unreadByConv.set(m.conversation_id, Number(m.unread_count || 0));
+      } else if (
         m.sender_id !== userId
         && !m.deleted_at
         && own?.last_read_at
@@ -775,12 +812,26 @@ export async function hydrateMessages(rows, userId) {
     const att = m.attachment_id ? attachmentMap.get(m.attachment_id) : null;
     const replySrc = m.reply_to_id ? allById.get(m.reply_to_id) : null;
     const peerId = convPeerMap.get(m.conversation_id) || '';
-    const [plainText, plainReplyText] = await Promise.all([
+    const [rawPlainText, rawPlainReplyText] = await Promise.all([
       m.deleted_at ? Promise.resolve('') : decryptMessageText(m.conversation_id, peerId, m.body || ''),
       replySrc && !replySrc.deleted_at && replySrc.body
         ? decryptMessageText(m.conversation_id, peerId, replySrc.body)
         : Promise.resolve(''),
     ]);
+    const { cleanText: plainText, fileKeyMeta } = m.deleted_at
+      ? { cleanText: '', fileKeyMeta: null }
+      : extractFileKeyTag(rawPlainText);
+    const { cleanText: plainReplyText } = extractFileKeyTag(rawPlainReplyText);
+    const mappedFile = m.deleted_at ? null : mapAttachment(att);
+    if (mappedFile && fileKeyMeta) {
+      if (!state.fileKeyMetaMap) state.fileKeyMetaMap = new Map();
+      state.fileKeyMetaMap.set(mappedFile.id, {
+        fileKeyMeta,
+        conversationId: m.conversation_id,
+        fileName: mappedFile.name,
+        mimeType: mappedFile.type,
+      });
+    }
     return {
       id: m.id,
       conversationId: m.conversation_id,
@@ -788,6 +839,7 @@ export async function hydrateMessages(rows, userId) {
       senderName: m.sender_id === userId ? 'You' : (convMemberNameMap.get(m.sender_id) || 'Member'),
       from: m.sender_id === userId ? 'me' : 'them',
       text: plainText,
+      fileKeyMeta,
       createdAt: m.created_at,
       time: formatTime(m.created_at),
       editedAt: m.edited_at || null,
@@ -1066,19 +1118,37 @@ export async function setConversationMuted(conversationId, userId, isMuted) {
   if (error) throw error;
 }
 
-export async function sendAttachment({ conversationId, file, caption = '', replyToId = null, viewOnce = false, peerId = '' }) {
+export async function sendAttachment({ conversationId, file, caption = '', replyToId = null, viewOnce = false, peerId = '', memberIds = null }) {
   requireConversationId(conversationId);
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Sign in again to send a file.');
+
+  const plainBuf = await file.arrayBuffer();
+  const enc = await encryptAttachmentBytes(plainBuf);
+  const wireFile = new File([enc.cipherBytes], file.name || 'attachment', {
+    type: file.type || 'application/octet-stream',
+  });
+  const taggedCaption = embedFileKeyTag(caption, {
+    keyB64: enc.keyB64,
+    ivB64: enc.ivB64,
+    sha256: enc.sha256,
+    mime: file.type || 'application/octet-stream',
+    name: file.name || 'attachment',
+  });
+
   const form = new FormData();
   form.set('conversationId', conversationId);
-  form.set('file', file);
-  if (caption) {
-    const { body: wireCaption } = peerId
-      ? await encryptMessageText(conversationId, peerId, caption)
-      : { body: caption };
-    form.set('caption', wireCaption);
-  }
+  form.set('file', wireFile);
+  form.set('sha256', enc.sha256);
+  form.set('encAlgo', 'AES-256-GCM');
+  form.set('deviceId', getDeviceId());
+
+  const targetPeer = Array.isArray(memberIds) && memberIds.length ? memberIds : peerId;
+  const { body: wireCaption } = targetPeer
+    ? await encryptMessageText(conversationId, targetPeer, taggedCaption)
+    : { body: taggedCaption };
+  form.set('caption', wireCaption);
+
   if (isUuid(replyToId)) form.set('replyToId', replyToId);
   form.set('viewOnce', viewOnce ? 'true' : 'false');
 
@@ -1092,13 +1162,116 @@ export async function sendAttachment({ conversationId, file, caption = '', reply
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || 'The attachment could not be sent.');
+
+  if (result?.id && !viewOnce) {
+    if (!state.fileKeyMetaMap) state.fileKeyMetaMap = new Map();
+    state.fileKeyMetaMap.set(result.id, {
+      fileKeyMeta: {
+        keyB64: enc.keyB64,
+        ivB64: enc.ivB64,
+        sha256: enc.sha256,
+        mime: file.type || 'application/octet-stream',
+        name: file.name || 'attachment',
+      },
+      conversationId,
+      fileName: file.name || 'attachment',
+      mimeType: file.type || 'application/octet-stream',
+    });
+    const plainBlob = new Blob([plainBuf], { type: file.type || 'application/octet-stream' });
+    void saveLocalMediaAndAck({
+      attachmentId: result.id,
+      conversationId,
+      blob: plainBlob,
+      fileName: file.name || 'attachment',
+      mimeType: file.type || 'application/octet-stream',
+      sha256: enc.sha256,
+      skipServerAck: true,
+    });
+  }
   return result;
+}
+
+export async function resolveAttachmentBlob(attachmentId) {
+  if (!isUuid(attachmentId)) return null;
+  const metaEntry = state.fileKeyMetaMap?.get(attachmentId) || null;
+  const fileKeyMeta = metaEntry?.fileKeyMeta || null;
+  const conversationId = metaEntry?.conversationId || '';
+  const fileName = metaEntry?.fileName || fileKeyMeta?.name || 'attachment';
+  const mimeType = metaEntry?.mimeType || fileKeyMeta?.mime || 'application/octet-stream';
+
+  // 1. Try local device gallery / IndexedDB first
+  const localBlob = await resolveLocalMediaBlob(attachmentId, fileKeyMeta?.sha256 || '');
+  if (localBlob) return localBlob;
+
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+
+  const endpoint = `${config.supabaseUrl}/functions/v1/attachments?id=${encodeURIComponent(attachmentId)}`;
+  const response = await fetch(endpoint, {
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+      apikey: config.supabaseAnonKey,
+    },
+  });
+
+  if (response.status === 410) {
+    const errJson = await response.json().catch(() => ({}));
+    if (errJson?.purged) {
+      return requestPeerMediaSync({
+        attachmentId,
+        conversationId: errJson.conversationId || conversationId,
+        expectedSha256: fileKeyMeta?.sha256 || errJson.sha256 || '',
+        fileName,
+        mimeType,
+      });
+    }
+    return null;
+  }
+
+  if (!response.ok) return null;
+  const rawBuf = await response.arrayBuffer();
+  let finalBlob;
+  if (fileKeyMeta?.keyB64 && fileKeyMeta?.ivB64) {
+    const plainBytes = await decryptAttachmentBytes(
+      rawBuf,
+      fileKeyMeta.keyB64,
+      fileKeyMeta.ivB64,
+      fileKeyMeta.sha256 || '',
+    );
+    finalBlob = new Blob([plainBytes], { type: mimeType });
+  } else {
+    finalBlob = new Blob([rawBuf], {
+      type: response.headers.get('Content-Type') || mimeType,
+    });
+  }
+
+  await saveLocalMediaAndAck({
+    attachmentId,
+    conversationId,
+    blob: finalBlob,
+    fileName,
+    mimeType: finalBlob.type || mimeType,
+    sha256: fileKeyMeta?.sha256 || '',
+  });
+  return finalBlob;
 }
 
 export async function getAttachmentUrl(attachmentId) {
   if (!isUuid(attachmentId)) return '';
   const cached = state.mediaUrlCache.get(attachmentId);
   if (cached && cached.expiresAt > Date.now()) return cached.url;
+
+  try {
+    const blob = await resolveAttachmentBlob(attachmentId);
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      state.mediaUrlCache.set(attachmentId, { url, expiresAt: Date.now() + 50 * 60 * 1000 });
+      return url;
+    }
+  } catch {
+    // Fall back to signed URL for legacy unencrypted attachments
+  }
+
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return '';
   const endpoint = `${config.supabaseUrl}/functions/v1/attachments?id=${encodeURIComponent(attachmentId)}&mode=url`;
@@ -1115,6 +1288,30 @@ export async function getAttachmentUrl(attachmentId) {
 }
 
 export async function downloadAttachment(attachmentId, fileName, mimeType = '') {
+  const blob = await resolveAttachmentBlob(attachmentId).catch(() => null);
+  if (blob) {
+    if (typeof window !== 'undefined' && window.WhisperNative?.saveMediaToGallery) {
+      await saveLocalMediaAndAck({
+        attachmentId,
+        conversationId: state.fileKeyMetaMap?.get(attachmentId)?.conversationId || '',
+        blob,
+        fileName: fileName || 'attachment',
+        mimeType: mimeType || blob.type || 'application/octet-stream',
+        skipServerAck: true,
+      });
+      return 'native';
+    }
+    const link = document.createElement('a');
+    const objectUrl = URL.createObjectURL(blob);
+    link.href = objectUrl;
+    link.download = fileName || 'attachment';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+    return 'blob';
+  }
+
   if (typeof window !== 'undefined' && window.WhisperNative) {
     const signedUrl = await getAttachmentUrl(attachmentId);
     if (signedUrl && signedUrl.startsWith('https://')) {
@@ -1122,40 +1319,9 @@ export async function downloadAttachment(attachmentId, fileName, mimeType = '') 
       if (downloadNativeFile(signedUrl, cleanName, mimeType)) {
         return 'native';
       }
-      const sep = signedUrl.includes('?') ? '&' : '?';
-      const downloadUrl = `${signedUrl}${sep}download=${encodeURIComponent(cleanName)}`;
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = cleanName;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      return 'link';
     }
   }
-
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error('Sign in again to download this file.');
-  const endpoint = `${config.supabaseUrl}/functions/v1/attachments?id=${encodeURIComponent(attachmentId)}`;
-  const response = await fetch(endpoint, {
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-      apikey: config.supabaseAnonKey,
-    },
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || 'The file could not be downloaded.');
-  }
-  const blob = await response.blob();
-  const link = document.createElement('a');
-  const objectUrl = URL.createObjectURL(blob);
-  link.href = objectUrl;
-  link.download = fileName || 'attachment';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+  throw new Error('The file could not be downloaded.');
 }
 
 export async function fetchViewOnceBlob(attachmentId) {

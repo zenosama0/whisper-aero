@@ -58,6 +58,7 @@ object NotificationHelper {
     const val DIRECT_SHARE_CATEGORY = "com.whisperaero.app.category.DIRECT_SHARE"
 
     const val EXTRA_CHAT_ID = "conversationId"
+    const val EXTRA_MESSAGE_ID = "messageId"
     const val KEY_REPLY_TEXT = "key_reply_text"
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -324,6 +325,7 @@ object NotificationHelper {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
 
+            val lastMsgId = messageId.trim()
             if (conversationId.isNotBlank() && !isCall) {
                 applyChatBubbleStyle(
                     context = context,
@@ -363,6 +365,24 @@ object NotificationHelper {
                     replyPending,
                 ).addRemoteInput(remoteInput).setAllowGeneratedReplies(true).build()
                 builder.addAction(replyAction)
+
+                // Quick Heart Reaction
+                if (lastMsgId.isNotBlank()) {
+                    val reactIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                        action = NotificationActionReceiver.ACTION_REACT_HEART
+                        putExtra(EXTRA_CHAT_ID, conversationId)
+                        putExtra(EXTRA_MESSAGE_ID, lastMsgId)
+                    }
+                    val reactPending = PendingIntent.getBroadcast(
+                        context,
+                        notifId + 15001,
+                        reactIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    builder.addAction(
+                        NotificationCompat.Action.Builder(0, "❤️", reactPending).build(),
+                    )
+                }
 
                 // Mark Read
                 val readIntent = Intent(context, NotificationActionReceiver::class.java).apply {

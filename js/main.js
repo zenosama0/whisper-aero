@@ -1,19 +1,35 @@
-import { config, configured, supabase } from './config.js?v=60';
-import * as api from './api.js?v=60';
+import { config, configured, supabase } from './config.js?v=61';
+import * as api from './api.js?v=61';
+import {
+  loadChatHistoryIdb,
+  loadInboxIdb,
+  migrateLegacyLocalStorageToIdb,
+  saveChatHistoryIdb,
+  saveInboxIdb,
+} from './idb.js?v=61';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=61';
+import {
+  enqueueOutboxItem,
+  flushOutbox,
+  isRetryableNetworkError,
+} from './outbox.js?v=61';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=60';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=60';
+} from './e2ee.js?v=61';
+import { compressMediaFile } from './compression.js?v=61';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=61';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=61';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=61';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=60';
+} from './media.js?v=61';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -33,8 +49,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=60';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=60';
+} from './native.js?v=61';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=61';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -49,8 +65,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=60';
-import { acceptLiveCall, initWebRtcSignaling, startLiveCall } from './webrtc.js?v=60';
+} from './features.js?v=61';
+import { acceptLiveCall, initWebRtcSignaling, setCallEventRecorder, startLiveCall } from './webrtc.js?v=61';
 import {
   applyStreakRestore,
   getActiveChat,
@@ -64,7 +80,7 @@ import {
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=60';
+} from './state.js?v=61';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -86,7 +102,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=60';
+} from './ui/chat.js?v=61';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -105,7 +121,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=60';
+} from './ui/modals.js?v=61';
 import {
   $,
   $$,
@@ -126,7 +142,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=60';
+} from './utils.js?v=61';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -266,34 +282,38 @@ function sanitizeCachedMsg(m) {
 function saveInboxCache(userId) {
   if (!userId || !Array.isArray(state.chats)) return;
   try {
-    const compact = state.chats.slice(0, 40).map((c, idx) => {
-      const keepMessages = Boolean(c.loaded) && (c.id === state.activeChatId || idx < 8);
-      return {
-        id: c.id,
-        peerId: c.peerId,
-        name: c.name,
-        username: c.username,
-        about: c.about || '',
-        avatar: c.avatar || '',
-        avatarThumb: c.avatarThumb || (c.peerId ? getCachedAvatarThumb(`peer:${c.peerId}`) : '') || '',
-        avatarPath: c.avatarPath || '',
-        lastSeen: c.lastSeen || null,
-        unread: Number(c.unread) || 0,
-        muted: Boolean(c.muted),
-        favorite: Boolean(c.favorite),
-        lastReadAt: c.lastReadAt || null,
-        totalMessages: Number(c.totalMessages) || 0,
-        restoresUsedThisMonth: typeof c.restoresUsedThisMonth === 'number' ? c.restoresUsedThisMonth : undefined,
-        streak: c.streak || null,
-        streakDayMask: c.streakDayMask || null,
-        latestMessage: sanitizeCachedMsg(c.latestMessage),
-        loaded: keepMessages,
-        messages: keepMessages
-          ? (c.messages || []).slice(-30).map(sanitizeCachedMsg).filter(Boolean)
-          : [],
-      };
-    });
-    localStorage.setItem(`${INBOX_CACHE_PREFIX}${userId}`, JSON.stringify(compact));
+    const compact = state.chats.slice(0, 60).map((c) => ({
+      id: c.id,
+      isGroup: Boolean(c.isGroup),
+      peerId: c.peerId,
+      memberIds: Array.isArray(c.memberIds) ? c.memberIds : undefined,
+      members: Array.isArray(c.members) ? c.members : undefined,
+      name: c.name,
+      username: c.username,
+      about: c.about || '',
+      avatar: c.avatar || '',
+      avatarThumb: c.avatarThumb || (c.peerId ? getCachedAvatarThumb(`peer:${c.peerId}`) : '') || '',
+      avatarPath: c.avatarPath || '',
+      lastSeen: c.lastSeen || null,
+      unread: Number(c.unread) || 0,
+      muted: Boolean(c.muted),
+      favorite: Boolean(c.favorite),
+      lastReadAt: c.lastReadAt || null,
+      totalMessages: Number(c.totalMessages) || 0,
+      restoresUsedThisMonth: typeof c.restoresUsedThisMonth === 'number' ? c.restoresUsedThisMonth : undefined,
+      streak: c.streak || null,
+      streakDayMask: c.streakDayMask || null,
+      latestMessage: sanitizeCachedMsg(c.latestMessage),
+      loaded: false,
+      messages: [],
+    }));
+    void saveInboxIdb(userId, compact);
+    for (const c of state.chats) {
+      if (c?.id && c.loaded && Array.isArray(c.messages) && c.messages.length) {
+        void saveChatHistoryIdb(userId, c.id, c.messages);
+      }
+    }
+    localStorage.setItem(`${INBOX_CACHE_PREFIX}${userId}`, JSON.stringify(compact.slice(0, 25)));
   } catch {
     // Ignore storage quota errors
   }
@@ -1179,6 +1199,7 @@ async function resumeSync({ forceChatId = '' } = {}) {
       }
       await initE2eeForUser(state.user.id).catch(() => {});
       startRealtime(state.user.id, getRealtimeHandlers());
+      initMediaSync(state.user.id, state.chats.map((c) => c.id));
       if (state.activeChatId) {
         joinConversationTyping(state.activeChatId, state.user.id, handleRemoteTyping);
       }
@@ -1541,7 +1562,10 @@ async function stageAttachmentFiles(fileList) {
       showToast('You can queue up to 12 attachments at once');
       break;
     }
-    const file = isHeicFile(rawFile) ? await normalizeUploadFile(rawFile) : rawFile;
+    const normalized = isHeicFile(rawFile) ? await normalizeUploadFile(rawFile) : rawFile;
+    const file = state.featureFlags?.mediaCompression !== false
+      ? await compressMediaFile(normalized)
+      : normalized;
     if (file.size > 10 * 1024 * 1024) {
       skippedSize++;
       continue;
@@ -1718,8 +1742,16 @@ async function enterCloud(user) {
         if (cachedChats.length) {
           state.chats = cachedChats;
           renderChats();
+        } else {
+          void loadInboxIdb(user.id).then((idbChats) => {
+            if (Array.isArray(idbChats) && idbChats.length && !state.chats.length && activeUserId === user.id) {
+              state.chats = idbChats;
+              renderChats();
+            }
+          });
         }
       }
+      void migrateLegacyLocalStorageToIdb(user.id);
       void (async () => {
         try {
           const mfaStatus = await api.getMfaStatus();
@@ -1738,6 +1770,7 @@ async function enterCloud(user) {
         } catch (err) {
           if (isInvalidAuthError(err)) {
             stopRealtime();
+    stopMediaSync();
             lockE2eeInMemory();
             activeUserId = null;
             enteringUserId = null;
@@ -1797,6 +1830,8 @@ async function enterCloud(user) {
     }
     pushNativeSession();
     startRealtime(user.id, getRealtimeHandlers());
+    initMediaSync(user.id, state.chats.map((c) => c.id));
+    void flushPendingOutbox();
     if (pendingNativeCameraPhoto) {
       const queuedPhoto = pendingNativeCameraPhoto;
       pendingNativeCameraPhoto = null;
@@ -1830,6 +1865,7 @@ async function handleSignOut() {
   isExplicitSignOut = true;
   try {
     stopRealtime();
+    stopMediaSync();
     lockE2eeInMemory();
     clearInboxCache(activeUserId);
     clearNativeSession();
@@ -1938,12 +1974,30 @@ async function handleSendText() {
           replyToId: i === 0 ? (replyTo?.id || null) : null,
           viewOnce: isViewOnce,
           peerId: c.peerId,
+          memberIds: c.isGroup ? c.memberIds : null,
         });
         sentCount++;
         lastMsgId = res?.messageId || '';
         lastBody = isViewOnce ? 'Sent a view-once attachment' : `Sent ${item.file.name}`;
       } catch (error) {
-        showToast(error.message || `Could not upload ${item.file.name}`);
+        if (isRetryableNetworkError(error)) {
+          await enqueueOutboxItem({
+            kind: 'attachment',
+            conversationId: c.id,
+            userId: state.user.id,
+            peerId: c.peerId,
+            memberIds: c.isGroup ? c.memberIds : [],
+            text: i === 0 ? txt : '',
+            replyToId: i === 0 ? (replyTo?.id || null) : null,
+            fileBlob: item.file,
+            fileName: item.file.name,
+            fileType: item.file.type || 'application/octet-stream',
+            isViewOnce,
+          });
+          showToast(`Offline · ${item.file.name} queued to send`);
+        } else {
+          showToast(error.message || `Could not upload ${item.file.name}`);
+        }
       }
     }
     if (sentCount > 0) {
@@ -2009,9 +2063,94 @@ async function handleSendText() {
       messageId: inserted.id,
     });
   } catch (error) {
-    c.messages = c.messages.filter((m) => m.id !== tempId);
-    renderMessages({ preserveScroll: true });
-    showToast(error.message || 'Message could not be sent');
+    if (isRetryableNetworkError(error)) {
+      const queued = await enqueueOutboxItem({
+        clientId: tempId,
+        kind: 'message',
+        conversationId: c.id,
+        userId: state.user.id,
+        peerId: c.peerId,
+        memberIds: c.isGroup ? c.memberIds : [],
+        text: txt,
+        replyToId: replyTo?.id || null,
+        createdAt: nowIso,
+      });
+      const idx = c.messages.findIndex((m) => m.id === tempId);
+      if (idx >= 0 && queued) {
+        c.messages[idx] = { ...c.messages[idx], pending: true, queued: true };
+        renderMessages({ preserveScroll: true });
+      }
+      showToast('Offline · message queued to send');
+    } else {
+      c.messages = c.messages.filter((m) => m.id !== tempId);
+      renderMessages({ preserveScroll: true });
+      showToast(error.message || 'Message could not be sent');
+    }
+  }
+}
+
+async function flushPendingOutbox() {
+  if (!state.user?.id || navigator.onLine === false) return;
+  const res = await flushOutbox(state.user.id, async (item) => {
+    const c = getChat(item.conversationId);
+    if (item.kind === 'attachment' && item.fileBlob) {
+      const file = item.fileBlob instanceof File
+        ? item.fileBlob
+        : new File([item.fileBlob], item.fileName || 'attachment', { type: item.fileType || 'application/octet-stream' });
+      const uploaded = await api.sendAttachment({
+        conversationId: item.conversationId,
+        file,
+        caption: item.text || '',
+        replyToId: item.replyToId || null,
+        viewOnce: Boolean(item.isViewOnce),
+        peerId: item.peerId || c?.peerId || '',
+      });
+      if (uploaded?.messageId) {
+        api.triggerPushNotification({
+          conversationId: item.conversationId,
+          title: state.user.name || state.user.username,
+          body: item.isViewOnce ? 'Sent a view-once attachment' : `Sent ${file.name}`,
+          tag: `whisper-msg-${item.conversationId}`,
+          messageId: uploaded.messageId,
+        });
+      }
+      return;
+    }
+
+    const inserted = await api.sendMessage({
+      conversationId: item.conversationId,
+      body: item.text,
+      replyToId: item.replyToId || null,
+      peerId: item.peerId || c?.peerId || '',
+      memberIds: item.memberIds?.length ? item.memberIds : (c?.isGroup ? c.memberIds : null),
+    });
+    if (c) {
+      const idx = c.messages.findIndex((m) => m.id === item.clientId);
+      if (idx >= 0) {
+        c.messages[idx] = {
+          ...c.messages[idx],
+          id: inserted.id,
+          createdAt: inserted.created_at,
+          time: formatTime(inserted.created_at),
+          pending: false,
+          queued: false,
+        };
+        c.latestMessage = c.messages.at(-1);
+        void saveChatHistoryIdb(state.user.id, c.id, c.messages);
+        if (state.activeChatId === c.id) renderMessages({ preserveScroll: true });
+      }
+    }
+    api.triggerPushNotification({
+      conversationId: item.conversationId,
+      title: state.user.name || state.user.username,
+      body: item.text,
+      tag: `whisper-msg-${item.conversationId}`,
+      messageId: inserted.id,
+    });
+  });
+  if (res?.sent > 0) {
+    renderChats();
+    showToast(`Sent ${res.sent} queued ${res.sent === 1 ? 'message' : 'messages'}`);
   }
 }
 
@@ -2026,6 +2165,12 @@ function wireEvents() {
         if (!isFlagEnabled('webrtcVoiceCalls')) return;
         const chat = getChat(convId);
         if (!chat) return;
+        if (window.__whisperAutoAnswerConvId === convId) {
+          window.__whisperAutoAnswerConvId = '';
+          closeModal();
+          acceptLiveCall({ chat, currentUserId: state.user.id, offer: payload.sdp, video: Boolean(payload.video) });
+          return;
+        }
         openModal(`
           <h2>Incoming ${payload.video ? 'video' : 'voice'} call</h2>
           <p>${esc(getDisplayName(chat))} is calling…</p>
@@ -2342,11 +2487,15 @@ function wireEvents() {
     $('#composer')?.classList.remove('hidden');
   }
 
-  $('#mic-btn')?.addEventListener('pointerdown', (e) => e.preventDefault());
-  $('#mic-btn')?.addEventListener('mousedown', (e) => e.preventDefault());
-  $('#mic-btn')?.addEventListener('click', async () => {
+  let voiceWaveSampler = null;
+  let holdStartPos = null;
+  let holdLocked = false;
+  let holdMovedCancel = false;
+  let holdTimer = 0;
+
+  const startVoiceRecording = async ({ locked = true } = {}) => {
     const c = getActiveChat();
-    if (!c) return;
+    if (!c || voiceRecorder) return;
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       showToast('Voice recording is not supported here');
       return;
@@ -2366,8 +2515,10 @@ function wireEvents() {
     voiceRecorder.ondataavailable = (ev) => {
       if (ev.data && ev.data.size > 0) voiceChunks.push(ev.data);
     };
+    voiceWaveSampler = createVoiceWaveformSampler(voiceStream);
     voiceStartAt = Date.now();
-    $('#voice-timer').textContent = '0:00';
+    holdLocked = locked;
+    $('#voice-timer').textContent = locked ? '0:00' : '0:00 · Slide < cancel';
     $('#composer')?.classList.add('hidden');
     $('#voice-recorder')?.classList.remove('hidden');
     haptic(12);
@@ -2376,14 +2527,60 @@ function wireEvents() {
       const sec = Math.floor((Date.now() - voiceStartAt) / 1000);
       const m = Math.floor(sec / 60);
       const s = sec % 60;
-      $('#voice-timer').textContent = `${m}:${String(s).padStart(2, '0')}`;
+      $('#voice-timer').textContent = holdLocked ? `${m}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')} · Slide < cancel`;
       if (sec >= 300) $('#voice-send-btn')?.click();
     }, 250);
+  };
+
+  const micBtn = $('#mic-btn');
+  micBtn?.addEventListener('mousedown', (e) => e.preventDefault());
+  micBtn?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (voiceRecorder) return;
+    holdStartPos = { x: e.clientX, y: e.clientY, at: Date.now() };
+    holdMovedCancel = false;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      holdTimer = 0;
+      if (holdStartPos) void startVoiceRecording({ locked: false });
+    }, 210);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!holdStartPos || !voiceRecorder || holdLocked || holdMovedCancel) return;
+    const dx = e.clientX - holdStartPos.x;
+    const dy = e.clientY - holdStartPos.y;
+    if (dx < -72) {
+      holdMovedCancel = true;
+      holdStartPos = null;
+      $('#voice-cancel-btn')?.click();
+      showToast('Voice recording cancelled');
+    } else if (dy < -56) {
+      holdLocked = true;
+      haptic(15);
+      showToast('Recording locked');
+    }
+  });
+  window.addEventListener('pointerup', () => {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      holdStartPos = null;
+      void startVoiceRecording({ locked: true });
+      return;
+    }
+    if (holdStartPos && voiceRecorder && !holdLocked && !holdMovedCancel) {
+      holdStartPos = null;
+      $('#voice-send-btn')?.click();
+      return;
+    }
+    holdStartPos = null;
   });
 
   $('#voice-cancel-btn')?.addEventListener('click', () => {
     const rec = voiceRecorder;
     voiceRecorder = null;
+    voiceWaveSampler?.stop();
+    voiceWaveSampler = null;
     if (rec && rec.state !== 'inactive') {
       rec.onstop = () => { voiceChunks = []; };
       rec.stop();
@@ -2398,11 +2595,16 @@ function wireEvents() {
     const c = getActiveChat();
     const rec = voiceRecorder;
     if (!rec || !c) {
+      voiceWaveSampler?.stop();
+      voiceWaveSampler = null;
       stopVoiceTracks();
       return;
     }
     voiceRecorder = null;
     const replyTo = state.replyingTo;
+    const capturedBars = voiceWaveSampler ? voiceWaveSampler.stop() : null;
+    voiceWaveSampler = null;
+    const durSec = Math.max(1, Math.round((Date.now() - voiceStartAt) / 1000));
     rec.onstop = async () => {
       const chunks = [...voiceChunks];
       voiceChunks = [];
@@ -2426,15 +2628,16 @@ function wireEvents() {
         const vmRes = await api.sendAttachment({
           conversationId: c.id,
           file,
-          caption: '',
+          caption: formatVoiceMetaCaption(durSec, capturedBars),
           replyToId: replyTo?.id || null,
           viewOnce: false,
           peerId: c.peerId,
+          memberIds: c.isGroup ? c.memberIds : null,
         });
         api.triggerPushNotification({
           conversationId: c.id,
           title: state.user.name || state.user.username,
-          body: canEncryptForPeer(c.peerId) ? 'Sent a voice message' : 'Sent a voice message',
+          body: 'Sent a voice message',
           tag: `whisper-msg-${c.id}`,
           messageId: vmRes?.messageId || '',
         });
@@ -2566,8 +2769,55 @@ function wireEvents() {
     }
   };
 
+  let exprMode = 'emoji';
+  if (emojiTray && !$('#expr-tabs', emojiTray)) {
+    const tabs = document.createElement('div');
+    tabs.id = 'expr-tabs';
+    tabs.className = 'expr-tabs';
+    tabs.innerHTML = `
+      <button type="button" class="expr-tab-btn active" data-expr-tab="emoji">Emoji</button>
+      <button type="button" class="expr-tab-btn" data-expr-tab="stickers">Stickers</button>
+    `;
+    emojiTray.prepend(tabs);
+    tabs.querySelectorAll('[data-expr-tab]').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => e.preventDefault());
+      btn.onclick = () => {
+        exprMode = btn.dataset.exprTab;
+        tabs.querySelectorAll('[data-expr-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderEmojiGrid(emojiSearch?.value || '');
+      };
+    });
+  }
+
   const renderEmojiGrid = (term = '') => {
     if (!emojiGrid) return;
+    if (exprMode === 'stickers') {
+      emojiGrid.classList.add('sticker-grid');
+      const q = term.trim().toLowerCase();
+      const stickers = q
+        ? WHISPER_STICKERS.filter((s) => s.label.toLowerCase().includes(q) || s.id.includes(q))
+        : WHISPER_STICKERS;
+      emojiGrid.innerHTML = stickers
+        .map((s) => `<button type="button" class="sticker-pick-btn" data-sticker-pick="${esc(s.id)}">${s.svg}<span class="sticker-pick-label">${esc(s.label)}</span></button>`)
+        .join('');
+      emojiGrid.querySelectorAll('[data-sticker-pick]').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => e.preventDefault());
+        btn.onclick = async () => {
+          const c = getActiveChat();
+          if (!c) return;
+          closeEmojiTray();
+          const body = `${STICKER_TAG}${btn.dataset.stickerPick}`;
+          await api.sendMessage({
+            conversationId: c.id,
+            body,
+            peerId: c.peerId,
+            memberIds: c.isGroup ? c.memberIds : null,
+          }).catch(() => showToast('Could not send sticker'));
+        };
+      });
+      return;
+    }
+    emojiGrid.classList.remove('sticker-grid');
     const items = searchEmojis(term);
     emojiGrid.innerHTML = items.length
       ? items
@@ -3035,11 +3285,21 @@ function wireEvents() {
       `);
       $('#call-opt-voice').onclick = () => {
         closeModal();
-        startLiveCall({ chat: c, currentUserId: state.user.id, video: false });
+        startLiveCall({
+          chat: c,
+          currentUserId: state.user.id,
+          currentUserName: state.user.name || state.user.username,
+          video: false,
+        });
       };
       $('#call-opt-video').onclick = () => {
         closeModal();
-        startLiveCall({ chat: c, currentUserId: state.user.id, video: true });
+        startLiveCall({
+          chat: c,
+          currentUserId: state.user.id,
+          currentUserName: state.user.name || state.user.username,
+          video: true,
+        });
       };
       $('#call-opt-ring').onclick = async () => {
         closeModal();
@@ -3400,6 +3660,30 @@ function wireEvents() {
   window.WhisperOpenChat = (chatId) => {
     if (chatId) resumeSync({ forceChatId: String(chatId) });
   };
+  window.WhisperAutoAnswerCall = (chatId) => {
+    const clean = String(chatId || '').trim();
+    if (!clean) return;
+    window.__whisperAutoAnswerConvId = clean;
+    resumeSync({ forceChatId: clean });
+  };
+  setCallEventRecorder(async (ev) => {
+    if (!ev?.conversationId || !state.user?.id) return;
+    const payload = `[whisper-call]${JSON.stringify({
+      kind: ev.kind === 'video' ? 'video' : 'voice',
+      status: ev.status || 'completed',
+      duration: Number(ev.duration || 0),
+    })}`;
+    try {
+      await api.sendMessage({
+        conversationId: ev.conversationId,
+        body: payload,
+        peerId: ev.peerId || '',
+        memberIds: ev.memberIds?.length ? ev.memberIds : null,
+      });
+    } catch {
+      // Ignore non-critical call log error
+    }
+  });
   window.WhisperReceiveCapturedPhoto = async (base64, fileName, chatId) => {
     try {
       const bin = atob(String(base64 || ''));
@@ -3411,9 +3695,14 @@ function wireEvents() {
       showToast('Could not load captured photo');
     }
   };
-  window.WhisperReceiveSharedText = (text) => {
+  window.WhisperReceiveSharedText = (text, targetChatId = '') => {
     const clean = String(text || '').trim();
     if (!clean) return;
+    if (targetChatId && targetChatId !== state.activeChatId) {
+      pendingSharedText = clean;
+      resumeSync({ forceChatId: String(targetChatId) });
+      return;
+    }
     if (getActiveChat()) {
       const input = $('#message-input');
       if (input) {
@@ -3618,7 +3907,10 @@ async function bootstrap() {
   window.addEventListener('offline', () => updateOfflineBanner());
   window.addEventListener('online', () => {
     updateOfflineBanner();
-    if (state.user?.id) resumeSync();
+    if (state.user?.id) {
+      resumeSync();
+      void flushPendingOutbox();
+    }
   });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -3719,6 +4011,7 @@ async function bootstrap() {
           }
         }
         stopRealtime();
+    stopMediaSync();
         lockE2eeInMemory();
         if (isExplicitSignOut) {
           clearNativeSession();

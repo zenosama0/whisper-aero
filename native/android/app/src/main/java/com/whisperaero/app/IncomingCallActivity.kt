@@ -231,7 +231,7 @@ class IncomingCallActivity : AppCompatActivity() {
         }
 
         val answerBtn = Button(this).apply {
-            text = "Open Chat"
+            text = "Answer"
             textSize = 15f
             setTextColor(Color.WHITE)
             isAllCaps = false
@@ -249,6 +249,7 @@ class IncomingCallActivity : AppCompatActivity() {
                 val openIntent = Intent(this@IncomingCallActivity, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     if (conversationId.isNotBlank()) putExtra(NotificationHelper.EXTRA_CHAT_ID, conversationId)
+                    putExtra("autoAnswerCall", true)
                 }
                 startActivity(openIntent)
                 finish()

@@ -18,4 +18,8 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="www-bundle.zip" LogicalName="www-bundle.zip" Condition="Exists('www-bundle.zip')" />
+  </ItemGroup>
+
 </Project>

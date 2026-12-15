@@ -218,6 +218,23 @@ public sealed class MainForm : Form
             core.NavigationCompleted += (_, _) => PushNativeStateToWeb();
             core.WebMessageReceived += (_, args) => HandleWebMessage(args.WebMessageAsJson);
 
+            var appVer = Application.ProductVersion.Split('+')[0];
+            LocalWebAssetServer.Attach(core, appVer, newVer =>
+            {
+                try
+                {
+                    BeginInvoke(() =>
+                    {
+                        var qVer = JsonSerializer.Serialize(newVer);
+                        _ = _webView.CoreWebView2?.ExecuteScriptAsync(
+                            $"if(typeof window.WhisperOnOtaReady==='function') window.WhisperOnOtaReady({qVer});");
+                    });
+                }
+                catch
+                {
+                }
+            });
+
             core.Navigate(AppUrl);
         }
         catch (Exception ex)

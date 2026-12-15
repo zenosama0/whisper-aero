@@ -1,0 +1,345 @@
+/* Whisper Standalone Features CSS (Phases 2-5) */
+
+.msg-queued-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-soft, #5f716d);
+  opacity: 0.85;
+  margin-left: 6px;
+}
+
+.call-event-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-2, #eef5f3) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-subtle, rgba(0, 0, 0, 0.1)) 90%, transparent);
+  font-size: 13px;
+  line-height: 1.3;
+  max-width: 280px;
+}
+
+.call-event-card.missed {
+  border-color: color-mix(in srgb, #e5484d 45%, transparent);
+}
+
+.call-event-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent, #5d9b84) 18%, transparent);
+  color: var(--accent, #5d9b84);
+  flex-shrink: 0;
+}
+
+.call-event-card.missed .call-event-icon {
+  background: color-mix(in srgb, #e5484d 16%, transparent);
+  color: #e5484d;
+}
+
+.call-event-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.call-event-title {
+  font-weight: 600;
+  color: var(--ink, #172321);
+}
+
+.call-event-sub {
+  font-size: 11.5px;
+  color: var(--ink-soft, #5f716d);
+}
+
+.call-event-callback {
+  margin-left: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--accent, #5d9b84);
+  color: #fff;
+  cursor: pointer;
+}
+
+/* Group Mesh Call Grid */
+.group-call-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+  padding: 8px;
+}
+
+.group-call-tile {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #f4f7f6;
+}
+
+.group-call-tile video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.group-call-tile-label {
+  position: relative;
+  z-index: 2;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* 32-bar Waveform Voice Scrubber */
+.voice-waveform-bars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  flex: 1;
+  min-width: 110px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.voice-waveform-bar {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 32%, transparent);
+  transition: background-color 0.12s ease, transform 0.12s ease;
+}
+
+.voice-waveform-bar.played {
+  background: currentColor;
+}
+
+/* Hold-to-record slide overlay */
+.voice-hold-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, #e5484d 10%, var(--surface, #ffffff));
+  border: 1px solid color-mix(in srgb, #e5484d 28%, transparent);
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.voice-hold-bar.hidden {
+  display: none;
+}
+
+.voice-hold-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e5484d;
+  animation: pulseDot 1s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.82); }
+}
+
+.voice-hold-hint {
+  font-size: 12px;
+  color: var(--ink-soft, #5f716d);
+}
+
+/* Stickers */
+.sticker-msg-wrap {
+  display: inline-flex;
+  padding: 2px;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+
+.sticker-msg-svg {
+  width: 128px;
+  height: 128px;
+  display: block;
+}
+
+.expr-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px 4px;
+  border-bottom: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.08));
+}
+
+.expr-tab-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--ink-soft, #5f716d);
+  cursor: pointer;
+}
+
+.expr-tab-btn.active {
+  background: color-mix(in srgb, var(--accent, #5d9b84) 18%, transparent);
+  color: var(--accent, #5d9b84);
+}
+
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 10px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.sticker-pick-btn {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2, #f1f6f5) 65%, transparent);
+  padding: 6px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.sticker-pick-btn:hover {
+  border-color: var(--accent, #5d9b84);
+}
+
+.sticker-pick-btn svg {
+  width: 48px;
+  height: 48px;
+}
+
+.sticker-pick-label {
+  font-size: 10px;
+  color: var(--ink-soft, #5f716d);
+}
+
+/* QR Device Link Modal */
+.qr-box-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  margin: 10px 0;
+}
+
+.qr-box-wrap svg {
+  width: 196px;
+  height: 196px;
+  display: block;
+}
+
+.qr-sas-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(93, 155, 132, 0.14);
+  color: #1d2a29;
+}
+
+/* Search Messages Results */
+.search-section-label {
+  padding: 10px 16px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft, #5f716d);
+}
+
+.search-msg-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.06));
+  cursor: pointer;
+  text-align: left;
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  width: 100%;
+}
+
+.search-msg-hit:hover {
+  background: color-mix(in srgb, var(--accent, #5d9b84) 9%, transparent);
+}
+
+.search-msg-hit-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink, #172321);
+}
+
+.search-msg-hit-snippet {
+  font-size: 12.5px;
+  color: var(--ink-soft, #5f716d);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Pet Milestone Lock Badge */
+.pet-item-btn.locked {
+  opacity: 0.58;
+}
+
+.pet-lock-pill {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.12);
+  color: inherit;
+}

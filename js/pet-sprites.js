@@ -11,20 +11,29 @@ export const PET_VARIANTS = [
 ];
 
 export const PET_ACCESSORIES = [
-  { id: 'none', label: 'None' },
-  { id: 'sprout', label: 'Sprout' },
-  { id: 'crown', label: 'Crown' },
-  { id: 'scarf', label: 'Scarf' },
-  { id: 'halo', label: 'Halo' },
-  { id: 'glasses', label: 'Shades' },
+  { id: 'none', label: 'None', minStreak: 0, minXp: 0 },
+  { id: 'sprout', label: 'Sprout', minStreak: 5, minXp: 0 },
+  { id: 'scarf', label: 'Scarf', minStreak: 10, minXp: 80 },
+  { id: 'glasses', label: 'Shades', minStreak: 15, minXp: 180 },
+  { id: 'crown', label: 'Crown', minStreak: 25, minXp: 320 },
+  { id: 'halo', label: 'Halo', minStreak: 25, minXp: 320 },
 ];
 
 export const PET_BACKDROPS = [
-  { id: 'hearth', label: 'Warm Hearth', preview: 'linear-gradient(160deg, #3b1f16, #7c3b20)' },
-  { id: 'meadow', label: 'Mossy Glade', preview: 'linear-gradient(160deg, #17352a, #2f6b53)' },
-  { id: 'night', label: 'Starlit Roof', preview: 'linear-gradient(160deg, #131836, #28346b)' },
-  { id: 'tidepool', label: 'Tidepool', preview: 'linear-gradient(160deg, #113442, #1f6478)' },
+  { id: 'hearth', label: 'Warm Hearth', preview: 'linear-gradient(160deg, #3b1f16, #7c3b20)', minStreak: 5, minXp: 0 },
+  { id: 'meadow', label: 'Mossy Glade', preview: 'linear-gradient(160deg, #17352a, #2f6b53)', minStreak: 5, minXp: 0 },
+  { id: 'tidepool', label: 'Tidepool', preview: 'linear-gradient(160deg, #113442, #1f6478)', minStreak: 10, minXp: 80 },
+  { id: 'night', label: 'Starlit Roof', preview: 'linear-gradient(160deg, #131836, #28346b)', minStreak: 15, minXp: 180 },
 ];
+
+export function isPetCosmeticUnlocked(item, streakDays = 0, careXp = 0, devPreview = false) {
+  if (devPreview) return true;
+  if (!item) return true;
+  const reqStreak = Number(item.minStreak || 0);
+  const reqXp = Number(item.minXp || 0);
+  if (reqStreak <= 0 && reqXp <= 0) return true;
+  return Number(streakDays || 0) >= reqStreak || (reqXp > 0 && Number(careXp || 0) >= reqXp);
+}
 
 export const PET_TYPES = [
   {

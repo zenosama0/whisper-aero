@@ -1,15 +1,16 @@
-import * as api from '../api.js?v=60';
-import { supabase } from '../config.js?v=60';
+import * as api from '../api.js?v=61';
+import { supabase } from '../config.js?v=61';
 import {
   PET_ACCESSORIES,
   PET_BACKDROPS,
   PET_TYPES,
   PET_VARIANTS,
   getPetTypeDef,
+  isPetCosmeticUnlocked,
   renderPetSpriteHtml,
-} from '../pet-sprites.js?v=60';
-import { state } from '../state.js?v=60';
-import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=60';
+} from '../pet-sprites.js?v=61';
+import { state } from '../state.js?v=61';
+import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=61';
 
 const PET_HAPTICS_KEY = 'whisper-pet-haptics';
 const PET_TABS = [
@@ -260,6 +261,9 @@ export function openStreakPetPage(chat, { onBack } = {}) {
     }
 
     if (activeTab === 'appearance') {
+      const streakDays = Number(chat?.streak?.count || 0);
+      const careXp = Number(pet?.care_xp || 0);
+      const devPreview = Boolean(state.devOptions?.previewStreakPet);
       bodyEl.innerHTML = `
         <div class="pet-care-section">
           <div class="pet-section-label">Color</div>
@@ -275,20 +279,31 @@ export function openStreakPetPage(chat, { onBack } = {}) {
         <div class="pet-care-section">
           <div class="pet-section-label">Accessory</div>
           <div class="pet-pill-row">
-            ${PET_ACCESSORIES.map((a) => `
-              <button type="button" class="pet-pill-btn ${pet.accessory === a.id ? 'active' : ''}" data-pet-acc="${esc(a.id)}">${esc(a.label)}</button>
-            `).join('')}
+            ${PET_ACCESSORIES.map((a) => {
+              const unlocked = isPetCosmeticUnlocked(a, streakDays, careXp, devPreview);
+              const reqText = a.minXp ? `${a.minStreak}d / ${a.minXp} XP` : `${a.minStreak}d`;
+              return `
+                <button type="button" class="pet-pill-btn pet-item-btn ${pet.accessory === a.id ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-pet-acc="${esc(a.id)}" ${unlocked ? '' : `data-locked-msg="Unlocks at ${esc(reqText)}"`}>
+                  ${esc(a.label)}${unlocked ? '' : ` <span class="pet-lock-pill">${esc(reqText)}</span>`}
+                </button>
+              `;
+            }).join('')}
           </div>
         </div>
         <div class="pet-care-section">
           <div class="pet-section-label">Backdrop</div>
           <div class="pet-action-grid two">
-            ${PET_BACKDROPS.map((b) => `
-              <button type="button" class="pet-backdrop-btn ${pet.backdrop === b.id ? 'active' : ''}" data-pet-bg="${esc(b.id)}">
-                <span class="pet-backdrop-chip" style="background:${b.preview}"></span>
-                <strong>${esc(b.label)}</strong>
-              </button>
-            `).join('')}
+            ${PET_BACKDROPS.map((b) => {
+              const unlocked = isPetCosmeticUnlocked(b, streakDays, careXp, devPreview);
+              const reqText = b.minXp ? `${b.minStreak}d / ${b.minXp} XP` : `${b.minStreak}d`;
+              return `
+                <button type="button" class="pet-backdrop-btn pet-item-btn ${pet.backdrop === b.id ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-pet-bg="${esc(b.id)}" ${unlocked ? '' : `data-locked-msg="Unlocks at ${esc(reqText)}"`}>
+                  <span class="pet-backdrop-chip" style="background:${b.preview}"></span>
+                  <strong>${esc(b.label)}</strong>
+                  ${unlocked ? '' : `<span class="pet-lock-pill">${esc(reqText)}</span>`}
+                </button>
+              `;
+            }).join('')}
           </div>
         </div>
       `;
@@ -301,12 +316,20 @@ export function openStreakPetPage(chat, { onBack } = {}) {
       });
       bodyEl.querySelectorAll('[data-pet-acc]').forEach((btn) => {
         btn.onclick = () => {
+          if (btn.dataset.lockedMsg) {
+            showToast(btn.dataset.lockedMsg);
+            return;
+          }
           pulsePetHaptic(10);
           void commitPatch({ accessory: btn.dataset.petAcc, last_action: 'style' });
         };
       });
       bodyEl.querySelectorAll('[data-pet-bg]').forEach((btn) => {
         btn.onclick = () => {
+          if (btn.dataset.lockedMsg) {
+            showToast(btn.dataset.lockedMsg);
+            return;
+          }
           pulsePetHaptic(10);
           void commitPatch({ backdrop: btn.dataset.petBg, last_action: 'style' });
         };

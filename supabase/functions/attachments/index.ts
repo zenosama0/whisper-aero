@@ -6,7 +6,7 @@ import {
   stripControlChars,
 } from "../_shared/security.ts";
 
-const METHODS = "POST, GET, DELETE, OPTIONS";
+const METHODS = "POST, GET, PATCH, DELETE, OPTIONS";
 const reply = (
   request: Request,
   body: unknown,
@@ -45,8 +45,42 @@ Deno.serve(async (request) => {
       return reply(request, { error: "Too many uploads. Please wait a moment." }, 429, { "Retry-After": String(rl.retryAfterSec) });
     }
     const form = await request.formData();
+    const action = String(form.get("action") || "").trim();
     const file = form.get("file");
     const conversationId = String(form.get("conversationId") || "");
+    const sha256Hex = String(form.get("sha256") || "").trim().toLowerCase().slice(0, 64);
+    const encAlgo = stripControlChars(form.get("encAlgo") || "", 32) || null;
+    const deviceId = stripControlChars(form.get("deviceId") || "", 128);
+
+    if (action === "reseed") {
+      const targetAttId = String(form.get("attachmentId") || "").trim();
+      if (!(file instanceof File) || !UUID_RE.test(targetAttId)) {
+        return reply(request, { error: "Missing attachmentId or file for reseed." }, 400);
+      }
+      const { data: att } = await admin
+        .from("attachments")
+        .select("id,conversation_id,object_path,mime_type,sha256_hex")
+        .eq("id", targetAttId)
+        .maybeSingle();
+      if (!att) return reply(request, { error: "Attachment not found." }, 404);
+      const { data: mem } = await admin
+        .from("conversation_members")
+        .select("user_id")
+        .eq("conversation_id", att.conversation_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!mem) return reply(request, { error: "Forbidden." }, 403);
+      if (att.sha256_hex && sha256Hex && att.sha256_hex !== sha256Hex) {
+        return reply(request, { error: "Hash mismatch on reseed." }, 400);
+      }
+      const { error: upErr } = await admin.storage
+        .from("message-files")
+        .upload(att.object_path, file, { contentType: att.mime_type || "application/octet-stream", upsert: true });
+      if (upErr) return reply(request, { error: "Could not reseed attachment." }, 500);
+      await admin.from("attachments").update({ purged_at: null }).eq("id", att.id);
+      return reply(request, { reseeded: true, id: att.id });
+    }
+
     const caption = String(form.get("caption") || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, 12000);
     const replyToRaw = String(form.get("replyToId") || "").trim();
     const replyToId = UUID_RE.test(replyToRaw) ? replyToRaw : null;
@@ -87,6 +121,8 @@ Deno.serve(async (request) => {
       mime_type: mimeType,
       size_bytes: file.size,
       is_view_once: isViewOnce,
+      sha256_hex: sha256Hex || null,
+      enc_algo: encAlgo,
     });
     if (metadataError) {
       await admin.storage.from("message-files").remove([objectPath]);
@@ -111,7 +147,80 @@ Deno.serve(async (request) => {
       return reply(request, { error: "Could not create message." }, 500);
     }
 
+    if (deviceId.length >= 6) {
+      await admin.from("attachment_device_receipts").upsert({
+        attachment_id: attachmentId,
+        conversation_id: conversationId,
+        user_id: user.id,
+        device_id: deviceId,
+        sha256_hex: sha256Hex || null,
+        has_local_copy: true,
+        updated_at: new Date().toISOString(),
+      });
+    }
+
     return reply(request, { id: attachmentId, messageId: messageRow.id });
+  }
+
+  if (request.method === "PATCH") {
+    const body = await request.json().catch(() => null);
+    const ackId = String(body?.attachmentId || "").trim();
+    const deviceId = stripControlChars(body?.deviceId || "", 128);
+    const sha256Hex = String(body?.sha256 || "").trim().toLowerCase().slice(0, 64);
+    const localPointer = stripControlChars(body?.localPointer || "", 256);
+    if (!UUID_RE.test(ackId) || deviceId.length < 6) {
+      return reply(request, { error: "Invalid receipt payload." }, 400);
+    }
+    const { data: att } = await admin
+      .from("attachments")
+      .select("id,conversation_id,object_path,is_view_once,sha256_hex,purged_at,downloaded_at")
+      .eq("id", ackId)
+      .maybeSingle();
+    if (!att) return reply(request, { error: "Attachment not found." }, 404);
+
+    const { data: mem } = await admin
+      .from("conversation_members")
+      .select("user_id")
+      .eq("conversation_id", att.conversation_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!mem) return reply(request, { error: "Forbidden." }, 403);
+
+    await admin.from("attachment_device_receipts").upsert({
+      attachment_id: att.id,
+      conversation_id: att.conversation_id,
+      user_id: user.id,
+      device_id: deviceId,
+      sha256_hex: sha256Hex || att.sha256_hex || null,
+      local_pointer: localPointer || null,
+      has_local_copy: true,
+      updated_at: new Date().toISOString(),
+    });
+
+    let purged = Boolean(att.purged_at);
+    if (!att.is_view_once && !purged) {
+      const [{ data: members }, { data: receipts }] = await Promise.all([
+        admin.from("conversation_members").select("user_id").eq("conversation_id", att.conversation_id),
+        admin.from("attachment_device_receipts").select("user_id").eq("attachment_id", att.id).eq("has_local_copy", true),
+      ]);
+      const memberIds = (members || []).map((m) => m.user_id);
+      const ackedUsers = new Set((receipts || []).map((r) => r.user_id));
+      const allMembersHaveCopy = memberIds.length > 0 && memberIds.every((uid) => ackedUsers.has(uid));
+      if (allMembersHaveCopy) {
+        await admin.storage.from("message-files").remove([att.object_path]);
+        const nowIso = new Date().toISOString();
+        await admin
+          .from("attachments")
+          .update({
+            purged_at: nowIso,
+            downloaded_at: att.downloaded_at || nowIso,
+          })
+          .eq("id", att.id);
+        purged = true;
+      }
+    }
+
+    return reply(request, { acked: true, purged });
   }
 
   const rlRead = checkRateLimit(`att:read:${user.id}`, 120, 60_000);
@@ -128,7 +237,7 @@ Deno.serve(async (request) => {
 
   const { data: attachment, error: attachmentError } = await admin
     .from("attachments")
-    .select("id,conversation_id,uploader_id,object_path,file_name,mime_type,is_view_once,downloaded_at")
+    .select("id,conversation_id,uploader_id,object_path,file_name,mime_type,is_view_once,downloaded_at,sha256_hex,enc_algo,purged_at")
     .eq("id", attachmentId)
     .maybeSingle();
 
@@ -208,6 +317,14 @@ Deno.serve(async (request) => {
 
   // Persistent attachment: accessible to any conversation member.
   if (request.method === "GET") {
+    if (attachment.purged_at) {
+      return reply(request, {
+        error: "PURGED_TO_DEVICES",
+        purged: true,
+        sha256: attachment.sha256_hex || "",
+        conversationId: attachment.conversation_id,
+      }, 410);
+    }
     if (mode === "url") {
       const { data: signed, error: signError } = await admin.storage
         .from("message-files")

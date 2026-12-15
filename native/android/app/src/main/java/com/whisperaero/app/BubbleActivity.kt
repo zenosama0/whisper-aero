@@ -26,6 +26,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -192,6 +193,14 @@ class BubbleActivity : AppCompatActivity() {
             ?: ""
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                return LocalWebAssetServer.intercept(this@BubbleActivity, request, isNetworkAvailable())
+                    ?: super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 val host = (uri.host ?: "").lowercase()
@@ -523,6 +532,25 @@ class BubbleActivity : AppCompatActivity() {
         fun copyToClipboard(text: String?) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Whisper", text ?: ""))
+        }
+
+        @JavascriptInterface
+        fun setCallActive(active: Boolean, isVideo: Boolean) {
+            CallForegroundService.setCallActive(this@BubbleActivity, active, isVideo)
+        }
+
+        @JavascriptInterface
+        fun saveMediaToGallery(attachmentId: String?, base64Data: String?, fileName: String?, mimeType: String?) {
+            val id = attachmentId?.trim().orEmpty()
+            val b64 = base64Data?.trim().orEmpty()
+            if (id.isEmpty() || b64.isEmpty()) return
+            DownloadSaver.saveMediaWithPointer(
+                this@BubbleActivity,
+                id,
+                b64,
+                fileName ?: "whisper-media",
+                mimeType ?: "application/octet-stream",
+            )
         }
 
         @JavascriptInterface

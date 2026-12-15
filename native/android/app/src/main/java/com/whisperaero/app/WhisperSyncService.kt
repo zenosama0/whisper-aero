@@ -30,7 +30,10 @@ class WhisperSyncService : Service() {
 
     companion object {
         fun syncState(context: Context) {
-            val shouldRun = SessionStore.hasSession(context) && SessionStore.isBackgroundSyncEnabled(context)
+            val hasFcm = SessionStore.getFcmToken(context).isNotBlank()
+            val shouldRun = SessionStore.hasSession(context) &&
+                SessionStore.isBackgroundSyncEnabled(context) &&
+                !hasFcm
             val intent = Intent(context, WhisperSyncService::class.java)
             if (shouldRun) {
                 try {

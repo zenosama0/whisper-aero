@@ -10,9 +10,11 @@ native/android/.gradle/
 native/android/build/
 native/android/app/build/
 native/android/app/src/main/res/mipmap-*/
+native/android/app/src/main/assets/www/
 native/windows/bin/
 native/windows/obj/
 native/windows/app.ico
+native/windows/www-bundle.zip
 *.pem
 *.key
 *.jks

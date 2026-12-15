@@ -20,6 +20,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_REPLY = "com.whisperaero.app.ACTION_REPLY"
         const val ACTION_MARK_READ = "com.whisperaero.app.ACTION_MARK_READ"
+        const val ACTION_REACT_HEART = "com.whisperaero.app.ACTION_REACT_HEART"
         const val ACTION_DISMISS_CALL = "com.whisperaero.app.ACTION_DISMISS_CALL"
 
         private val http = OkHttpClient()
@@ -58,6 +59,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         }
                     }
                     ACTION_MARK_READ -> {
+                        markRead(session, convId)
+                        NotificationHelper.clearChat(context, convId)
+                    }
+                    ACTION_REACT_HEART -> {
+                        val msgId = intent.getStringExtra(NotificationHelper.EXTRA_MESSAGE_ID) ?: ""
+                        if (msgId.isNotBlank()) {
+                            sendHeartReaction(session, msgId)
+                        }
                         markRead(session, convId)
                         NotificationHelper.clearChat(context, convId)
                     }
@@ -105,6 +114,23 @@ class NotificationActionReceiver : BroadcastReceiver() {
             http.newCall(pushReq).execute().close()
         } catch (_: Exception) {
         }
+    }
+
+    private fun sendHeartReaction(session: NativeSession, messageId: String) {
+        val payload = JSONObject()
+            .put("message_id", messageId)
+            .put("user_id", session.userId)
+            .put("emoji", "❤️")
+            .toString()
+        val req = Request.Builder()
+            .url("${session.supabaseUrl}/rest/v1/message_reactions")
+            .addHeader("apikey", session.anonKey)
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Prefer", "resolution=merge-duplicates,return=minimal")
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().close()
     }
 
     private fun markRead(session: NativeSession, convId: String) {

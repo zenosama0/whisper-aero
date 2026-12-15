@@ -1,13 +1,14 @@
-import * as api from '../api.js?v=60';
+import { openDeviceLinkModal } from '../qr.js?v=61';
+import * as api from '../api.js?v=61';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=60';
-import { searchEmojis } from '../emoji.js?v=60';
-import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=60';
-import { openStreakPetPage } from './pet.js?v=60';
+} from '../e2ee.js?v=61';
+import { searchEmojis } from '../emoji.js?v=61';
+import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=61';
+import { openStreakPetPage } from './pet.js?v=61';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -21,7 +22,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=60';
+} from '../native.js?v=61';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -49,16 +50,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=60';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=60';
+} from '../state.js?v=61';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=61';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=60';
-import { renderChats, selectChat } from './chat.js?v=60';
+} from '../features.js?v=61';
+import { renderChats, selectChat } from './chat.js?v=61';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -1260,6 +1261,10 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           <span>End-to-end encryption<small id="e2ee-status-text">Checking…</small></span>
           <button class="secondary-btn" type="button" id="e2ee-backup-btn">…</button>
         </div>
+        <div class="settings-row">
+          <span>Link another device<small>Transfer keys &amp; history with a QR code</small></span>
+          <button class="secondary-btn" type="button" id="e2ee-qr-link-btn">Link via QR</button>
+        </div>
         <details class="settings-disclosure">
           <summary>Advanced encryption</summary>
           <div class="settings-row">
@@ -1894,11 +1899,15 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
     const e2eeBtn = $('#e2ee-backup-btn', page);
     const e2eeSyncBtn = $('#e2ee-sync-btn', page);
     const e2eeResetBtn = $('#e2ee-reset-btn', page);
+    const e2eeQrBtn = $('#e2ee-qr-link-btn', page);
     const migrateBtn = $('#e2ee-migrate-btn', page);
     const reloadAfterE2ee = async () => {
       await refreshSecurityState();
       await window.WhisperReloadChatsAfterE2ee?.();
     };
+    if (e2eeQrBtn) {
+      e2eeQrBtn.onclick = () => openDeviceLinkModal({ openModal, closeModal, onKeysLinked: reloadAfterE2ee });
+    }
     if (e2eeText && e2eeBtn) {
       const st = getE2eeStatus();
       e2eeSyncBtn?.classList.toggle('hidden', !st.hasCloudBackup);

@@ -1,10 +1,11 @@
-import { supabase } from './config.js?v=60';
+import { supabase } from './config.js?v=61';
+import { loadKeyVaultIdb, saveKeyVaultIdb } from './idb.js?v=61';
 
 export const E2EE_PREFIX = 'e2ee:v1:';
 const E2EE_M2_PREFIX = 'e2ee:v1:m2:';
 const PBKDF2_ITERATIONS = 310000;
 const LOCAL_KEY_PREFIX = 'whisper-e2ee-v1:';
-const MAX_HISTORY_KEYS = 10;
+const MAX_HISTORY_KEYS = 128;
 const MAX_RECIPIENT_KEYS = 64;
 
 const textEnc = new TextEncoder();
@@ -99,14 +100,74 @@ function loadLocalKeypair(userId) {
 function saveLocalKeypair(userId, publicJwk, privateJwk, previousKeys = []) {
   const cleanPrev = mergeKeyHistory(publicJwk?.x, previousKeys);
   try {
-    localStorage.setItem(
-      `${LOCAL_KEY_PREFIX}${userId}`,
-      JSON.stringify({ publicJwk, privateJwk, previousKeys: cleanPrev, v: 2 }),
-    );
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(
+        `${LOCAL_KEY_PREFIX}${userId}`,
+        JSON.stringify({ publicJwk, privateJwk, previousKeys: cleanPrev, v: 2 }),
+      );
+    }
   } catch {
     // Ignore storage quota errors
   }
+  void saveKeyVaultIdb(userId, { publicJwk, privateJwk, previousKeys: cleanPrev });
   return cleanPrev;
+}
+
+async function deriveSelfKeyringWrapKey(privateJwk) {
+  const privBytes = textEnc.encode(String(privateJwk?.d || ''));
+  const baseKey = await crypto.subtle.importKey('raw', privBytes, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: textEnc.encode('whisper-keyring-vault-v1'),
+      info: textEnc.encode('wrap-history'),
+    },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+async function syncKeyringVaultToCloud(userId, activePair, previousKeys) {
+  if (!userId || !supabase || !activePair?.privateJwk?.d || !previousKeys?.length) return;
+  try {
+    const wrapKey = await deriveSelfKeyringWrapKey(activePair.privateJwk);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = textEnc.encode(JSON.stringify({ previousKeys }));
+    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrapKey, plain);
+    await supabase.from('user_e2ee_keyrings').upsert({
+      user_id: userId,
+      wrapped_keyring: `${toB64Url(iv)}.${toB64Url(cipher)}`,
+      wrap_kid: keyIdForJwk(activePair.publicJwk),
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // Non-fatal cloud keyring sync
+  }
+}
+
+async function restoreKeyringVaultFromCloud(userId, activePair) {
+  if (!userId || !supabase || !activePair?.privateJwk?.d) return [];
+  try {
+    const { data } = await supabase
+      .from('user_e2ee_keyrings')
+      .select('wrapped_keyring,wrap_kid')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (!data?.wrapped_keyring) return [];
+    const dot = data.wrapped_keyring.indexOf('.');
+    if (dot <= 0) return [];
+    const iv = fromB64Url(data.wrapped_keyring.slice(0, dot));
+    const ct = fromB64Url(data.wrapped_keyring.slice(dot + 1));
+    const wrapKey = await deriveSelfKeyringWrapKey(activePair.privateJwk);
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, wrapKey, ct);
+    const parsed = JSON.parse(textDec.decode(plainBuf));
+    return Array.isArray(parsed?.previousKeys) ? parsed.previousKeys : [];
+  } catch {
+    return [];
+  }
 }
 
 async function importEcdhPrivateKey(privateJwk) {
@@ -271,8 +332,29 @@ export async function initE2eeForUser(userId) {
   currentUserId = userId;
 
   let local = loadLocalKeypair(userId);
+  const vault = await loadKeyVaultIdb(userId).catch(() => null);
+  if (!local && vault?.publicJwk && vault?.privateJwk) {
+    local = {
+      publicJwk: vault.publicJwk,
+      privateJwk: vault.privateJwk,
+      previousKeys: Array.isArray(vault.previousKeys) ? vault.previousKeys : [],
+    };
+    saveLocalKeypair(userId, local.publicJwk, local.privateJwk, local.previousKeys);
+  } else if (local && vault?.previousKeys?.length) {
+    const merged = mergeKeyHistory(local.publicJwk.x, local.previousKeys, vault.previousKeys);
+    if (merged.length > (local.previousKeys?.length || 0)) {
+      local.previousKeys = saveLocalKeypair(userId, local.publicJwk, local.privateJwk, merged);
+    }
+  }
   if (local) {
     try {
+      const cloudPrev = await restoreKeyringVaultFromCloud(userId, local);
+      if (cloudPrev.length) {
+        const merged = mergeKeyHistory(local.publicJwk.x, local.previousKeys, cloudPrev);
+        if (merged.length > (local.previousKeys?.length || 0)) {
+          local.previousKeys = saveLocalKeypair(userId, local.publicJwk, local.privateJwk, merged);
+        }
+      }
       myKeyEntries = await buildMyKeyEntries(local.publicJwk, local.privateJwk, local.previousKeys);
     } catch {
       myKeyEntries = [];
@@ -423,21 +505,74 @@ export async function resetE2eeKeys() {
     throw new Error('Sign in first.');
   }
   const existingLocal = loadLocalKeypair(currentUserId);
-  await supabase.from('user_e2ee_backups').delete().eq('user_id', currentUserId);
+  const vault = await loadKeyVaultIdb(currentUserId).catch(() => null);
+  const memoryKeys = myKeyEntries.map((e) => ({ publicJwk: e.publicJwk, privateJwk: e.privateJwk }));
   const fresh = await generateEcdhJwkPair();
   const mergedPrev = mergeKeyHistory(
     fresh.publicJwk.x,
+    memoryKeys,
     existingLocal
       ? [{ publicJwk: existingLocal.publicJwk, privateJwk: existingLocal.privateJwk }, ...(existingLocal.previousKeys || [])]
+      : [],
+    vault
+      ? [{ publicJwk: vault.publicJwk, privateJwk: vault.privateJwk }, ...(vault.previousKeys || [])]
       : [],
   );
   saveLocalKeypair(currentUserId, fresh.publicJwk, fresh.privateJwk, mergedPrev);
   myKeyEntries = await buildMyKeyEntries(fresh.publicJwk, fresh.privateJwk, mergedPrev);
   myFingerprint = await computeFingerprint(fresh.publicJwk);
-  hasCloudBackup = false;
   convKeyCache.clear();
 
-  await publishMyPublicKeys();
+  await Promise.all([
+    publishMyPublicKeys(),
+    syncKeyringVaultToCloud(currentUserId, fresh, mergedPrev),
+  ]);
+  return getE2eeStatus();
+}
+
+export async function exportKeyringForDeviceLink() {
+  if (!currentUserId || !myKeyEntries.length) {
+    throw new Error('Local encryption key is not ready yet.');
+  }
+  const active = myKeyEntries[0];
+  const previousKeys = myKeyEntries.slice(1).map((e) => ({
+    publicJwk: e.publicJwk,
+    privateJwk: e.privateJwk,
+  }));
+  return {
+    userId: currentUserId,
+    publicJwk: active.publicJwk,
+    privateJwk: active.privateJwk,
+    previousKeys,
+  };
+}
+
+export async function importKeyringFromDeviceLink(bundle) {
+  if (!currentUserId) throw new Error('Sign in first.');
+  if (!bundle?.publicJwk?.x || !bundle?.privateJwk?.d) {
+    throw new Error('Linked key bundle is incomplete.');
+  }
+  if (bundle.userId && bundle.userId !== currentUserId) {
+    throw new Error('Key bundle belongs to a different account.');
+  }
+  const existingLocal = loadLocalKeypair(currentUserId);
+  const memoryKeys = myKeyEntries.map((e) => ({ publicJwk: e.publicJwk, privateJwk: e.privateJwk }));
+  const mergedPrev = mergeKeyHistory(
+    bundle.publicJwk.x,
+    Array.isArray(bundle.previousKeys) ? bundle.previousKeys : [],
+    memoryKeys,
+    existingLocal
+      ? [{ publicJwk: existingLocal.publicJwk, privateJwk: existingLocal.privateJwk }, ...(existingLocal.previousKeys || [])]
+      : [],
+  );
+  saveLocalKeypair(currentUserId, bundle.publicJwk, bundle.privateJwk, mergedPrev);
+  myKeyEntries = await buildMyKeyEntries(bundle.publicJwk, bundle.privateJwk, mergedPrev);
+  myFingerprint = await computeFingerprint(bundle.publicJwk);
+  convKeyCache.clear();
+  await Promise.all([
+    publishMyPublicKeys().catch(() => {}),
+    syncKeyringVaultToCloud(currentUserId, bundle, mergedPrev),
+  ]);
   return getE2eeStatus();
 }
 
@@ -552,7 +687,7 @@ export async function encryptMessageText(conversationId, peerIdOrIds, plaintext)
   if (!peerBundles.length) return { body: plain, encrypted: false };
 
   const aad = textEnc.encode(conversationId);
-  const useMultiDevice = isGroupTarget || peerBundles.some((b) => (b.keyVersion || 1) >= 2);
+  const useMultiDevice = true;
 
   if (useMultiDevice) {
     const cekBytes = crypto.getRandomValues(new Uint8Array(32));

@@ -30,6 +30,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -68,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingCameraFilePath: String? = null
     private var pendingWebPermRequest: PermissionRequest? = null
     private var pendingChatFromIntent: String? = null
+    private var pendingAutoAnswerCallChat: String? = null
     private var pendingSharedText: String? = null
     private var pendingSharedImageUris: List<Uri>? = null
     private var pendingSharedChatId: String? = null
@@ -182,6 +184,9 @@ class MainActivity : AppCompatActivity() {
         requestNotificationPermissionIfNeeded()
 
         pendingChatFromIntent = extractChatId(intent)
+        if (intent?.getBooleanExtra("autoAnswerCall", false) == true && !pendingChatFromIntent.isNullOrBlank()) {
+            pendingAutoAnswerCallChat = pendingChatFromIntent
+        }
         if (pendingChatFromIntent.isNullOrBlank()) {
             val camChat = SessionStore.getPendingCameraCapture(this)?.chatId
             if (!camChat.isNullOrBlank()) pendingChatFromIntent = camChat
@@ -242,6 +247,14 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(WhisperNativeBridge(), "WhisperNative")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                return LocalWebAssetServer.intercept(this@MainActivity, request, isNetworkAvailable())
+                    ?: super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 val host = (uri.host ?: "").lowercase()
@@ -291,15 +304,26 @@ class MainActivity : AppCompatActivity() {
                     retriedFromCache = false
                     view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
                 }
-                val targetChat = pendingChatFromIntent
-                if (!targetChat.isNullOrBlank()) {
+                val targetAutoAnswer = pendingAutoAnswerCallChat
+                if (!targetAutoAnswer.isNullOrBlank()) {
+                    pendingAutoAnswerCallChat = null
                     pendingChatFromIntent = null
-                    openChatInWeb(targetChat)
+                    val qAuto = JSONObject.quote(targetAutoAnswer)
+                    view?.evaluateJavascript(
+                        "if(typeof window.WhisperAutoAnswerCall==='function') window.WhisperAutoAnswerCall($qAuto);",
+                        null,
+                    )
+                } else {
+                    val targetChat = pendingChatFromIntent
+                    if (!targetChat.isNullOrBlank()) {
+                        pendingChatFromIntent = null
+                        openChatInWeb(targetChat)
+                    }
                 }
                 val shared = pendingSharedText
                 if (!shared.isNullOrBlank()) {
                     pendingSharedText = null
-                    deliverSharedText(shared)
+                    deliverSharedText(shared, targetChat ?: "")
                 }
                 deliverPendingSharedImagesIfAny()
                 deliverPendingCameraPhotoIfAny()
@@ -479,6 +503,19 @@ class MainActivity : AppCompatActivity() {
         StreakReminderReceiver.scheduleNext11Pm(this)
         pendingChatFromIntent?.let { if (it.isNotBlank()) NotificationHelper.clearIncomingCall(this, it) }
         syncFcmIfConfigured()
+        if (isNetworkAvailable()) {
+            LocalWebAssetServer.checkAndApplyOtaAsync(this, http, getInstalledVersionName()) { newVer ->
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        val qVer = JSONObject.quote(newVer)
+                        webView.evaluateJavascript(
+                            "if(typeof window.WhisperOnOtaReady==='function') window.WhisperOnOtaReady($qVer);",
+                            null,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -492,13 +529,20 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val chatId = extractChatId(intent)
-        if (!chatId.isNullOrBlank()) {
+        if (intent.getBooleanExtra("autoAnswerCall", false) && !chatId.isNullOrBlank()) {
+            NotificationHelper.clearIncomingCall(this, chatId)
+            val qAuto = JSONObject.quote(chatId)
+            webView.evaluateJavascript(
+                "if(typeof window.WhisperAutoAnswerCall==='function') window.WhisperAutoAnswerCall($qAuto);",
+                null,
+            )
+        } else if (!chatId.isNullOrBlank()) {
             NotificationHelper.clearIncomingCall(this, chatId)
             openChatInWeb(chatId)
         }
         val shared = extractSharedText(intent)
         if (!shared.isNullOrBlank()) {
-            deliverSharedText(shared)
+            deliverSharedText(shared, chatId ?: "")
         }
         val sharedImgs = extractSharedImageUris(intent)
         if (sharedImgs.isNotEmpty()) {
@@ -571,7 +615,9 @@ class MainActivity : AppCompatActivity() {
         if (intent == null) return emptyList()
         val action = intent.action ?: return emptyList()
         val type = intent.type?.lowercase().orEmpty()
-        if (!type.startsWith("image/")) return emptyList()
+        if (type == "text/plain" && action == Intent.ACTION_SEND && intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) == null) {
+            return emptyList()
+        }
         val list = mutableListOf<Uri>()
         if (action == Intent.ACTION_SEND) {
             @Suppress("DEPRECATION")
@@ -638,11 +684,12 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun deliverSharedText(text: String) {
+    private fun deliverSharedText(text: String, targetChatId: String = "") {
         if (!::webView.isInitialized) return
         val quoted = JSONObject.quote(text)
+        val qChat = JSONObject.quote(targetChatId)
         webView.evaluateJavascript(
-            "if(typeof window.WhisperReceiveSharedText==='function') window.WhisperReceiveSharedText($quoted);",
+            "if(typeof window.WhisperReceiveSharedText==='function') window.WhisperReceiveSharedText($quoted,$qChat);",
             null,
         )
     }
@@ -1034,6 +1081,25 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun sendTestNotification() {
             NotificationHelper.showTest(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun setCallActive(active: Boolean, isVideo: Boolean) {
+            CallForegroundService.setCallActive(this@MainActivity, active, isVideo)
+        }
+
+        @JavascriptInterface
+        fun saveMediaToGallery(attachmentId: String?, base64Data: String?, fileName: String?, mimeType: String?) {
+            val id = attachmentId?.trim().orEmpty()
+            val b64 = base64Data?.trim().orEmpty()
+            if (id.isEmpty() || b64.isEmpty()) return
+            DownloadSaver.saveMediaWithPointer(
+                this@MainActivity,
+                id,
+                b64,
+                fileName ?: "whisper-media",
+                mimeType ?: "application/octet-stream",
+            )
         }
 
         @JavascriptInterface
