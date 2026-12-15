@@ -5,6 +5,8 @@ const FALLBACK_ICE_SERVERS = [
   { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
 ];
 
+let meteredCache: { iceServers: unknown[]; expiresAt: number } | null = null;
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: buildCorsHeaders(request, "GET, POST, OPTIONS") });
@@ -41,6 +43,7 @@ Deno.serve(async (request) => {
     );
   }
 
+  // 1. Optional Cloudflare Realtime TURN
   const cfTokenId = (Deno.env.get("CF_TURN_TOKEN_ID") ?? "").trim();
   const cfApiToken = (Deno.env.get("CF_TURN_API_TOKEN") ?? "").trim();
   if (cfTokenId && cfApiToken) {
@@ -73,7 +76,41 @@ Deno.serve(async (request) => {
         }
       }
     } catch {
-      // Fall back to STUN if Cloudflare TURN API is temporarily unreachable
+      // Fall through to Metered / STUN
+    }
+  }
+
+  // 2. Metered Global TURN Relay (server-side API key, cached in Edge isolate)
+  const meteredDomain = (Deno.env.get("METERED_DOMAIN") ?? "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  const meteredApiKey = (Deno.env.get("METERED_API_KEY") ?? "").trim();
+  if (meteredDomain && meteredApiKey) {
+    if (meteredCache && meteredCache.expiresAt > Date.now()) {
+      return jsonReply(request, "GET, POST, OPTIONS", {
+        iceServers: meteredCache.iceServers,
+        hasTurn: true,
+        provider: "metered",
+        ttl: 3600,
+      });
+    }
+    try {
+      const mResp = await fetch(
+        `https://${meteredDomain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(meteredApiKey)}`,
+      );
+      if (mResp.ok) {
+        const mJson = await mResp.json();
+        if (Array.isArray(mJson) && mJson.length) {
+          const merged = [...FALLBACK_ICE_SERVERS, ...mJson];
+          meteredCache = { iceServers: merged, expiresAt: Date.now() + 10 * 60_000 };
+          return jsonReply(request, "GET, POST, OPTIONS", {
+            iceServers: merged,
+            hasTurn: true,
+            provider: "metered",
+            ttl: 3600,
+          });
+        }
+      }
+    } catch {
+      // Fall through to STUN
     }
   }
 
