@@ -1,5 +1,5 @@
-import { config, supabase } from './config.js?v=61';
-import { $, esc, showToast } from './utils.js?v=61';
+import { config, supabase } from './config.js?v=62';
+import { $, esc, showToast } from './utils.js?v=62';
 
 const FALLBACK_ICE_SERVERS = [
   { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },

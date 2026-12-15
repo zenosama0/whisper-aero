@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=61';
-import * as api from './api.js?v=61';
+import { config, configured, supabase } from './config.js?v=62';
+import * as api from './api.js?v=62';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=61';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=61';
+} from './idb.js?v=62';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=62';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=61';
+} from './outbox.js?v=62';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=61';
-import { compressMediaFile } from './compression.js?v=61';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=61';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=61';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=61';
+} from './e2ee.js?v=62';
+import { compressMediaFile } from './compression.js?v=62';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=62';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=62';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=62';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=61';
+} from './media.js?v=62';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -49,8 +49,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=61';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=61';
+} from './native.js?v=62';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=62';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -65,8 +65,8 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=61';
-import { acceptLiveCall, initWebRtcSignaling, setCallEventRecorder, startLiveCall } from './webrtc.js?v=61';
+} from './features.js?v=62';
+import { acceptLiveCall, initWebRtcSignaling, setCallEventRecorder, startLiveCall } from './webrtc.js?v=62';
 import {
   applyStreakRestore,
   getActiveChat,
@@ -74,13 +74,14 @@ import {
   getCustomThemeById,
   getDisplayName,
   getEffectiveChatTheme,
+  hydrateThemesFromIdb,
   isFlagEnabled,
   isThemeDark,
   resetState,
   setChatDraft,
   state,
   upsertMessage,
-} from './state.js?v=61';
+} from './state.js?v=62';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -102,7 +103,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=61';
+} from './ui/chat.js?v=62';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -121,7 +122,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=61';
+} from './ui/modals.js?v=62';
 import {
   $,
   $$,
@@ -142,7 +143,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=61';
+} from './utils.js?v=62';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -1883,38 +1884,82 @@ async function handleSignOut() {
 
 async function shareChatThemeInConversation(chat, curTheme) {
   if (!chat?.id || chat.isImported) return;
+  const bgDataUrl = String(curTheme?.bgImage || '');
+  let wallpaperFile = null;
+  if (bgDataUrl.startsWith('data:image/')) {
+    try {
+      const commaIdx = bgDataUrl.indexOf(',');
+      if (commaIdx > 0) {
+        const header = bgDataUrl.slice(0, commaIdx);
+        const mimeMatch = header.match(/^data:(image\/[a-z0-9.+-]+);base64$/i);
+        const mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/jpeg';
+        const b64 = bgDataUrl.slice(commaIdx + 1);
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        const ext = (mime.split('/')[1] || 'jpg').replace(/[^a-z0-9]/gi, '') || 'jpg';
+        wallpaperFile = new File([bytes], `chat-wallpaper.${ext}`, { type: mime });
+      }
+    } catch {
+      wallpaperFile = null;
+    }
+  }
   const payload = {
     v: 1,
     mineBg: String(curTheme?.mineBg || ''),
     theirsBg: String(curTheme?.theirsBg || ''),
     chatBg: String(curTheme?.chatBg || ''),
     bgDim: Number.isFinite(Number(curTheme?.bgDim)) ? Number(curTheme.bgDim) : 0.22,
-    hasWallpaper: Boolean(curTheme?.bgImage),
+    hasWallpaper: Boolean(wallpaperFile),
   };
   const body = `[whisper-chat-theme]${JSON.stringify(payload)}`;
-  let wallpaperFile = null;
-  if (curTheme?.bgImage && String(curTheme.bgImage).startsWith('data:image/')) {
-    try {
-      const resp = await fetch(curTheme.bgImage);
-      const blob = await resp.blob();
-      const ext = (blob.type.split('/')[1] || 'jpg').replace(/[^a-z0-9]/gi, '') || 'jpg';
-      wallpaperFile = new File([blob], `chat-wallpaper.${ext}`, { type: blob.type || 'image/jpeg' });
-    } catch {
-      wallpaperFile = null;
-    }
-  }
   closeModal();
   try {
-    const sent = wallpaperFile
-      ? await api.sendAttachment(chat.id, wallpaperFile, { body, peerId: chat.peerId })
-      : await api.sendMessage(chat.id, body, { peerId: chat.peerId });
-    if (sent) {
-      upsertMessage(chat.id, sent);
-      renderChats();
-      if (state.activeChatId === chat.id) {
-        renderMessages({ scrollToBottom: true });
+    let msgId = '';
+    if (wallpaperFile) {
+      const res = await api.sendAttachment({
+        conversationId: chat.id,
+        file: wallpaperFile,
+        caption: body,
+        peerId: chat.peerId,
+        memberIds: chat.isGroup ? chat.memberIds : null,
+      });
+      msgId = res?.messageId || '';
+      await syncChatMessages(chat.id);
+    } else {
+      const inserted = await api.sendMessage({
+        conversationId: chat.id,
+        body,
+        peerId: chat.peerId,
+        memberIds: chat.isGroup ? chat.memberIds : null,
+      });
+      msgId = inserted?.id || '';
+      if (inserted?.id) {
+        upsertMessage(chat.id, {
+          id: inserted.id,
+          conversationId: chat.id,
+          senderId: state.user.id,
+          from: 'me',
+          text: body,
+          createdAt: inserted.created_at,
+          time: formatTime(inserted.created_at),
+          reactions: [],
+          file: null,
+          pending: false,
+        });
       }
     }
+    renderChats();
+    if (state.activeChatId === chat.id) {
+      renderMessages({ scrollToBottom: true });
+    }
+    api.triggerPushNotification({
+      conversationId: chat.id,
+      title: state.user.name || state.user.username,
+      body: 'Shared a chat theme',
+      tag: `whisper-msg-${chat.id}`,
+      messageId: msgId,
+    });
     showToast('Shared chat theme in chat');
   } catch (error) {
     showToast(error.message || 'Could not share chat theme');
@@ -3917,6 +3962,7 @@ async function bootstrap() {
   }
   wireEvents();
   syncComposerActionState();
+  void hydrateThemesFromIdb().then(() => applyChatTheme());
 
   if (!configured) {
     showAuth('login');

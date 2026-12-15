@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.61",
+  "version": "2026.11.27.62",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.61",
-  "requiresApk": true,
-  "notes": "Standalone messaging overhaul: hardened RLS & inbox overview RPC, IndexedDB history/outbox/key vault, local-first bundled WebView + OTA, TURN/mesh calling + lockscreen answer + call history, media E2EE with device gallery pointers & P2P hash-verified resync, non-destructive E2EE key reset, QR device linking, full-text search, 32-bar voice waveforms, stickers, and pet milestones."
+  "requiresApk": false,
+  "notes": "Fixes Share current theme in chat (object payload + CSP-safe wallpaper sharing/applying) and persists themes in IndexedDB."
 }

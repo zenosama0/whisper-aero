@@ -1,3 +1,5 @@
+import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=62';
+
 export const DEFAULT_REACTION_PALETTE = ['✨', '😆', '💖', '😢', '😭', '💀', '💜'];
 export const DEFAULT_DOUBLE_TAP_EMOJI = '❤️';
 
@@ -610,10 +612,11 @@ export function saveCustomTheme(themeObj) {
   };
   const next = [clean, ...(state.customThemes || []).filter((t) => t.id !== id)].slice(0, 20);
   state.customThemes = next;
+  void saveWallpaperIdb('custom-themes', next);
   try {
     localStorage.setItem('whisper-custom-themes-v1', JSON.stringify(next));
   } catch {
-    throw new Error('Theme image is too large to save in browser storage');
+    // Stored in IndexedDB wallpapers store when image exceeds localStorage quota
   }
   return clean;
 }
@@ -621,6 +624,7 @@ export function saveCustomTheme(themeObj) {
 export function deleteCustomTheme(themeId) {
   const cleanId = String(themeId || '').replace(/^custom:/, '');
   state.customThemes = (state.customThemes || []).filter((t) => t.id !== cleanId);
+  void saveWallpaperIdb('custom-themes', state.customThemes);
   try {
     localStorage.setItem('whisper-custom-themes-v1', JSON.stringify(state.customThemes));
   } catch {}
@@ -664,10 +668,11 @@ export function setPerChatTheme(chatId, patch) {
   next.bgDim = Math.max(0, Math.min(0.75, Number(next.bgDim) || 0));
   if (!state.chatThemesById) state.chatThemesById = {};
   state.chatThemesById[chatId] = next;
+  void saveWallpaperIdb('per-chat-themes', state.chatThemesById);
   try {
     localStorage.setItem('whisper-chat-themes-v1', JSON.stringify(state.chatThemesById));
   } catch {
-    // quota fallback
+    // quota fallback (persisted in IndexedDB)
   }
   return next;
 }
@@ -675,6 +680,7 @@ export function setPerChatTheme(chatId, patch) {
 export function resetPerChatTheme(chatId) {
   if (!chatId) return resetChatTheme();
   if (state.chatThemesById) delete state.chatThemesById[chatId];
+  void saveWallpaperIdb('per-chat-themes', state.chatThemesById || {});
   try {
     localStorage.setItem('whisper-chat-themes-v1', JSON.stringify(state.chatThemesById || {}));
   } catch {
@@ -710,6 +716,7 @@ export function setChatTheme(patch) {
   }
   next.bgDim = Math.max(0, Math.min(0.75, Number(next.bgDim) || 0));
   state.chatTheme = next;
+  void saveWallpaperIdb('global-chat-theme', next);
   try {
     localStorage.setItem('whisper-chat-theme', JSON.stringify(next));
   } catch {
@@ -720,8 +727,30 @@ export function setChatTheme(patch) {
 
 export function resetChatTheme() {
   state.chatTheme = { ...DEFAULT_CHAT_THEME };
+  void saveWallpaperIdb('global-chat-theme', null);
   localStorage.removeItem('whisper-chat-theme');
   return state.chatTheme;
+}
+
+export async function hydrateThemesFromIdb() {
+  try {
+    const [globalTheme, perChat, custom] = await Promise.all([
+      loadWallpaperIdb('global-chat-theme'),
+      loadWallpaperIdb('per-chat-themes'),
+      loadWallpaperIdb('custom-themes'),
+    ]);
+    if (globalTheme && typeof globalTheme === 'object' && !state.chatTheme?.bgImage) {
+      state.chatTheme = { ...DEFAULT_CHAT_THEME, ...globalTheme };
+    }
+    if (perChat && typeof perChat === 'object' && !Array.isArray(perChat)) {
+      state.chatThemesById = { ...perChat, ...(state.chatThemesById || {}) };
+    }
+    if (Array.isArray(custom) && custom.length && (!state.customThemes || !state.customThemes.length)) {
+      state.customThemes = custom.filter((t) => t && t.id && t.name);
+    }
+  } catch {
+    // non-fatal
+  }
 }
 
 export function setReactionPalette(list) {

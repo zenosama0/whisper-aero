@@ -1,8 +1,8 @@
-import * as api from '../api.js?v=61';
-import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=61';
-import { extractStickerId, getStickerById } from '../stickers.js?v=61';
-import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=61';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=61';
+import * as api from '../api.js?v=62';
+import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=62';
+import { extractStickerId, getStickerById } from '../stickers.js?v=62';
+import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=62';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=62';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -11,7 +11,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=61';
+} from '../native.js?v=62';
 import {
   formatAudioClock,
   isAudioFile,
@@ -19,7 +19,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=61';
+} from '../media.js?v=62';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -31,7 +31,7 @@ import {
   setChatDraft,
   setPerChatTheme,
   state,
-} from '../state.js?v=61';
+} from '../state.js?v=62';
 import {
   $,
   avatarMarkup,
@@ -49,8 +49,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=61';
-import { openViewOnceMedia } from '../viewOnce.js?v=61';
+} from '../utils.js?v=62';
+import { openViewOnceMedia } from '../viewOnce.js?v=62';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -72,7 +72,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=61';
+} from '../features.js?v=62';
 
 export function parseSharedThemeMessage(text) {
   const raw = String(text || '').trim();
@@ -1685,10 +1685,15 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
       try {
         let bgImage = '';
         if (msg.file?.id) {
-          const url = await api.getAttachmentUrl(msg.file.id);
-          if (url) {
-            const resp = await fetch(url);
-            const blob = await resp.blob();
+          let blob = await api.resolveAttachmentBlob(msg.file.id).catch(() => null);
+          if (!blob) {
+            const url = await api.getAttachmentUrl(msg.file.id);
+            if (url && url.startsWith('https://')) {
+              const resp = await fetch(url);
+              if (resp.ok) blob = await resp.blob();
+            }
+          }
+          if (blob) {
             bgImage = await new Promise((resolve) => {
               const reader = new FileReader();
               reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
