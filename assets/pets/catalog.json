@@ -1,23 +1,90 @@
 {
   "version": 1,
   "variants": [
-    { "id": "classic", "label": "Classic", "swatch": "#ff7a2f", "primary": "#ff7a2f", "secondary": "#ffd166", "dark": "#8c2f13" },
-    { "id": "sakura", "label": "Sakura", "swatch": "#f472b6", "primary": "#f472b6", "secondary": "#fbcfe8", "dark": "#9d174d" },
-    { "id": "mint", "label": "Mint", "swatch": "#34d399", "primary": "#34d399", "secondary": "#a7f3d0", "dark": "#065f46" },
-    { "id": "midnight", "label": "Midnight", "swatch": "#6366f1", "primary": "#6366f1", "secondary": "#c7d2fe", "dark": "#312e81" },
-    { "id": "gold", "label": "Sunburst", "swatch": "#f59e0b", "primary": "#f59e0b", "secondary": "#fef08a", "dark": "#92400e" }
+    {
+      "id": "classic",
+      "label": "Classic",
+      "swatch": "#ff7a2f",
+      "primary": "#ff7a2f",
+      "secondary": "#ffd166",
+      "dark": "#8c2f13"
+    },
+    {
+      "id": "sakura",
+      "label": "Sakura",
+      "swatch": "#f472b6",
+      "primary": "#f472b6",
+      "secondary": "#fbcfe8",
+      "dark": "#9d174d"
+    },
+    {
+      "id": "mint",
+      "label": "Mint",
+      "swatch": "#34d399",
+      "primary": "#34d399",
+      "secondary": "#a7f3d0",
+      "dark": "#065f46"
+    },
+    {
+      "id": "midnight",
+      "label": "Midnight",
+      "swatch": "#6366f1",
+      "primary": "#6366f1",
+      "secondary": "#c7d2fe",
+      "dark": "#312e81"
+    },
+    {
+      "id": "gold",
+      "label": "Sunburst",
+      "swatch": "#f59e0b",
+      "primary": "#f59e0b",
+      "secondary": "#fef08a",
+      "dark": "#92400e"
+    }
   ],
   "backdrops": [
-    { "id": "hearth", "label": "Warm Hearth", "preview": "linear-gradient(160deg, #3b1f16, #7c3b20)", "minStreak": 5, "minXp": 0, "imageUrl": "", "pixelated": true },
-    { "id": "meadow", "label": "Mossy Glade", "preview": "linear-gradient(160deg, #17352a, #2f6b53)", "minStreak": 5, "minXp": 0, "imageUrl": "", "pixelated": true },
-    { "id": "tidepool", "label": "Tidepool", "preview": "linear-gradient(160deg, #113442, #1f6478)", "minStreak": 10, "minXp": 80, "imageUrl": "", "pixelated": true },
-    { "id": "night", "label": "Starlit Roof", "preview": "linear-gradient(160deg, #131836, #28346b)", "minStreak": 15, "minXp": 180, "imageUrl": "", "pixelated": true }
+    {
+      "id": "hearth",
+      "label": "Warm Hearth",
+      "preview": "linear-gradient(160deg, #3b1f16, #7c3b20)",
+      "minStreak": 5,
+      "minXp": 0,
+      "imageUrl": "",
+      "pixelated": true
+    },
+    {
+      "id": "meadow",
+      "label": "Mossy Glade",
+      "preview": "linear-gradient(160deg, #17352a, #2f6b53)",
+      "minStreak": 5,
+      "minXp": 0,
+      "imageUrl": "",
+      "pixelated": true
+    },
+    {
+      "id": "tidepool",
+      "label": "Tidepool",
+      "preview": "linear-gradient(160deg, #113442, #1f6478)",
+      "minStreak": 10,
+      "minXp": 80,
+      "imageUrl": "",
+      "pixelated": true
+    },
+    {
+      "id": "night",
+      "label": "Starlit Roof",
+      "preview": "linear-gradient(160deg, #131836, #28346b)",
+      "minStreak": 15,
+      "minXp": 180,
+      "imageUrl": "",
+      "pixelated": true
+    }
   ],
   "types": [
     {
       "id": "ember_sprite",
       "name": "Ember Sprite",
-      "tagline": "Cozy hearth flame kept warm by daily chats",
+      "tagline": "Warmth from our daily chat :)",
       "sprite": {
         "mode": "placeholder",
         "frameWidth": 64,
@@ -25,11 +92,31 @@
         "scale": 2,
         "sheetUrl": "./assets/pets/ember_sprite/sheet.png",
         "animations": {
-          "idle": { "row": 0, "frames": 4, "fps": 5 },
-          "eat": { "row": 1, "frames": 4, "fps": 7 },
-          "shower": { "row": 2, "frames": 4, "fps": 7 },
-          "sleep": { "row": 3, "frames": 2, "fps": 2 },
-          "happy": { "row": 4, "frames": 4, "fps": 8 }
+          "idle": {
+            "row": 0,
+            "frames": 4,
+            "fps": 5
+          },
+          "eat": {
+            "row": 1,
+            "frames": 4,
+            "fps": 7
+          },
+          "shower": {
+            "row": 2,
+            "frames": 4,
+            "fps": 7
+          },
+          "sleep": {
+            "row": 3,
+            "frames": 2,
+            "fps": 2
+          },
+          "happy": {
+            "row": 4,
+            "frames": 4,
+            "fps": 8
+          }
         },
         "actionUrls": {
           "idle": "./assets/pets/ember_sprite/idle.png",
@@ -38,32 +125,121 @@
           "sleep": "./assets/pets/ember_sprite/sleep.png",
           "happy": "./assets/pets/ember_sprite/happy.png"
         },
-        "skins": {}
+        "skins": {
+          "classic": {
+            "mode": "placeholder",
+            "frameWidth": 64,
+            "frameHeight": 64,
+            "sheetUrl": "",
+            "animations": {
+              "idle": {
+                "row": 0,
+                "frames": 4,
+                "fps": 5
+              },
+              "eat": {
+                "row": 1,
+                "frames": 4,
+                "fps": 7
+              },
+              "shower": {
+                "row": 2,
+                "frames": 4,
+                "fps": 7
+              },
+              "sleep": {
+                "row": 3,
+                "frames": 2,
+                "fps": 2
+              },
+              "happy": {
+                "row": 4,
+                "frames": 4,
+                "fps": 8
+              }
+            },
+            "actionUrls": {}
+          },
+          "mint": {
+            "mode": "placeholder",
+            "frameWidth": 64,
+            "frameHeight": 64,
+            "sheetUrl": "",
+            "animations": {
+              "idle": {
+                "row": 0,
+                "frames": 4,
+                "fps": 5
+              },
+              "eat": {
+                "row": 1,
+                "frames": 4,
+                "fps": 7
+              },
+              "shower": {
+                "row": 2,
+                "frames": 4,
+                "fps": 7
+              },
+              "sleep": {
+                "row": 3,
+                "frames": 2,
+                "fps": 2
+              },
+              "happy": {
+                "row": 4,
+                "frames": 4,
+                "fps": 8
+              }
+            },
+            "actionUrls": {}
+          }
+        }
       }
     },
     {
-      "id": "moss_cat",
-      "name": "Moss Cat",
-      "tagline": "Sleepy pixel tabby that naps on sunlit ledges",
+      "id": "beeg_cat",
+      "name": "Beeg Cat",
+      "tagline": "This car is beeg",
       "sprite": {
         "mode": "placeholder",
         "frameWidth": 64,
         "frameHeight": 64,
         "scale": 2,
-        "sheetUrl": "./assets/pets/moss_cat/sheet.png",
+        "sheetUrl": "./assets/pets/beeg_cat/sheet.png",
         "animations": {
-          "idle": { "row": 0, "frames": 4, "fps": 5 },
-          "eat": { "row": 1, "frames": 4, "fps": 7 },
-          "shower": { "row": 2, "frames": 4, "fps": 7 },
-          "sleep": { "row": 3, "frames": 2, "fps": 2 },
-          "happy": { "row": 4, "frames": 4, "fps": 8 }
+          "idle": {
+            "row": 0,
+            "frames": 4,
+            "fps": 5
+          },
+          "eat": {
+            "row": 1,
+            "frames": 4,
+            "fps": 7
+          },
+          "shower": {
+            "row": 2,
+            "frames": 4,
+            "fps": 7
+          },
+          "sleep": {
+            "row": 3,
+            "frames": 2,
+            "fps": 2
+          },
+          "happy": {
+            "row": 4,
+            "frames": 4,
+            "fps": 8
+          }
         },
         "actionUrls": {
-          "idle": "./assets/pets/moss_cat/idle.png",
-          "eat": "./assets/pets/moss_cat/eat.png",
-          "shower": "./assets/pets/moss_cat/shower.png",
-          "sleep": "./assets/pets/moss_cat/sleep.png",
-          "happy": "./assets/pets/moss_cat/happy.png"
+          "idle": "./assets/pets/beeg_cat/idle.png",
+          "eat": "./assets/pets/beeg_cat/eat.png",
+          "shower": "./assets/pets/beeg_cat/shower.png",
+          "sleep": "./assets/pets/beeg_cat/sleep.png",
+          "happy": "./assets/pets/beeg_cat/happy.png"
         },
         "skins": {}
       }
@@ -79,11 +255,31 @@
         "scale": 2,
         "sheetUrl": "./assets/pets/cloud_bun/sheet.png",
         "animations": {
-          "idle": { "row": 0, "frames": 4, "fps": 5 },
-          "eat": { "row": 1, "frames": 4, "fps": 7 },
-          "shower": { "row": 2, "frames": 4, "fps": 7 },
-          "sleep": { "row": 3, "frames": 2, "fps": 2 },
-          "happy": { "row": 4, "frames": 4, "fps": 8 }
+          "idle": {
+            "row": 0,
+            "frames": 4,
+            "fps": 5
+          },
+          "eat": {
+            "row": 1,
+            "frames": 4,
+            "fps": 7
+          },
+          "shower": {
+            "row": 2,
+            "frames": 4,
+            "fps": 7
+          },
+          "sleep": {
+            "row": 3,
+            "frames": 2,
+            "fps": 2
+          },
+          "happy": {
+            "row": 4,
+            "frames": 4,
+            "fps": 8
+          }
         },
         "actionUrls": {
           "idle": "./assets/pets/cloud_bun/idle.png",
@@ -98,7 +294,7 @@
     {
       "id": "tide_axolotl",
       "name": "Tide Axolotl",
-      "tagline": "Cheerful water buddy with frilly pixel gills",
+      "tagline": "Totally not the soap company.",
       "sprite": {
         "mode": "placeholder",
         "frameWidth": 64,
@@ -106,11 +302,31 @@
         "scale": 2,
         "sheetUrl": "./assets/pets/tide_axolotl/sheet.png",
         "animations": {
-          "idle": { "row": 0, "frames": 4, "fps": 5 },
-          "eat": { "row": 1, "frames": 4, "fps": 7 },
-          "shower": { "row": 2, "frames": 4, "fps": 7 },
-          "sleep": { "row": 3, "frames": 2, "fps": 2 },
-          "happy": { "row": 4, "frames": 4, "fps": 8 }
+          "idle": {
+            "row": 0,
+            "frames": 4,
+            "fps": 5
+          },
+          "eat": {
+            "row": 1,
+            "frames": 4,
+            "fps": 7
+          },
+          "shower": {
+            "row": 2,
+            "frames": 4,
+            "fps": 7
+          },
+          "sleep": {
+            "row": 3,
+            "frames": 2,
+            "fps": 2
+          },
+          "happy": {
+            "row": 4,
+            "frames": 4,
+            "fps": 8
+          }
         },
         "actionUrls": {
           "idle": "./assets/pets/tide_axolotl/idle.png",
@@ -125,7 +341,7 @@
     {
       "id": "star_owl",
       "name": "Starlet Owl",
-      "tagline": "Night-owl companion that guards late streaks",
+      "tagline": "The owl is watching. Do not forget the streak.",
       "sprite": {
         "mode": "placeholder",
         "frameWidth": 64,
@@ -133,11 +349,31 @@
         "scale": 2,
         "sheetUrl": "./assets/pets/star_owl/sheet.png",
         "animations": {
-          "idle": { "row": 0, "frames": 4, "fps": 5 },
-          "eat": { "row": 1, "frames": 4, "fps": 7 },
-          "shower": { "row": 2, "frames": 4, "fps": 7 },
-          "sleep": { "row": 3, "frames": 2, "fps": 2 },
-          "happy": { "row": 4, "frames": 4, "fps": 8 }
+          "idle": {
+            "row": 0,
+            "frames": 4,
+            "fps": 5
+          },
+          "eat": {
+            "row": 1,
+            "frames": 4,
+            "fps": 7
+          },
+          "shower": {
+            "row": 2,
+            "frames": 4,
+            "fps": 7
+          },
+          "sleep": {
+            "row": 3,
+            "frames": 2,
+            "fps": 2
+          },
+          "happy": {
+            "row": 4,
+            "frames": 4,
+            "fps": 8
+          }
         },
         "actionUrls": {
           "idle": "./assets/pets/star_owl/idle.png",

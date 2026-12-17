@@ -357,6 +357,16 @@ export function renderPetSpriteHtml({
   if (activeMode === 'frames' && actionUrls) {
     const src = actionUrls[safeAction] || actionUrls.idle || '';
     if (src) {
+      const anim = animMap?.[safeAction] || animMap?.idle || { frames: 1, fps: 5 };
+      const frames = Math.max(1, Number(anim.frames || 1));
+      if (frames > 1) {
+        const fw = Number(skinOverride?.frameWidth || sp.frameWidth || 64);
+        const fh = Number(skinOverride?.frameHeight || sp.frameHeight || 64);
+        const scale = Math.max(1, Math.round((Number(size) || 112) / fw));
+        const dur = (frames / Math.max(1, Number(anim.fps || 5))).toFixed(2);
+        const totalW = fw * frames * scale;
+        return `<div class="pet-pixel-sheet pet-anim-${safeAction}" style="width:${fw * scale}px;height:${fh * scale}px;background-image:url('${src}');background-position:0 0;background-size:${totalW}px auto;--pet-sheet-end:-${totalW}px;--pet-sheet-steps:${frames};--pet-sheet-dur:${dur}s" aria-hidden="true"></div>`;
+      }
       return `<img class="pet-pixel-frame pet-anim-${safeAction}" src="${src}" alt="${def.name}" style="width:${Number(size)}px;height:${Number(size)}px" decoding="async">`;
     }
   }

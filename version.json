@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.66",
+  "version": "2026.11.27.67",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.61",
   "requiresApk": false,
-  "notes": "Pet Studio now renders built-in pixel art & local repo assets, adds interactive backdrop crop/trim with custom dimensions, and enforces nearest-neighbor pixelated sprite rendering in chat."
+  "notes": "Pet Studio now auto-renames pet and backdrop folders on ID change, adds per-action frame-by-frame PNG importing with live strip stitching, and animates multi-frame action strips in Whisper chat."
 }

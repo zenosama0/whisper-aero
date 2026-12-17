@@ -1,5 +1,5 @@
 // Unlisted admin workbench for Whisper pet sprites, skins, actions, and backdrops.
-import { renderPetSpriteHtml } from './pet-sprites.js?v=66';
+import { renderPetSpriteHtml } from './pet-sprites.js?v=67';
 
 const DEFAULT_PASS_HASH = '8d48416a50e96572e55e2350c28f5eb9d12382fa4a39dd00d77575a4c9a1875b';
 const PASS_STORAGE_KEY = 'whisper-pet-studio-pass-hash-v1';
@@ -23,6 +23,8 @@ const stagedFiles = new Map(); // relPath -> Blob
 const previewObjectUrls = new Map(); // relPath -> objectUrl
 
 let sheetImg = null;
+let actionStripImg = null;
+const actionFrameLists = new Map(); // `${pet.id}::${skinId}::${actionKey}` -> Array<{ img, width, height, thumbUrl }>
 let animPlaying = true;
 let animFrameIdx = 0;
 let animLastTick = 0;
@@ -188,6 +190,118 @@ async function writeBlobToRepo(relPath, blobOrText) {
   await writable.close();
 }
 
+async function copyDirRecursive(srcDir, dstDir) {
+  for await (const [name, entry] of srcDir.entries()) {
+    if (entry.kind === 'file') {
+      const file = await entry.getFile();
+      const dstFile = await dstDir.getFileHandle(name, { create: true });
+      const w = await dstFile.createWritable();
+      await w.write(file);
+      await w.close();
+    } else if (entry.kind === 'directory') {
+      const subDst = await dstDir.getDirectoryHandle(name, { create: true });
+      await copyDirRecursive(entry, subDst);
+    }
+  }
+}
+
+async function getSubdirIfExists(rootDir, parts) {
+  let cur = rootDir;
+  for (const part of parts) {
+    try {
+      cur = await cur.getDirectoryHandle(part);
+    } catch {
+      return null;
+    }
+  }
+  return cur;
+}
+
+async function moveRepoSubdir(parentParts, oldName, newName) {
+  if (!repoDirHandle || !oldName || !newName || oldName === newName) return false;
+  const parent = await getSubdirIfExists(repoDirHandle, parentParts);
+  if (!parent) return false;
+  let oldDir;
+  try {
+    oldDir = await parent.getDirectoryHandle(oldName);
+  } catch {
+    return false;
+  }
+  const newDir = await parent.getDirectoryHandle(newName, { create: true });
+  await copyDirRecursive(oldDir, newDir);
+  await parent.removeEntry(oldName, { recursive: true });
+  return true;
+}
+
+async function moveRepoFile(parentParts, oldName, newName) {
+  if (!repoDirHandle || !oldName || !newName || oldName === newName) return false;
+  const parent = await getSubdirIfExists(repoDirHandle, parentParts);
+  if (!parent) return false;
+  let oldFile;
+  try {
+    oldFile = await parent.getFileHandle(oldName);
+  } catch {
+    return false;
+  }
+  const file = await oldFile.getFile();
+  const newFile = await parent.getFileHandle(newName, { create: true });
+  const w = await newFile.createWritable();
+  await w.write(file);
+  await w.close();
+  await parent.removeEntry(oldName);
+  return true;
+}
+
+function tagDiskIds(cat) {
+  for (const p of cat?.types || []) p._diskId = p.id;
+  for (const b of cat?.backdrops || []) b._diskId = b.id;
+}
+
+function migrateMapPrefix(map, oldPrefix, newPrefix) {
+  for (const [k, v] of [...map.entries()]) {
+    if (k.startsWith(oldPrefix)) {
+      map.delete(k);
+      map.set(`${newPrefix}${k.slice(oldPrefix.length)}`, v);
+    }
+  }
+}
+
+function rewritePetPaths(pet, oldId, newId) {
+  if (!pet || !oldId || !newId || oldId === newId) return;
+  const swapUrl = (u) => (typeof u === 'string'
+    ? u.replace(new RegExp(`(^|\\./)assets/pets/${oldId}/`), `$1assets/pets/${newId}/`)
+    : u);
+  const sp = pet.sprite;
+  if (sp) {
+    if (sp.sheetUrl) sp.sheetUrl = swapUrl(sp.sheetUrl);
+    for (const [k, u] of Object.entries(sp.actionUrls || {})) sp.actionUrls[k] = swapUrl(u);
+    for (const sk of Object.values(sp.skins || {})) {
+      if (sk?.sheetUrl) sk.sheetUrl = swapUrl(sk.sheetUrl);
+      for (const [k, u] of Object.entries(sk?.actionUrls || {})) sk.actionUrls[k] = swapUrl(u);
+    }
+  }
+  migrateMapPrefix(stagedFiles, `assets/pets/${oldId}/`, `assets/pets/${newId}/`);
+  migrateMapPrefix(previewObjectUrls, `assets/pets/${oldId}/`, `assets/pets/${newId}/`);
+  migrateMapPrefix(actionFrameLists, `${oldId}::`, `${newId}::`);
+}
+
+function rewriteBackdropPaths(bd, oldId, newId) {
+  if (!bd || !oldId || !newId || oldId === newId) return;
+  const oldRel = `assets/pets/backdrops/${oldId}.png`;
+  const newRel = `assets/pets/backdrops/${newId}.png`;
+  if (typeof bd.imageUrl === 'string' && bd.imageUrl.replace(/^\.\//, '') === oldRel) {
+    bd.imageUrl = `./${newRel}`;
+  }
+  if (stagedFiles.has(oldRel)) {
+    stagedFiles.set(newRel, stagedFiles.get(oldRel));
+    stagedFiles.delete(oldRel);
+  }
+  if (previewObjectUrls.has(oldRel)) {
+    previewObjectUrls.set(newRel, previewObjectUrls.get(oldRel));
+    previewObjectUrls.delete(oldRel);
+  }
+}
+
 function updateRepoUi(status, label) {
   const pill = $('#repo-status-pill');
   const txt = $('#repo-status-text');
@@ -225,6 +339,7 @@ async function connectResolvedHandle(handle, { askPermission = false } = {}) {
       // keep fetched catalog
     }
   }
+  tagDiskIds(catalog);
   await hydrateRepoAssetUrls();
   renderAll();
   showToast(`Connected to ${resolved.dir.name}`);
@@ -356,8 +471,10 @@ function syncPlaceholderPreviewHost() {
   if (!host || !canvas) return;
   const pet = getCurrentPet();
   const sp = getActiveSpriteConfig(pet);
-  const usePlaceholder = !sheetImg || sp?.mode === 'placeholder' || pet?.sprite?.mode === 'placeholder';
-  if (usePlaceholder && pet) {
+  const effectiveMode = selectedSkinId === 'base' ? (pet?.sprite?.mode || 'placeholder') : (sp?.mode || 'spritesheet');
+  const hasSpriteSource = (effectiveMode === 'spritesheet' && sheetImg)
+    || (effectiveMode === 'frames' && actionStripImg);
+  if (!hasSpriteSource && pet) {
     canvas.classList.add('hidden');
     host.classList.remove('hidden');
     host.innerHTML = renderPetSpriteHtml({
@@ -390,27 +507,210 @@ function drawPreviewFrame(ts = 0) {
   const readout = $('#anim-frame-readout');
   if (readout) readout.textContent = `F${(animFrameIdx % totalFrames) + 1}/${totalFrames}`;
 
-  if (!sheetImg || sp?.mode === 'placeholder' || pet?.sprite?.mode === 'placeholder') {
+  const effectiveMode = selectedSkinId === 'base' ? (pet?.sprite?.mode || 'placeholder') : (sp?.mode || 'spritesheet');
+  if (effectiveMode === 'placeholder') return;
+
+  if (effectiveMode === 'frames' && actionStripImg && sp) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    const fw = Math.max(1, Math.round(actionStripImg.width / totalFrames));
+    const fh = actionStripImg.height;
+    const sx = (animFrameIdx % totalFrames) * fw;
+    const scale = Math.min(Math.floor(canvas.width / fw), Math.floor(canvas.height / fh)) || 1;
+    const dw = fw * scale;
+    const dh = fh * scale;
+    ctx.drawImage(actionStripImg, sx, 0, fw, fh, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
     return;
   }
+
+  if (!sheetImg || !sp) return;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingEnabled = false;
 
-  if (sheetImg && sp) {
-    const fw = Math.max(8, Number(sp.frameWidth || 64));
-    const fh = Math.max(8, Number(sp.frameHeight || 64));
-    const ox = Number(sp.offsetX || 0);
-    const oy = Number(sp.offsetY || 0);
-    const gx = Number(sp.gapX || 0);
-    const gy = Number(sp.gapY || 0);
-    const sx = ox + (animFrameIdx % totalFrames) * (fw + gx);
-    const sy = oy + Number(anim.row || 0) * (fh + gy);
-    const scale = Math.min(Math.floor(canvas.width / fw), Math.floor(canvas.height / fh)) || 1;
-    const dw = fw * scale;
-    const dh = fh * scale;
-    ctx.drawImage(sheetImg, sx, sy, fw, fh, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+  const fw = Math.max(8, Number(sp.frameWidth || 64));
+  const fh = Math.max(8, Number(sp.frameHeight || 64));
+  const ox = Number(sp.offsetX || 0);
+  const oy = Number(sp.offsetY || 0);
+  const gx = Number(sp.gapX || 0);
+  const gy = Number(sp.gapY || 0);
+  const sx = ox + (animFrameIdx % totalFrames) * (fw + gx);
+  const sy = oy + Number(anim.row || 0) * (fh + gy);
+  const scale = Math.min(Math.floor(canvas.width / fw), Math.floor(canvas.height / fh)) || 1;
+  const dw = fw * scale;
+  const dh = fh * scale;
+  ctx.drawImage(sheetImg, sx, sy, fw, fh, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+}
+
+function getActionFrameKey(pet, skinId, actionKey) {
+  return `${pet?.id || 'pet'}::${skinId || 'base'}::${actionKey || 'idle'}`;
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function renderActionFramesStrip() {
+  const strip = $('#action-frames-strip');
+  const label = $('#action-frames-label');
+  const pet = getCurrentPet();
+  if (!strip || !pet) return;
+  const key = getActionFrameKey(pet, selectedSkinId, selectedActionKey);
+  const list = actionFrameLists.get(key) || [];
+  if (label) label.textContent = `${selectedActionKey} · ${list.length} frame${list.length === 1 ? '' : 's'}`;
+  if (!list.length) {
+    strip.innerHTML = `<div class="frame-empty">No individual frames for <strong>${selectedActionKey}</strong> yet. Click + Add frame PNG(s) or drop PNG files here.</div>`;
+    return;
   }
+  strip.innerHTML = list.map((f, idx) => `
+    <div class="frame-tile">
+      <img src="${f.thumbUrl}" alt="Frame ${idx + 1}">
+      <div class="frame-tile-bar">
+        <button type="button" data-frame-move="-1" data-frame-idx="${idx}" title="Move left">&lt;</button>
+        <span>F${idx + 1}</span>
+        <button type="button" data-frame-move="1" data-frame-idx="${idx}" title="Move right">&gt;</button>
+        <button type="button" data-frame-del="${idx}" title="Remove">×</button>
+      </div>
+    </div>
+  `).join('');
+
+  strip.querySelectorAll('[data-frame-move]').forEach((btn) => {
+    btn.onclick = async () => {
+      const i = Number(btn.dataset.frameIdx);
+      const dir = Number(btn.dataset.frameMove);
+      const j = i + dir;
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      await rebuildActionStripFromFrames();
+    };
+  });
+  strip.querySelectorAll('[data-frame-del]').forEach((btn) => {
+    btn.onclick = async () => {
+      const i = Number(btn.dataset.frameDel);
+      list.splice(i, 1);
+      await rebuildActionStripFromFrames();
+    };
+  });
+}
+
+async function rebuildActionStripFromFrames() {
+  const pet = getCurrentPet();
+  const sp = getActiveSpriteConfig(pet);
+  if (!pet || !sp) return;
+  const key = getActionFrameKey(pet, selectedSkinId, selectedActionKey);
+  const list = actionFrameLists.get(key) || [];
+  if (!list.length) {
+    if (sp.actionUrls) delete sp.actionUrls[selectedActionKey];
+    actionStripImg = null;
+    renderActionFramesStrip();
+    syncPlaceholderPreviewHost();
+    return;
+  }
+  const fw = Math.max(8, ...list.map((f) => f.width));
+  const fh = Math.max(8, ...list.map((f) => f.height));
+  const off = document.createElement('canvas');
+  off.width = fw * list.length;
+  off.height = fh;
+  const octx = off.getContext('2d');
+  octx.imageSmoothingEnabled = false;
+  list.forEach((f, idx) => {
+    const dx = idx * fw + Math.floor((fw - f.width) / 2);
+    const dy = fh - f.height;
+    octx.drawImage(f.img, dx, dy);
+  });
+  const blob = await new Promise((resolve) => off.toBlob(resolve, 'image/png'));
+  if (!blob) return;
+  const relPath = selectedSkinId === 'base'
+    ? `assets/pets/${pet.id}/${selectedActionKey}.png`
+    : `assets/pets/${pet.id}/skins/${selectedSkinId}/${selectedActionKey}.png`;
+  if (!sp.actionUrls) sp.actionUrls = {};
+  sp.actionUrls[selectedActionKey] = stageAssetFile(relPath, blob);
+  sp.mode = 'frames';
+  if (selectedSkinId === 'base') pet.sprite.mode = 'frames';
+  sp.frameWidth = fw;
+  sp.frameHeight = fh;
+  if (!sp.animations) sp.animations = {};
+  if (!sp.animations[selectedActionKey]) sp.animations[selectedActionKey] = { row: 0, frames: list.length, fps: 6 };
+  sp.animations[selectedActionKey].frames = list.length;
+
+  actionStripImg = await loadImageElement(resolvePreviewUrl(sp.actionUrls[selectedActionKey]));
+  animFrameIdx = 0;
+  renderPetRail();
+  renderInspector();
+  renderActionFramesStrip();
+  syncPlaceholderPreviewHost();
+  showToast(`Stitched ${list.length} frame${list.length === 1 ? '' : 's'} -> ${relPath}`);
+}
+
+async function appendActionFrameFiles(fileList) {
+  const pet = getCurrentPet();
+  if (!pet || !fileList?.length) return;
+  const key = getActionFrameKey(pet, selectedSkinId, selectedActionKey);
+  if (!actionFrameLists.has(key)) actionFrameLists.set(key, []);
+  const list = actionFrameLists.get(key);
+  for (const file of fileList) {
+    if (!file.type.startsWith('image/')) continue;
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const img = await loadImageElement(objUrl);
+      list.push({ img, width: img.width, height: img.height, thumbUrl: objUrl });
+    } catch {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+  await rebuildActionStripFromFrames();
+}
+
+async function loadActionFramesForCurrent() {
+  const pet = getCurrentPet();
+  const sp = getActiveSpriteConfig(pet);
+  if (!pet || !sp) {
+    actionStripImg = null;
+    renderActionFramesStrip();
+    syncPlaceholderPreviewHost();
+    return;
+  }
+  const key = getActionFrameKey(pet, selectedSkinId, selectedActionKey);
+  const rawUrl = sp.actionUrls?.[selectedActionKey] || '';
+  const src = resolvePreviewUrl(rawUrl);
+  if (!src) {
+    actionStripImg = null;
+    renderActionFramesStrip();
+    syncPlaceholderPreviewHost();
+    return;
+  }
+  try {
+    const img = await loadImageElement(src);
+    actionStripImg = img;
+    if (!actionFrameLists.has(key)) {
+      const anim = sp.animations?.[selectedActionKey] || { frames: 1 };
+      const count = Math.max(1, Number(anim.frames || 1));
+      const fw = Math.max(1, Math.round(img.width / count));
+      const fh = img.height;
+      const frames = [];
+      for (let i = 0; i < count; i += 1) {
+        const c = document.createElement('canvas');
+        c.width = fw;
+        c.height = fh;
+        const cx = c.getContext('2d');
+        cx.imageSmoothingEnabled = false;
+        cx.drawImage(img, i * fw, 0, fw, fh, 0, 0, fw, fh);
+        const dataUrl = c.toDataURL('image/png');
+        const tileImg = await loadImageElement(dataUrl);
+        frames.push({ img: tileImg, width: fw, height: fh, thumbUrl: dataUrl });
+      }
+      actionFrameLists.set(key, frames);
+    }
+  } catch {
+    actionStripImg = null;
+  }
+  renderActionFramesStrip();
+  syncPlaceholderPreviewHost();
 }
 
 function sliceRowToBlob(actionKey) {
@@ -535,6 +835,7 @@ function renderInspector() {
       animFrameIdx = 0;
       renderInspector();
       drawSheetCanvas();
+      void loadActionFramesForCurrent();
     });
   });
   actionsList.querySelectorAll('[data-act-prop]').forEach((inp) => {
@@ -746,6 +1047,7 @@ function renderAll() {
   renderPetRail();
   renderInspector();
   loadSheetImageForCurrent();
+  void loadActionFramesForCurrent();
   renderBackdropsView();
 }
 
@@ -778,16 +1080,29 @@ function wireStudioEvents() {
   };
 
   $('#save-repo-btn').onclick = async () => {
-    const catJson = `${JSON.stringify(catalog, null, 2)}\n`;
+    const catJson = `${JSON.stringify(catalog, (k, v) => (k === '_diskId' ? undefined : v), 2)}\n`;
     if (repoDirHandle) {
       try {
+        let renamedCount = 0;
+        for (const p of catalog.types || []) {
+          if (p._diskId && p._diskId !== p.id) {
+            if (await moveRepoSubdir(['assets', 'pets'], p._diskId, p.id)) renamedCount += 1;
+          }
+        }
+        for (const b of catalog.backdrops || []) {
+          if (b._diskId && b._diskId !== b.id) {
+            if (await moveRepoFile(['assets', 'pets', 'backdrops'], `${b._diskId}.png`, `${b.id}.png`)) renamedCount += 1;
+          }
+        }
         for (const [relPath, blob] of stagedFiles.entries()) {
           await writeBlobToRepo(relPath, blob);
         }
         await writeBlobToRepo('assets/pets/catalog.json', catJson);
+        tagDiskIds(catalog);
         const count = stagedFiles.size + 1;
         stagedFiles.clear();
-        showToast(`Saved ${count} file${count === 1 ? '' : 's'} to ${repoDirHandle.name}/assets/pets`);
+        const renameNote = renamedCount ? ` · renamed ${renamedCount} folder${renamedCount === 1 ? '' : 's'}` : '';
+        showToast(`Saved ${count} file${count === 1 ? '' : 's'} to ${repoDirHandle.name}/assets/pets${renameNote}`);
         return;
       } catch (err) {
         showToast(err?.message || 'Could not write to repo folder');
@@ -806,7 +1121,14 @@ function wireStudioEvents() {
   // Pet Identity & Mode
   $('#pet-id-input').oninput = (e) => {
     const p = getCurrentPet();
-    if (p) { p.id = e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') || 'pet'; renderPetRail(); }
+    if (!p) return;
+    const oldId = p.id;
+    const nextId = e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') || 'pet';
+    if (nextId !== oldId) {
+      p.id = nextId;
+      rewritePetPaths(p, oldId, nextId);
+    }
+    renderPetRail();
   };
   $('#pet-name-input').oninput = (e) => {
     const p = getCurrentPet();
@@ -818,7 +1140,7 @@ function wireStudioEvents() {
   };
   $('#pet-mode-select').onchange = (e) => {
     const p = getCurrentPet();
-    if (p) { p.sprite.mode = e.target.value; renderPetRail(); loadSheetImageForCurrent(); syncPlaceholderPreviewHost(); }
+    if (p) { p.sprite.mode = e.target.value; renderPetRail(); loadSheetImageForCurrent(); void loadActionFramesForCurrent(); }
   };
 
   $('#add-pet-btn').onclick = () => {
@@ -895,6 +1217,26 @@ function wireStudioEvents() {
     e.preventDefault();
     dz.classList.remove('dragover');
     if (e.dataTransfer?.files?.[0]) handleSheetUpload(e.dataTransfer.files[0]);
+  });
+
+  // Per-action frame-by-frame PNG importer
+  $('#action-frame-input').onchange = async (e) => {
+    if (e.target.files?.length) await appendActionFrameFiles([...e.target.files]);
+    e.target.value = '';
+  };
+  $('#clear-action-frames-btn').onclick = async () => {
+    const pet = getCurrentPet();
+    if (!pet) return;
+    actionFrameLists.delete(getActionFrameKey(pet, selectedSkinId, selectedActionKey));
+    await rebuildActionStripFromFrames();
+  };
+  const framesStrip = $('#action-frames-strip');
+  framesStrip.addEventListener('dragover', (e) => { e.preventDefault(); framesStrip.classList.add('dragover'); });
+  framesStrip.addEventListener('dragleave', () => framesStrip.classList.remove('dragover'));
+  framesStrip.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    framesStrip.classList.remove('dragover');
+    if (e.dataTransfer?.files?.length) await appendActionFrameFiles([...e.dataTransfer.files]);
   });
 
   // Grid size & divider sync
@@ -1005,7 +1347,7 @@ function wireStudioEvents() {
   };
 
   $('#preview-skin-select').onchange = (e) => { selectedSkinId = e.target.value; renderAll(); };
-  $('#preview-action-select').onchange = (e) => { selectedActionKey = e.target.value; animFrameIdx = 0; renderInspector(); drawSheetCanvas(); };
+  $('#preview-action-select').onchange = (e) => { selectedActionKey = e.target.value; animFrameIdx = 0; renderInspector(); drawSheetCanvas(); void loadActionFramesForCurrent(); };
   $('#preview-backdrop-select').onchange = (e) => { selectedBackdropIdx = Number(e.target.value); applyLiveBackdrop(); };
   $('#anim-play-btn').onclick = () => {
     animPlaying = !animPlaying;
@@ -1051,7 +1393,14 @@ function wireStudioEvents() {
   };
   $('#bd-id-input').oninput = (e) => {
     const bd = catalog.backdrops[selectedBackdropIdx];
-    if (bd) { bd.id = e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') || 'backdrop'; renderBackdropsView(); }
+    if (!bd) return;
+    const oldId = bd.id;
+    const nextId = e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') || 'backdrop';
+    if (nextId !== oldId) {
+      bd.id = nextId;
+      rewriteBackdropPaths(bd, oldId, nextId);
+    }
+    renderBackdropsView();
   };
   $('#bd-label-input').oninput = (e) => {
     const bd = catalog.backdrops[selectedBackdropIdx];
@@ -1127,7 +1476,10 @@ async function enterStudio() {
   $('#studio-app').classList.remove('hidden');
   try {
     const resp = await fetch('./assets/pets/catalog.json');
-    if (resp.ok) catalog = await resp.json();
+    if (resp.ok) {
+      catalog = await resp.json();
+      tagDiskIds(catalog);
+    }
   } catch {
     // fallback empty
   }

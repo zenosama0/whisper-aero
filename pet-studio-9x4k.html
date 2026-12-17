@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <title>Whisper Pet Studio</title>
-  <link rel="stylesheet" href="fonts.css?v=66">
-  <link rel="stylesheet" href="css/pet-studio.css?v=66">
+  <link rel="stylesheet" href="fonts.css?v=67">
+  <link rel="stylesheet" href="css/pet-studio.css?v=67">
 </head>
 <body>
   <div id="auth-gate" class="gate-backdrop">
@@ -141,6 +141,24 @@
             <div id="sheet-empty-hint" class="sheet-empty-hint">Drop a spritesheet PNG/WebP here or click Upload sheet</div>
           </div>
           <p class="hint-line">Tip: Click any row on the spritesheet grid above to assign it to the currently selected action.</p>
+        </div>
+
+        <div class="sheet-panel">
+          <div class="sheet-head">
+            <div>
+              <strong>Action Frames</strong>
+              <span id="action-frames-label" class="mono muted">idle · 0 frames</span>
+            </div>
+            <div class="sheet-actions">
+              <label class="btn small primary file-btn">
+                + Add frame PNG(s)
+                <input type="file" id="action-frame-input" accept="image/png,image/webp,image/*" multiple hidden>
+              </label>
+              <button type="button" id="clear-action-frames-btn" class="btn small ghost">Clear action</button>
+            </div>
+          </div>
+          <div id="action-frames-strip" class="frames-strip checkerboard"></div>
+          <p class="hint-line">Import PNG images one by one (or drop multiple) to stitch a crisp horizontal strip for the selected action.</p>
         </div>
       </section>
 
@@ -305,6 +323,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/pet-studio.js?v=66"></script>
+  <script type="module" src="js/pet-studio.js?v=67"></script>
 </body>
 </html>
