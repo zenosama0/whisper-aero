@@ -199,50 +199,121 @@
     },
     {
       "id": "beeg_cat",
-      "placeholderGrid": "moss_cat",
+      "placeholderGrid": "beeg_cat",
       "name": "Beeg Cat",
       "tagline": "This car is beeg",
       "sprite": {
-        "mode": "placeholder",
-        "frameWidth": 64,
-        "frameHeight": 64,
+        "mode": "frames",
+        "frameWidth": 160,
+        "frameHeight": 160,
         "scale": 2,
         "sheetUrl": "./assets/pets/beeg_cat/sheet.png",
         "animations": {
           "idle": {
             "row": 0,
-            "frames": 4,
+            "frames": 1,
             "fps": 5
           },
           "eat": {
             "row": 1,
-            "frames": 4,
-            "fps": 7
+            "frames": 2,
+            "fps": 4
           },
           "shower": {
             "row": 2,
-            "frames": 4,
+            "frames": 7,
             "fps": 7
           },
           "sleep": {
             "row": 3,
-            "frames": 2,
-            "fps": 2
+            "frames": 6,
+            "fps": 4
           },
           "happy": {
             "row": 4,
-            "frames": 4,
-            "fps": 8
+            "frames": 10,
+            "fps": 15
           }
         },
         "actionUrls": {
-          "idle": "./assets/pets/beeg_cat/idle.png",
           "eat": "./assets/pets/beeg_cat/eat.png",
-          "shower": "./assets/pets/beeg_cat/shower.png",
           "sleep": "./assets/pets/beeg_cat/sleep.png",
-          "happy": "./assets/pets/beeg_cat/happy.png"
+          "happy": "./assets/pets/beeg_cat/happy.png",
+          "idle": "./assets/pets/beeg_cat/idle.png",
+          "shower": "./assets/pets/beeg_cat/shower.png"
         },
-        "skins": {}
+        "skins": {
+          "classic": {
+            "mode": "frames",
+            "frameWidth": 160,
+            "frameHeight": 160,
+            "sheetUrl": "",
+            "animations": {
+              "idle": {
+                "row": 0,
+                "frames": 1,
+                "fps": 5
+              },
+              "eat": {
+                "row": 1,
+                "frames": 2,
+                "fps": 4
+              },
+              "shower": {
+                "row": 2,
+                "frames": 7,
+                "fps": 7
+              },
+              "sleep": {
+                "row": 3,
+                "frames": 6,
+                "fps": 4
+              },
+              "happy": {
+                "row": 4,
+                "frames": 10,
+                "fps": 15
+              }
+            },
+            "actionUrls": {
+              "idle": "./assets/pets/beeg_cat/skins/classic/idle.png"
+            }
+          },
+          "sakura": {
+            "mode": "frames",
+            "frameWidth": 160,
+            "frameHeight": 160,
+            "sheetUrl": "",
+            "animations": {
+              "idle": {
+                "row": 0,
+                "frames": 1,
+                "fps": 5
+              },
+              "eat": {
+                "row": 1,
+                "frames": 2,
+                "fps": 4
+              },
+              "shower": {
+                "row": 2,
+                "frames": 7,
+                "fps": 7
+              },
+              "sleep": {
+                "row": 3,
+                "frames": 6,
+                "fps": 4
+              },
+              "happy": {
+                "row": 4,
+                "frames": 10,
+                "fps": 15
+              }
+            },
+            "actionUrls": {}
+          }
+        }
       }
     },
     {
