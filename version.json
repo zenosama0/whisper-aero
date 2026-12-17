@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.64",
+  "version": "2026.11.27.65",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.61",
   "requiresApk": false,
-  "notes": "Fixes unlisted HTML routing in sw.js, promotes legacy streak restores to server-side truth, and syncs per-chat & custom themes across devices."
+  "notes": "Enables live WebRTC voice/video calling by default with rtc-ready offer re-sync across home/background states, and auto-prompts Secret Chat Passphrase unlock on new devices."
 }

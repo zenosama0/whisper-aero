@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=64';
-import * as api from './api.js?v=64';
+import { config, configured, supabase } from './config.js?v=65';
+import * as api from './api.js?v=65';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=64';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=64';
+} from './idb.js?v=65';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=65';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=64';
+} from './outbox.js?v=65';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=64';
-import { compressMediaFile } from './compression.js?v=64';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=64';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=64';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=64';
+} from './e2ee.js?v=65';
+import { compressMediaFile } from './compression.js?v=65';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=65';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=65';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=65';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=64';
+} from './media.js?v=65';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -49,8 +49,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=64';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=64';
+} from './native.js?v=65';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=65';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -65,8 +65,16 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=64';
-import { acceptLiveCall, initWebRtcSignaling, setCallEventRecorder, startLiveCall } from './webrtc.js?v=64';
+} from './features.js?v=65';
+import {
+  acceptLiveCall,
+  declineIncomingCall,
+  initWebRtcSignaling,
+  isInLiveCall,
+  setCallEventRecorder,
+  signalCallReady,
+  startLiveCall,
+} from './webrtc.js?v=65';
 import {
   applyServerThemesSnapshot,
   applyStreakRestore,
@@ -83,7 +91,7 @@ import {
   setServerThemeSyncHandler,
   state,
   upsertMessage,
-} from './state.js?v=64';
+} from './state.js?v=65';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -105,7 +113,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=64';
+} from './ui/chat.js?v=65';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -124,7 +132,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=64';
+} from './ui/modals.js?v=65';
 import {
   $,
   $$,
@@ -145,7 +153,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=64';
+} from './utils.js?v=65';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -1512,7 +1520,9 @@ function showIncomingCallBanner(chat) {
 
 function handleCallInviteRealtime(payload) {
   if (payload.new?.caller_id === state.user.id) return;
-  const chat = getChat(payload.new?.conversation_id);
+  if (isInLiveCall()) return;
+  const convId = payload.new?.conversation_id || '';
+  const chat = getChat(convId);
   const label = chat ? getDisplayName(chat) : 'A contact';
   if (document.visibilityState === 'hidden') {
     const handledNative = triggerNativeCallAlarm({
@@ -1522,14 +1532,35 @@ function handleCallInviteRealtime(payload) {
     });
     if (!handledNative && 'Notification' in window && Notification.permission === 'granted') {
       new Notification(`${label} is calling`, {
-        body: 'Incoming Whisper call alert — tap to open chat.',
+        body: 'Incoming Whisper call — tap to answer.',
         icon: chat?.avatar || './icon-192.png',
-        tag: 'whisper-call',
+        tag: `whisper-call-${convId || 'ring'}`,
         requireInteraction: true,
       });
     }
   }
-  showIncomingCallBanner(chat);
+  if (!chat) {
+    showIncomingCallBanner(chat);
+    return;
+  }
+  openModal(`
+    <h2>Incoming call</h2>
+    <p>${esc(label)} is calling you…</p>
+    <div class="modal-actions">
+      <button type="button" class="secondary-btn" id="inv-call-decline">Decline</button>
+      <button type="button" class="primary-btn" id="inv-call-answer">Answer</button>
+    </div>
+  `);
+  $('#inv-call-decline').onclick = () => {
+    closeModal();
+    void declineIncomingCall(chat.id);
+  };
+  $('#inv-call-answer').onclick = async () => {
+    closeModal();
+    window.__whisperAutoAnswerConvId = chat.id;
+    await selectChat(chat.id);
+    await signalCallReady(chat.id, state.user.id);
+  };
 }
 
 function handleRemoteTyping(conversationId, _peerId, isTyping) {
@@ -1799,7 +1830,20 @@ async function enterCloud(user) {
       applyUserProfile(profileData);
     }
 
-    await initE2eeForUser(user.id).catch(() => {});
+    const e2eeStatus = await initE2eeForUser(user.id).catch(() => null);
+    if (e2eeStatus?.needsUnlock && e2eeStatus?.hasCloudBackup) {
+      setTimeout(() => {
+        if (activeUserId === user.id) {
+          openE2eeUnlockModal(
+            async () => {
+              await refreshInbox({ preserveActive: true });
+              if (state.activeChatId) await syncChatMessages(state.activeChatId);
+            },
+            { isMismatch: true },
+          );
+        }
+      }, 450);
+    }
     window.WhisperSaveInboxCache = () => {
       if (state.user?.id) scheduleSaveInboxCache(state.user.id);
     };
@@ -3328,64 +3372,32 @@ function wireEvents() {
   $('#call-btn').onclick = async () => {
     const c = getActiveChat();
     if (!c || c.isImported) return;
-    if (isFlagEnabled('webrtcVoiceCalls')) {
-      openModal(`
-        <h2>Call ${esc(getDisplayName(c))}</h2>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
-          <button type="button" class="primary-btn" id="call-opt-voice">Voice call</button>
-          <button type="button" class="secondary-btn" id="call-opt-video">Video call</button>
-          <button type="button" class="secondary-btn" id="call-opt-ring">Ring notification only</button>
-        </div>
-      `);
-      $('#call-opt-voice').onclick = () => {
-        closeModal();
-        startLiveCall({
-          chat: c,
-          currentUserId: state.user.id,
-          currentUserName: state.user.name || state.user.username,
-          video: false,
-        });
-      };
-      $('#call-opt-video').onclick = () => {
-        closeModal();
-        startLiveCall({
-          chat: c,
-          currentUserId: state.user.id,
-          currentUserName: state.user.name || state.user.username,
-          video: true,
-        });
-      };
-      $('#call-opt-ring').onclick = async () => {
-        closeModal();
-        try {
-          await api.createCallInvite(c.id);
-          api.triggerPushNotification({
-            conversationId: c.id,
-            title: state.user.name || state.user.username,
-            body: `${state.user.name || state.user.username} is calling on Whisper`,
-            tag: `whisper-call-${c.id}`,
-            kind: 'call',
-          });
-          showToast(`Ringing ${getDisplayName(c)}…`);
-        } catch (error) {
-          showToast(error.message || 'Call notification could not be sent');
-        }
-      };
-      return;
-    }
-    try {
-      await api.createCallInvite(c.id);
+    const launchCall = (video) => {
+      closeModal();
+      void startLiveCall({
+        chat: c,
+        currentUserId: state.user.id,
+        currentUserName: state.user.name || state.user.username,
+        video,
+      });
+      void api.createCallInvite(c.id).catch(() => {});
       api.triggerPushNotification({
         conversationId: c.id,
         title: state.user.name || state.user.username,
-        body: `${state.user.name || state.user.username} is calling on Whisper`,
+        body: `${state.user.name || state.user.username} is ${video ? 'video' : 'voice'} calling`,
         tag: `whisper-call-${c.id}`,
         kind: 'call',
       });
-      showToast(`Ringing ${getDisplayName(c)}…`);
-    } catch (error) {
-      showToast(error.message || 'Call notification could not be sent');
-    }
+    };
+    openModal(`
+      <h2>Call ${esc(getDisplayName(c))}</h2>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+        <button type="button" class="primary-btn" id="call-opt-voice">Voice call</button>
+        <button type="button" class="secondary-btn" id="call-opt-video">Video call</button>
+      </div>
+    `);
+    $('#call-opt-voice').onclick = () => launchCall(false);
+    $('#call-opt-video').onclick = () => launchCall(true);
   };
 
   const searchBtn = $('#chat-search-btn');
@@ -3718,7 +3730,9 @@ function wireEvents() {
     const clean = String(chatId || '').trim();
     if (!clean) return;
     window.__whisperAutoAnswerConvId = clean;
-    resumeSync({ forceChatId: clean });
+    void resumeSync({ forceChatId: clean }).then(() => {
+      if (state.user?.id) void signalCallReady(clean, state.user.id);
+    });
   };
   setCallEventRecorder(async (ev) => {
     if (!ev?.conversationId || !state.user?.id) return;

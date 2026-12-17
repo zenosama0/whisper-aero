@@ -1,13 +1,13 @@
 {
-  "version": "2026.11.27.64",
-  "generatedAt": "2026-12-17T20:58:00.234Z",
+  "version": "2026.11.27.65",
+  "generatedAt": "2026-12-17T21:07:31.639Z",
   "files": {
     "app-config.js": {
       "sha256": "24df078aa4c94f3f241f63bd89ff196af64446b3ba388a9ce08125aad4437e75",
       "size": 253
     },
     "app.js": {
-      "sha256": "ab5b35dfd4dbcaa484619b53d34aabd675da4612265fcdeda6ed3632d7cea027",
+      "sha256": "8abee0bfc8fc324cd77e1cd39c6aa6551f1447cd7617960c1501f9e131d914f5",
       "size": 28
     },
     "assets/pets/catalog.json": {
@@ -87,11 +87,11 @@
       "size": 823
     },
     "index.html": {
-      "sha256": "f3ae78af467dc05d56e96825068150796e3de54300330ad293bb2ccdf45fb3d7",
+      "sha256": "1eda384cb230cd3870b4baf03a44bc9fe578a9631a8f61607ef9c9678b6242a0",
       "size": 40623
     },
     "js/api.js": {
-      "sha256": "dc55a0c73643de62f22807e6a428337465eb72f4bacf24dae2e146f22f67237b",
+      "sha256": "938031866fd7d2d8026f51ee965b5719d555fabf537cf2e21904073b076b3f6a",
       "size": 60838
     },
     "js/compression.js": {
@@ -103,15 +103,15 @@
       "size": 1755
     },
     "js/e2ee.js": {
-      "sha256": "ef319661d75099422fa99a83b68f7dd7490d2bb2f95b621f6c6857c58d4bd47e",
-      "size": 30087
+      "sha256": "c80899a034678fdac43c28b7edcd4475d189826de2d46f0e8c98b0656e9d0d1c",
+      "size": 30355
     },
     "js/emoji.js": {
       "sha256": "a8fd081ab5bb501b3af5b171240ae483a6bbe5be6fa841f132168f4b8793a9d9",
       "size": 3388
     },
     "js/features.js": {
-      "sha256": "5c07f7b06f33e5e9f6f1ed9ad3d453060ebc25b33aaca3677627fab2922f91c3",
+      "sha256": "fcafd98d0cfb4496703c188ecc7616e760fd4ced18a01f8a92d09fdaf63a3459",
       "size": 30412
     },
     "js/idb.js": {
@@ -119,19 +119,19 @@
       "size": 10317
     },
     "js/main.js": {
-      "sha256": "44950334c48140a7d6c1c66f0aba47cd909c0784347cd2838eaa4f222474c928",
-      "size": 153132
+      "sha256": "0db7c59edddc1b5e2fbf9a3d5e2def5eba27d5e2f15ce6da4847ab0e9c2344d1",
+      "size": 153365
     },
     "js/media-crypto.js": {
       "sha256": "ba88fe3c18813ce5788567f33f1aed51653206c02728b4b54bdadafe4935eb58",
       "size": 3862
     },
     "js/media-sync.js": {
-      "sha256": "f8ce00819751403632f39154809c98b33832b704e7485caa1a9023a5ec7c9edf",
+      "sha256": "0fc6bbaa5e0246ed6ff91afa33645e646976952c7a915dc3a228e703eedffa79",
       "size": 11305
     },
     "js/media.js": {
-      "sha256": "4aad84ee603794b9f9f794e4b784fff50fb6bb8a53f14e6dc80526c001f3e8b6",
+      "sha256": "093e2ab5ea9e9f19a112e99996578ccf88b8bc2577db6dd27de5934334f76ff6",
       "size": 3753
     },
     "js/native.js": {
@@ -139,7 +139,7 @@
       "size": 12155
     },
     "js/outbox.js": {
-      "sha256": "0e8374b73cf6d665073a13a2934b89cb7a23eed81aefa9b9646b09994f82f589",
+      "sha256": "865f590cede25039db98bd55317086d591b38a3e4c85419d5ba2939be080842c",
       "size": 2948
     },
     "js/pet-sprites.js": {
@@ -147,31 +147,31 @@
       "size": 14220
     },
     "js/qr.js": {
-      "sha256": "a134f75a96d86e066827851c335efb90e2ac52dce444b17dc8b6ee9af40e1c0a",
+      "sha256": "12910e13daac22767c6bcda959cc805f8fc3b627e5922a3c815b80321c6f5674",
       "size": 14941
     },
     "js/realtime.js": {
-      "sha256": "a04d420a70237bb8f99bcfcdcf00ef1dc2a40fd110fa9f5b327fa68d41607544",
+      "sha256": "bbe6f436f3616c8cfa9beffff67c7929cae8a17d9847d001cedd6378c38d73ec",
       "size": 3982
     },
     "js/state.js": {
-      "sha256": "f124b1782e85b853c7d524bb1276c51ada97add3c9766926873b5057eb6a5001",
-      "size": 31159
+      "sha256": "bae1b7a1155757281d079c06416109d7c41a8ef017b77c6498e67ca0bc89ffe8",
+      "size": 31158
     },
     "js/stickers.js": {
       "sha256": "1a312f01d657b8fadc50ff130ea20f0f0409195424a1eae51219a90065c0cb9e",
       "size": 3230
     },
     "js/ui/chat.js": {
-      "sha256": "717d6a5baad2517dba4928daa296aeff5a211b4716b10f143c7eaa184d22a4cd",
+      "sha256": "ac2624718e97c4e3de5e13aa1b8b302c9564747e5cff68082e5ba966ccabd178",
       "size": 89775
     },
     "js/ui/modals.js": {
-      "sha256": "b872b52a1bb0d0cc477a66c5e081576d5884b5ca9a875d2e51866310363ef956",
+      "sha256": "6fb534e7e43e196ad610ac8a04bab6fb5d6242ae11acb8210ae3c2f90de15c0d",
       "size": 96336
     },
     "js/ui/pet.js": {
-      "sha256": "837b32485d9af9cd4565e055ba7b8cd42a3ba42de229675c4fe6ebac3433e59e",
+      "sha256": "546ec9b9b06c997dd1652d8c2e4605589a123b6e9f7eb80b73a8990ab9bf11cd",
       "size": 24573
     },
     "js/utils.js": {
@@ -187,7 +187,7 @@
       "size": 223103
     },
     "js/viewOnce.js": {
-      "sha256": "2e3c07b5c21600e80e1241b130d96ef6dba6a3f38e88d28fa62e9ce1e33c89f4",
+      "sha256": "1d24063b4bd833156e5785a370ee80c068aba5b5a468fd588d870e45a21f4d6a",
       "size": 5899
     },
     "js/voice.js": {
@@ -195,8 +195,8 @@
       "size": 2730
     },
     "js/webrtc.js": {
-      "sha256": "58f0093c0e6ee5398cb7c7564901a197cd2af074b69fe05dd92fee2dae3c6abf",
-      "size": 18416
+      "sha256": "f3029e4ec06652ab4d8d583b5187cdfe92cba9553c29d3fcf202839967a35e82",
+      "size": 20469
     },
     "manifest.webmanifest": {
       "sha256": "9ce432080c32a672cd3a996be03b41496a48bcc47ecffb2dd0dc0f1c4d6f392b",
@@ -215,7 +215,7 @@
       "size": 16749
     },
     "sw.js": {
-      "sha256": "b8495699cf9f69ba35b8490358cd1b1ce3db319a90524150e4dcf985ff44ea76",
+      "sha256": "18d65632b80d90470739a0d513c1677b91d4b701652b5ece02546f1f231dad90",
       "size": 6138
     },
     "themes.css": {
@@ -223,8 +223,8 @@
       "size": 69132
     },
     "version.json": {
-      "sha256": "f7330aa8e2a082751339d6c0c7e1071cbae1411b6f4a4dacf5bea6c92c90998f",
-      "size": 286
+      "sha256": "69f05e70c7f2303231f2322ce7e58acb2026e19b05ac42019b8c5090cee0839c",
+      "size": 317
     }
   }
 }

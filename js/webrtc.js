@@ -1,5 +1,5 @@
-import { config, supabase } from './config.js?v=64';
-import { $, esc, showToast } from './utils.js?v=64';
+import { config, supabase } from './config.js?v=65';
+import { $, esc, showToast } from './utils.js?v=65';
 
 const FALLBACK_ICE_SERVERS = [
   { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
@@ -20,6 +20,12 @@ let micMuted = false;
 let camOff = false;
 let currentCallMeta = null;
 let callEventRecorder = null;
+let pendingOutgoingOffer = null;
+let pendingOutgoingIce = [];
+
+export function isInLiveCall() {
+  return Boolean(pc || groupChannel || localStream);
+}
 
 // Group full-mesh state (up to 5 peers)
 const MAX_MESH_PEERS = 5;
@@ -130,6 +136,8 @@ export function endLiveCall({ notifyPeer = true, status = '' } = {}) {
     localStream = null;
   }
   remoteStream = null;
+  pendingOutgoingOffer = null;
+  pendingOutgoingIce = [];
   emitCallHistoryIfNeeded(status);
   callStartedAt = 0;
   removeOverlay();
@@ -205,6 +213,7 @@ async function createPeer(conversationId, currentUserId, video, { isInitiator = 
 
   peer.onicecandidate = (ev) => {
     if (ev.candidate && sigChannel) {
+      if (isInitiator) pendingOutgoingIce.push(ev.candidate);
       sigChannel.send({
         type: 'broadcast',
         event: 'rtc-ice',
@@ -216,6 +225,8 @@ async function createPeer(conversationId, currentUserId, video, { isInitiator = 
   peer.onconnectionstatechange = () => {
     const stEl = document.getElementById('rtc-status');
     if (peer.connectionState === 'connected') {
+      pendingOutgoingOffer = null;
+      pendingOutgoingIce = [];
       if (disconnectGraceTimer) {
         clearTimeout(disconnectGraceTimer);
         disconnectGraceTimer = 0;
@@ -267,6 +278,21 @@ export function initWebRtcSignaling(conversationId, currentUserId, onIncomingOff
   sigConvId = conversationId;
   sigChannel = supabase
     .channel(`whisper-webrtc-${conversationId}`)
+    .on('broadcast', { event: 'rtc-ready' }, async ({ payload }) => {
+      if (!payload || payload.from === currentUserId || !pendingOutgoingOffer || !sigChannel) return;
+      await sigChannel.send({
+        type: 'broadcast',
+        event: 'rtc-offer',
+        payload: pendingOutgoingOffer,
+      }).catch(() => {});
+      for (const cand of pendingOutgoingIce) {
+        await sigChannel.send({
+          type: 'broadcast',
+          event: 'rtc-ice',
+          payload: { from: currentUserId, candidate: cand },
+        }).catch(() => {});
+      }
+    })
     .on('broadcast', { event: 'rtc-offer' }, async ({ payload }) => {
       if (!payload || payload.from === currentUserId) return;
       if (payload.iceRestart && pc) {
@@ -438,6 +464,31 @@ export async function startGroupMeshCall({ chat, currentUserId, currentUserName,
   }
 }
 
+export async function signalCallReady(conversationId, currentUserId) {
+  if (!supabase || !conversationId || !currentUserId) return;
+  const targetCh = sigChannel && sigConvId === conversationId ? sigChannel : supabase.channel(`whisper-webrtc-${conversationId}`);
+  const sendReady = () => targetCh.send({ type: 'broadcast', event: 'rtc-ready', payload: { from: currentUserId } }).catch(() => {});
+  if (targetCh.state === 'joined') {
+    await sendReady();
+    return;
+  }
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    targetCh.subscribe((st) => {
+      if (st === 'SUBSCRIBED') finish();
+    });
+    setTimeout(finish, 2500);
+  });
+  await sendReady();
+}
+
+export async function declineIncomingCall(conversationId) {
+  if (!supabase || !conversationId) return;
+  const targetCh = sigChannel && sigConvId === conversationId ? sigChannel : supabase.channel(`whisper-webrtc-${conversationId}`);
+  await targetCh.send({ type: 'broadcast', event: 'rtc-hangup', payload: {} }).catch(() => {});
+}
+
 export async function startLiveCall({ chat, currentUserId, currentUserName = '', video = false }) {
   if (chat?.isGroup) {
     return startGroupMeshCall({ chat, currentUserId, currentUserName, video });
@@ -449,6 +500,7 @@ export async function startLiveCall({ chat, currentUserId, currentUserName = '',
   try {
     micMuted = false;
     camOff = false;
+    pendingOutgoingIce = [];
     currentCallMeta = {
       conversationId: chat.id,
       peerId: chat.peerId || '',
@@ -461,10 +513,11 @@ export async function startLiveCall({ chat, currentUserId, currentUserName = '',
     const peer = await createPeer(chat.id, currentUserId, video, { isInitiator: true });
     const offer = await peer.createOffer();
     await peer.setLocalDescription(offer);
+    pendingOutgoingOffer = { from: currentUserId, video: Boolean(video), sdp: offer };
     await sigChannel.send({
       type: 'broadcast',
       event: 'rtc-offer',
-      payload: { from: currentUserId, video: Boolean(video), sdp: offer },
+      payload: pendingOutgoingOffer,
     });
   } catch (err) {
     endLiveCall({ notifyPeer: false });

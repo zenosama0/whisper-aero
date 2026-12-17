@@ -1,4 +1,4 @@
-import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=64';
+import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=65';
 
 export const DEFAULT_REACTION_PALETTE = ['✨', '😆', '💖', '😢', '😭', '💀', '💜'];
 export const DEFAULT_DOUBLE_TAP_EMOJI = '❤️';
@@ -160,7 +160,7 @@ export const FEATURE_FLAGS = [
     phase: 4,
     label: 'Live voice & video calls',
     description: 'Upgrade call alerts to live WebRTC audio and video calling',
-    defaultValue: false,
+    defaultValue: true,
     status: 'live',
   },
   {

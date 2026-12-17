@@ -1,5 +1,5 @@
-import { supabase } from './config.js?v=64';
-import { loadKeyVaultIdb, saveKeyVaultIdb } from './idb.js?v=64';
+import { supabase } from './config.js?v=65';
+import { loadKeyVaultIdb, saveKeyVaultIdb } from './idb.js?v=65';
 
 export const E2EE_PREFIX = 'e2ee:v1:';
 const E2EE_M2_PREFIX = 'e2ee:v1:m2:';
@@ -15,6 +15,7 @@ let currentUserId = null;
 let myKeyEntries = [];
 let myFingerprint = '';
 let hasCloudBackup = false;
+let needsCloudUnlock = false;
 let lastPublishAt = 0;
 
 const peerKeyMap = new Map();
@@ -300,9 +301,9 @@ export function getE2eeStatus() {
   return {
     supported: Boolean(crypto?.subtle),
     ready: Boolean(myKeyEntries.length),
-    needsUnlock: false,
+    needsUnlock: needsCloudUnlock,
     hasCloudBackup,
-    keyMismatch: false,
+    keyMismatch: needsCloudUnlock,
     fingerprint: myFingerprint,
   };
 }
@@ -312,6 +313,7 @@ export function lockE2eeInMemory() {
   myKeyEntries = [];
   myFingerprint = '';
   hasCloudBackup = false;
+  needsCloudUnlock = false;
   lastPublishAt = 0;
   peerKeyMap.clear();
   inflightFetches.clear();
@@ -383,7 +385,8 @@ export async function initE2eeForUser(userId) {
     .catch(() => {});
 
   if (wasNewlyGenerated) {
-    await publishMyPublicKeys().catch(() => {});
+    await Promise.all([backupSync, publishMyPublicKeys().catch(() => {})]);
+    if (hasCloudBackup) needsCloudUnlock = true;
   } else {
     void Promise.all([backupSync, publishMyPublicKeys().catch(() => {})]);
   }
@@ -424,6 +427,7 @@ export async function saveEncryptedKeyBackup(passphrase) {
   if (error) throw new Error('Could not save encrypted key backup.');
 
   hasCloudBackup = true;
+  needsCloudUnlock = false;
   await publishMyPublicKeys();
   return getE2eeStatus();
 }
@@ -471,6 +475,7 @@ export async function unlockWithPassphrase(passphrase) {
   myKeyEntries = await buildMyKeyEntries(parsed.publicJwk, parsed.privateJwk, mergedPrev);
   myFingerprint = await computeFingerprint(parsed.publicJwk);
   hasCloudBackup = true;
+  needsCloudUnlock = false;
   convKeyCache.clear();
 
   await publishMyPublicKeys();
@@ -521,6 +526,7 @@ export async function resetE2eeKeys() {
   saveLocalKeypair(currentUserId, fresh.publicJwk, fresh.privateJwk, mergedPrev);
   myKeyEntries = await buildMyKeyEntries(fresh.publicJwk, fresh.privateJwk, mergedPrev);
   myFingerprint = await computeFingerprint(fresh.publicJwk);
+  needsCloudUnlock = false;
   convKeyCache.clear();
 
   await Promise.all([
@@ -568,6 +574,7 @@ export async function importKeyringFromDeviceLink(bundle) {
   saveLocalKeypair(currentUserId, bundle.publicJwk, bundle.privateJwk, mergedPrev);
   myKeyEntries = await buildMyKeyEntries(bundle.publicJwk, bundle.privateJwk, mergedPrev);
   myFingerprint = await computeFingerprint(bundle.publicJwk);
+  needsCloudUnlock = false;
   convKeyCache.clear();
   await Promise.all([
     publishMyPublicKeys().catch(() => {}),
