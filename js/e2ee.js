@@ -1,5 +1,5 @@
-import { supabase } from './config.js?v=65';
-import { loadKeyVaultIdb, saveKeyVaultIdb } from './idb.js?v=65';
+import { supabase } from './config.js?v=66';
+import { loadKeyVaultIdb, saveKeyVaultIdb } from './idb.js?v=66';
 
 export const E2EE_PREFIX = 'e2ee:v1:';
 const E2EE_M2_PREFIX = 'e2ee:v1:m2:';

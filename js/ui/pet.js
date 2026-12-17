@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=65';
-import { supabase } from '../config.js?v=65';
+import * as api from '../api.js?v=66';
+import { supabase } from '../config.js?v=66';
 import {
   PET_ACCESSORIES,
   PET_BACKDROPS,
@@ -9,9 +9,9 @@ import {
   isPetCosmeticUnlocked,
   loadPetCatalog,
   renderPetSpriteHtml,
-} from '../pet-sprites.js?v=65';
-import { state } from '../state.js?v=65';
-import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=65';
+} from '../pet-sprites.js?v=66';
+import { state } from '../state.js?v=66';
+import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=66';
 
 const PET_HAPTICS_KEY = 'whisper-pet-haptics';
 const PET_TABS = [
@@ -123,14 +123,17 @@ export function openStreakPetPage(chat, { onBack } = {}) {
     const syncText = partnerCount > 0 ? 'Partner is here' : 'Synced live';
 
     const backdropDef = PET_BACKDROPS.find((b) => b.id === (pet.backdrop || 'hearth')) || PET_BACKDROPS[0];
-    stageEl.className = `pet-stage-half backdrop-${esc(pet.backdrop || 'hearth')}${pet.is_sleeping ? ' is-sleeping' : ''}`;
+    const isPixelBg = Boolean(backdropDef?.imageUrl && backdropDef.pixelated !== false);
+    stageEl.className = `pet-stage-half backdrop-${esc(pet.backdrop || 'hearth')}${pet.is_sleeping ? ' is-sleeping' : ''}${isPixelBg ? ' is-pixel-bg' : ''}`;
     if (backdropDef?.imageUrl) {
       stageEl.style.backgroundImage = `url("${backdropDef.imageUrl}")`;
+      stageEl.style.backgroundRepeat = 'no-repeat';
       stageEl.style.backgroundSize = 'cover';
       stageEl.style.backgroundPosition = 'center';
-      stageEl.style.imageRendering = backdropDef.pixelated !== false ? 'pixelated' : 'auto';
+      stageEl.style.imageRendering = isPixelBg ? 'pixelated' : 'auto';
     } else {
       stageEl.style.backgroundImage = '';
+      stageEl.style.backgroundRepeat = '';
       stageEl.style.backgroundSize = '';
       stageEl.style.backgroundPosition = '';
       stageEl.style.imageRendering = '';

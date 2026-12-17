@@ -4627,8 +4627,18 @@ body.flag-compact .message-bubble {
 .pet-pixel-svg,
 .pet-pixel-frame,
 .pet-pixel-sheet {
-  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
   image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.pet-pixel-frame {
+  object-fit: contain;
+}
+
+.pet-stage-half.is-pixel-bg {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: pixelated;
 }
 
 @keyframes petIdleBob {

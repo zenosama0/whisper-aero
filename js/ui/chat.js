@@ -1,8 +1,8 @@
-import * as api from '../api.js?v=65';
-import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=65';
-import { extractStickerId, getStickerById } from '../stickers.js?v=65';
-import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=65';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=65';
+import * as api from '../api.js?v=66';
+import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=66';
+import { extractStickerId, getStickerById } from '../stickers.js?v=66';
+import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=66';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=66';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -11,7 +11,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=65';
+} from '../native.js?v=66';
 import {
   formatAudioClock,
   isAudioFile,
@@ -19,7 +19,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=65';
+} from '../media.js?v=66';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -31,7 +31,7 @@ import {
   setChatDraft,
   setPerChatTheme,
   state,
-} from '../state.js?v=65';
+} from '../state.js?v=66';
 import {
   $,
   avatarMarkup,
@@ -49,8 +49,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=65';
-import { openViewOnceMedia } from '../viewOnce.js?v=65';
+} from '../utils.js?v=66';
+import { openViewOnceMedia } from '../viewOnce.js?v=66';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -72,7 +72,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=65';
+} from '../features.js?v=66';
 
 export function parseSharedThemeMessage(text) {
   const raw = String(text || '').trim();

@@ -1,31 +1,31 @@
-import { config, supabase } from './config.js?v=65';
-import { getDeviceId } from './idb.js?v=65';
+import { config, supabase } from './config.js?v=66';
+import { getDeviceId } from './idb.js?v=66';
 import {
   decryptAttachmentBytes,
   embedFileKeyTag,
   encryptAttachmentBytes,
   extractFileKeyTag,
-} from './media-crypto.js?v=65';
+} from './media-crypto.js?v=66';
 import {
   requestPeerMediaSync,
   resolveLocalMediaBlob,
   saveLocalMediaAndAck,
-} from './media-sync.js?v=65';
+} from './media-sync.js?v=66';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=65';
+} from './e2ee.js?v=66';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=65';
-import { downloadNativeFile } from './native.js?v=65';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=65';
+} from './state.js?v=66';
+import { downloadNativeFile } from './native.js?v=66';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=66';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);

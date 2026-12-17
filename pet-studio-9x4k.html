@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <title>Whisper Pet Studio</title>
-  <link rel="stylesheet" href="fonts.css?v=65">
-  <link rel="stylesheet" href="css/pet-studio.css?v=65">
+  <link rel="stylesheet" href="fonts.css?v=66">
+  <link rel="stylesheet" href="css/pet-studio.css?v=66">
 </head>
 <body>
   <div id="auth-gate" class="gate-backdrop">
@@ -82,6 +82,7 @@
 
         <div id="live-backdrop-box" class="live-stage-box checkerboard">
           <canvas id="preview-canvas" width="256" height="256"></canvas>
+          <div id="placeholder-preview-host" class="placeholder-preview-host hidden"></div>
         </div>
 
         <div class="sheet-panel">
@@ -241,8 +242,10 @@
               Upload background image
               <input type="file" id="bd-file-input" accept="image/png,image/webp,image/jpeg,image/gif,image/*" hidden>
             </label>
+            <button type="button" id="bd-recrop-btn" class="btn small secondary hidden">Crop / Resize</button>
             <button type="button" id="bd-clear-img-btn" class="btn small ghost">Clear image</button>
           </div>
+          <div class="muted mono" id="bd-size-readout">Default CSS gradient</div>
           <div class="insp-row-actions" style="margin-top:12px">
             <button type="button" id="delete-backdrop-btn" class="btn small danger">Delete backdrop</button>
           </div>
@@ -252,6 +255,42 @@
 
     <div id="toast-bar" class="toast-bar hidden"></div>
   </div>
+
+  <dialog id="crop-dialog" class="modal-dialog">
+    <div class="gate-card crop-card">
+      <div class="stage-toolbar">
+        <h2>Crop &amp; Size Backdrop</h2>
+        <span class="mono muted" id="crop-src-readout">0×0</span>
+      </div>
+      <div class="crop-ratio-row" id="crop-ratio-row">
+        <button type="button" class="skin-pill active" data-crop-ratio="16:9">16:9</button>
+        <button type="button" class="skin-pill" data-crop-ratio="4:3">4:3</button>
+        <button type="button" class="skin-pill" data-crop-ratio="3:2">3:2</button>
+        <button type="button" class="skin-pill" data-crop-ratio="1:1">1:1</button>
+        <button type="button" class="skin-pill" data-crop-ratio="orig">Original</button>
+      </div>
+      <div class="crop-canvas-wrap checkerboard">
+        <canvas id="crop-canvas" width="480" height="270"></canvas>
+      </div>
+      <div class="two-col">
+        <label class="num-field">
+          <span>Output Width (px)</span>
+          <input type="number" id="crop-out-w" min="32" max="2560" value="640">
+        </label>
+        <label class="num-field">
+          <span>Output Height (px)</span>
+          <input type="number" id="crop-out-h" min="32" max="2560" value="360">
+        </label>
+      </div>
+      <label class="field-label">Zoom (<span id="crop-zoom-val">1.0×</span>) — drag image above to pan
+        <input type="range" id="crop-zoom-input" min="100" max="400" value="100">
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="crop-cancel-btn" class="btn secondary">Cancel</button>
+        <button type="button" id="crop-apply-btn" class="btn accent">Apply crop</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="pass-dialog" class="modal-dialog">
     <form method="dialog" id="pass-form" class="gate-card">
@@ -266,6 +305,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/pet-studio.js?v=65"></script>
+  <script type="module" src="js/pet-studio.js?v=66"></script>
 </body>
 </html>

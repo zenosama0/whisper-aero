@@ -1,4 +1,6 @@
 // Unlisted admin workbench for Whisper pet sprites, skins, actions, and backdrops.
+import { renderPetSpriteHtml } from './pet-sprites.js?v=66';
+
 const DEFAULT_PASS_HASH = '8d48416a50e96572e55e2350c28f5eb9d12382fa4a39dd00d77575a4c9a1875b';
 const PASS_STORAGE_KEY = 'whisper-pet-studio-pass-hash-v1';
 const SESSION_UNLOCK_KEY = 'whisper-pet-studio-unlocked-v1';
@@ -137,6 +139,43 @@ async function readTextFromRepo(relPath) {
   }
 }
 
+async function readBlobFromRepo(relPath) {
+  if (!repoDirHandle) return null;
+  try {
+    const parts = relPath.replace(/^\.\//, '').split('/').filter(Boolean);
+    let cur = repoDirHandle;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      cur = await cur.getDirectoryHandle(parts[i]);
+    }
+    const fh = await cur.getFileHandle(parts[parts.length - 1]);
+    return await fh.getFile();
+  } catch {
+    return null;
+  }
+}
+
+async function hydrateRepoAssetUrls() {
+  if (!repoDirHandle) return;
+  const urls = new Set();
+  for (const p of catalog.types || []) {
+    if (p.sprite?.sheetUrl) urls.add(p.sprite.sheetUrl);
+    for (const u of Object.values(p.sprite?.actionUrls || {})) if (u) urls.add(u);
+    for (const sk of Object.values(p.sprite?.skins || {})) {
+      if (sk?.sheetUrl) urls.add(sk.sheetUrl);
+      for (const u of Object.values(sk?.actionUrls || {})) if (u) urls.add(u);
+    }
+  }
+  for (const b of catalog.backdrops || []) {
+    if (b?.imageUrl) urls.add(b.imageUrl);
+  }
+  for (const raw of urls) {
+    const clean = String(raw || '').replace(/^\.\//, '');
+    if (!clean || previewObjectUrls.has(clean)) continue;
+    const file = await readBlobFromRepo(clean);
+    if (file) previewObjectUrls.set(clean, URL.createObjectURL(file));
+  }
+}
+
 async function writeBlobToRepo(relPath, blobOrText) {
   const parts = relPath.split('/').filter(Boolean);
   let cur = repoDirHandle;
@@ -182,12 +221,13 @@ async function connectResolvedHandle(handle, { askPermission = false } = {}) {
   if (localCat) {
     try {
       catalog = JSON.parse(localCat);
-      renderAll();
-      showToast(`Loaded catalog from ${resolved.dir.name}`);
     } catch {
       // keep fetched catalog
     }
   }
+  await hydrateRepoAssetUrls();
+  renderAll();
+  showToast(`Connected to ${resolved.dir.name}`);
   return true;
 }
 
@@ -310,6 +350,28 @@ function drawSheetCanvas() {
   }
 }
 
+function syncPlaceholderPreviewHost() {
+  const host = $('#placeholder-preview-host');
+  const canvas = $('#preview-canvas');
+  if (!host || !canvas) return;
+  const pet = getCurrentPet();
+  const sp = getActiveSpriteConfig(pet);
+  const usePlaceholder = !sheetImg || sp?.mode === 'placeholder' || pet?.sprite?.mode === 'placeholder';
+  if (usePlaceholder && pet) {
+    canvas.classList.add('hidden');
+    host.classList.remove('hidden');
+    host.innerHTML = renderPetSpriteHtml({
+      petType: pet.id,
+      colorVariant: selectedSkinId === 'base' ? 'classic' : selectedSkinId,
+      action: selectedActionKey,
+      size: 136,
+    });
+  } else {
+    host.classList.add('hidden');
+    canvas.classList.remove('hidden');
+  }
+}
+
 function drawPreviewFrame(ts = 0) {
   requestAnimationFrame(drawPreviewFrame);
   const canvas = $('#preview-canvas');
@@ -328,6 +390,10 @@ function drawPreviewFrame(ts = 0) {
   const readout = $('#anim-frame-readout');
   if (readout) readout.textContent = `F${(animFrameIdx % totalFrames) + 1}/${totalFrames}`;
 
+  if (!sheetImg || sp?.mode === 'placeholder' || pet?.sprite?.mode === 'placeholder') {
+    return;
+  }
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingEnabled = false;
 
@@ -344,11 +410,6 @@ function drawPreviewFrame(ts = 0) {
     const dw = fw * scale;
     const dh = fh * scale;
     ctx.drawImage(sheetImg, sx, sy, fw, fh, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
-  } else {
-    ctx.fillStyle = '#8b98a8';
-    ctx.font = '13px DM Sans, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(sp?.mode === 'placeholder' ? 'Built-in pixel placeholder' : 'Upload a spritesheet to preview', canvas.width / 2, canvas.height / 2);
   }
 }
 
@@ -499,6 +560,7 @@ function renderInspector() {
   const bdSel = $('#preview-backdrop-select');
   bdSel.innerHTML = catalog.backdrops.map((b, i) => `<option value="${i}" ${i === selectedBackdropIdx ? 'selected' : ''}>${b.label}</option>`).join('');
   applyLiveBackdrop();
+  syncPlaceholderPreviewHost();
 }
 
 function applyLiveBackdrop() {
@@ -547,6 +609,137 @@ function renderBackdropsView() {
   } else {
     previewStage.style.backgroundImage = bd.preview || '';
   }
+  const petMock = $('#bd-preview-pet');
+  const pet = getCurrentPet();
+  if (petMock && pet) {
+    petMock.innerHTML = renderPetSpriteHtml({
+      petType: pet.id,
+      colorVariant: selectedSkinId === 'base' ? 'classic' : selectedSkinId,
+      action: selectedActionKey,
+      size: 88,
+    });
+  }
+  $('#bd-recrop-btn')?.classList.toggle('hidden', !bd.imageUrl);
+  const sizeReadout = $('#bd-size-readout');
+  if (sizeReadout) {
+    sizeReadout.textContent = bd.imageUrl
+      ? (bd.width && bd.height ? `Cropped output: ${bd.width}×${bd.height}px` : 'Custom image active')
+      : 'Default CSS gradient';
+  }
+}
+
+function openBackdropCropper(img, bd) {
+  const dlg = $('#crop-dialog');
+  const canvas = $('#crop-canvas');
+  const outWEl = $('#crop-out-w');
+  const outHEl = $('#crop-out-h');
+  const zoomEl = $('#crop-zoom-input');
+  const zoomVal = $('#crop-zoom-val');
+  if (!dlg || !canvas || !img || !bd) return;
+
+  $('#crop-src-readout').textContent = `${img.width}×${img.height}px`;
+  let outW = Number(bd.width || 640);
+  let outH = Number(bd.height || 360);
+  outWEl.value = String(outW);
+  outHEl.value = String(outH);
+
+  let zoom = 1;
+  zoomEl.value = '100';
+  zoomVal.textContent = '1.0×';
+  let panX = 0;
+  let panY = 0;
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  const drawCrop = () => {
+    outW = Math.max(32, Math.min(2560, Number(outWEl.value || 640)));
+    outH = Math.max(32, Math.min(2560, Number(outHEl.value || 360)));
+    const maxPreviewW = 480;
+    const maxPreviewH = 290;
+    const fit = Math.min(maxPreviewW / outW, maxPreviewH / outH);
+    canvas.width = Math.max(120, Math.round(outW * fit));
+    canvas.height = Math.max(90, Math.round(outH * fit));
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = bd.pixelated === false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const coverScale = Math.max(canvas.width / img.width, canvas.height / img.height) * zoom;
+    const dw = img.width * coverScale;
+    const dh = img.height * coverScale;
+    const maxPanX = Math.max(0, (dw - canvas.width) / 2);
+    const maxPanY = Math.max(0, (dh - canvas.height) / 2);
+    panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
+    panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
+    const dx = (canvas.width - dw) / 2 + panX;
+    const dy = (canvas.height - dh) / 2 + panY;
+    ctx.drawImage(img, dx, dy, dw, dh);
+  };
+
+  $('#crop-ratio-row').querySelectorAll('[data-crop-ratio]').forEach((btn) => {
+    btn.onclick = () => {
+      $('#crop-ratio-row').querySelectorAll('[data-crop-ratio]').forEach((b) => b.classList.toggle('active', b === btn));
+      const r = btn.dataset.cropRatio;
+      const curW = Math.max(64, Number(outWEl.value || 640));
+      if (r === 'orig') {
+        outWEl.value = String(img.width);
+        outHEl.value = String(img.height);
+      } else {
+        const [rw, rh] = r.split(':').map(Number);
+        outHEl.value = String(Math.max(32, Math.round((curW * rh) / rw)));
+      }
+      drawCrop();
+    };
+  });
+
+  outWEl.oninput = drawCrop;
+  outHEl.oninput = drawCrop;
+  zoomEl.oninput = () => {
+    zoom = Number(zoomEl.value || 100) / 100;
+    zoomVal.textContent = `${zoom.toFixed(1)}×`;
+    drawCrop();
+  };
+
+  canvas.onpointerdown = (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = (e) => {
+    if (!dragging) return;
+    panX += e.clientX - lastX;
+    panY += e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    drawCrop();
+  };
+  canvas.onpointerup = () => { dragging = false; };
+
+  $('#crop-cancel-btn').onclick = () => dlg.close();
+  $('#crop-apply-btn').onclick = () => {
+    const off = document.createElement('canvas');
+    off.width = outW;
+    off.height = outH;
+    const octx = off.getContext('2d');
+    octx.imageSmoothingEnabled = bd.pixelated === false;
+    const previewCover = Math.max(canvas.width / img.width, canvas.height / img.height) * zoom;
+    const ratioOut = outW / canvas.width;
+    const dw = img.width * previewCover * ratioOut;
+    const dh = img.height * previewCover * ratioOut;
+    const dx = (outW - dw) / 2 + panX * ratioOut;
+    const dy = (outH - dh) / 2 + panY * ratioOut;
+    octx.drawImage(img, dx, dy, dw, dh);
+    off.toBlob((blob) => {
+      if (!blob) return;
+      const relPath = `assets/pets/backdrops/${bd.id}.png`;
+      bd.imageUrl = stageAssetFile(relPath, blob);
+      bd.width = outW;
+      bd.height = outH;
+      dlg.close();
+      renderBackdropsView();
+      applyLiveBackdrop();
+      showToast(`Cropped ${outW}×${outH}px -> ${relPath}`);
+    }, 'image/png');
+  };
+
+  drawCrop();
+  dlg.showModal();
 }
 
 function renderAll() {
@@ -625,7 +818,7 @@ function wireStudioEvents() {
   };
   $('#pet-mode-select').onchange = (e) => {
     const p = getCurrentPet();
-    if (p) { p.sprite.mode = e.target.value; renderPetRail(); }
+    if (p) { p.sprite.mode = e.target.value; renderPetRail(); loadSheetImageForCurrent(); syncPlaceholderPreviewHost(); }
   };
 
   $('#add-pet-btn').onclick = () => {
@@ -884,16 +1077,29 @@ function wireStudioEvents() {
     const file = e.target.files?.[0];
     const bd = catalog.backdrops[selectedBackdropIdx];
     if (!file || !bd) return;
-    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-    const relPath = `assets/pets/backdrops/${bd.id}.${ext}`;
-    bd.imageUrl = stageAssetFile(relPath, file);
-    renderBackdropsView();
-    showToast(`Staged ${relPath}`);
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      openBackdropCropper(img, bd);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      showToast('Could not read image');
+    };
+    img.src = objUrl;
     e.target.value = '';
+  };
+  $('#bd-recrop-btn').onclick = () => {
+    const bd = catalog.backdrops[selectedBackdropIdx];
+    if (!bd?.imageUrl) return;
+    const img = new Image();
+    img.onload = () => openBackdropCropper(img, bd);
+    img.src = resolvePreviewUrl(bd.imageUrl);
   };
   $('#bd-clear-img-btn').onclick = () => {
     const bd = catalog.backdrops[selectedBackdropIdx];
-    if (bd) { bd.imageUrl = ''; renderBackdropsView(); }
+    if (bd) { bd.imageUrl = ''; delete bd.width; delete bd.height; renderBackdropsView(); applyLiveBackdrop(); }
   };
 
   // Passcode management

@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.65",
+  "version": "2026.11.27.66",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.61",
   "requiresApk": false,
-  "notes": "Enables live WebRTC voice/video calling by default with rtc-ready offer re-sync across home/background states, and auto-prompts Secret Chat Passphrase unlock on new devices."
+  "notes": "Pet Studio now renders built-in pixel art & local repo assets, adds interactive backdrop crop/trim with custom dimensions, and enforces nearest-neighbor pixelated sprite rendering in chat."
 }

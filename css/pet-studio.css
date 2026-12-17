@@ -299,9 +299,48 @@ input:focus, select:focus {
   background-position: center;
   overflow: hidden;
 }
-#preview-canvas, #sheet-canvas {
+#preview-canvas, #sheet-canvas, #crop-canvas,
+.pet-pixel-svg, .pet-pixel-frame, .pet-pixel-sheet {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
   image-rendering: pixelated;
   display: block;
+}
+
+.placeholder-preview-host {
+  display: grid;
+  place-items: center;
+}
+
+.crop-card {
+  max-width: 560px;
+  width: min(94vw, 560px);
+}
+
+.crop-ratio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crop-canvas-wrap {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.crop-canvas-wrap:active {
+  cursor: grabbing;
+}
+
+#crop-canvas {
+  max-width: 100%;
+  height: auto;
 }
 
 .sheet-panel {
