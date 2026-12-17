@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=63';
-import * as api from './api.js?v=63';
+import { config, configured, supabase } from './config.js?v=64';
+import * as api from './api.js?v=64';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=63';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=63';
+} from './idb.js?v=64';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=64';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=63';
+} from './outbox.js?v=64';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=63';
-import { compressMediaFile } from './compression.js?v=63';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=63';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=63';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=63';
+} from './e2ee.js?v=64';
+import { compressMediaFile } from './compression.js?v=64';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=64';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=64';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=64';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=63';
+} from './media.js?v=64';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -49,8 +49,8 @@ import {
   syncNativeTheme,
   triggerNativeCallAlarm,
   triggerNativeStreakReminderTest,
-} from './native.js?v=63';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=63';
+} from './native.js?v=64';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=64';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -65,9 +65,10 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=63';
-import { acceptLiveCall, initWebRtcSignaling, setCallEventRecorder, startLiveCall } from './webrtc.js?v=63';
+} from './features.js?v=64';
+import { acceptLiveCall, initWebRtcSignaling, setCallEventRecorder, startLiveCall } from './webrtc.js?v=64';
 import {
+  applyServerThemesSnapshot,
   applyStreakRestore,
   getActiveChat,
   getChat,
@@ -79,9 +80,10 @@ import {
   isThemeDark,
   resetState,
   setChatDraft,
+  setServerThemeSyncHandler,
   state,
   upsertMessage,
-} from './state.js?v=63';
+} from './state.js?v=64';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -103,7 +105,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=63';
+} from './ui/chat.js?v=64';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -122,7 +124,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=63';
+} from './ui/modals.js?v=64';
 import {
   $,
   $$,
@@ -143,7 +145,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=63';
+} from './utils.js?v=64';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -1814,6 +1816,13 @@ async function enterCloud(user) {
       if (isInvalidAuthError(inboxErr)) throw inboxErr;
       updateOfflineBanner();
     }
+    void api.loadUserThemesFromServer(user.id).then((rows) => {
+      if (activeUserId !== user.id || !rows?.length) return;
+      if (applyServerThemesSnapshot(rows)) {
+        setTheme(state.user.theme);
+        applyChatTheme();
+      }
+    }).catch(() => {});
     if (pendingChatId) {
       const targetId = pendingChatId;
       pendingChatId = '';
@@ -3961,6 +3970,10 @@ async function bootstrap() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   wireEvents();
+  setServerThemeSyncHandler((scopeKey, payload) => {
+    if (state.user?.id) return api.saveUserThemeToServer(state.user.id, scopeKey, payload);
+    return Promise.resolve(false);
+  });
   syncComposerActionState();
   void hydrateThemesFromIdb().then(() => applyChatTheme());
 

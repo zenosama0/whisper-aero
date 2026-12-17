@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.63",
+  "version": "2026.11.27.64",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.61",
   "requiresApk": false,
-  "notes": "Adds data-driven pet sprite catalog with per-skin spritesheet/frame overrides and custom sanctuary backdrop support."
+  "notes": "Fixes unlisted HTML routing in sw.js, promotes legacy streak restores to server-side truth, and syncs per-chat & custom themes across devices."
 }

@@ -1,48 +1,48 @@
-const CACHE = 'whisper-shell-v63';
+const CACHE = 'whisper-shell-v64';
 const FILES = [
   './',
   './index.html',
-  './fonts.css?v=63',
+  './fonts.css?v=64',
   './fonts/dm-sans-normal-latin.woff2',
   './fonts/manrope-normal-latin.woff2',
-  './styles.css?v=63',
-  './auth.css?v=63',
-  './overrides.css?v=63',
-  './themes.css?v=63',
-  './css/standalone.css?v=63',
-  './app.js?v=63',
+  './styles.css?v=64',
+  './auth.css?v=64',
+  './overrides.css?v=64',
+  './themes.css?v=64',
+  './css/standalone.css?v=64',
+  './app.js?v=64',
   './app-config.js',
   './manifest.webmanifest',
   './icon.svg',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './js/vendor/supabase.min.js?v=63',
-  './js/config.js?v=63',
-  './js/idb.js?v=63',
-  './js/outbox.js?v=63',
-  './js/media-crypto.js?v=63',
-  './js/media-sync.js?v=63',
-  './js/qr.js?v=63',
-  './js/voice.js?v=63',
-  './js/compression.js?v=63',
-  './js/stickers.js?v=63',
-  './js/features.js?v=63',
-  './js/webrtc.js?v=63',
-  './js/e2ee.js?v=63',
-  './js/emoji.js?v=63',
-  './js/media.js?v=63',
-  './js/native.js?v=63',
-  './js/utils.js?v=63',
-  './js/state.js?v=63',
-  './js/api.js?v=63',
-  './js/realtime.js?v=63',
-  './js/viewOnce.js?v=63',
-  './js/pet-sprites.js?v=63',
-  './js/ui/chat.js?v=63',
-  './js/ui/pet.js?v=63',
-  './js/ui/modals.js?v=63',
-  './js/main.js?v=63',
+  './js/vendor/supabase.min.js?v=64',
+  './js/config.js?v=64',
+  './js/idb.js?v=64',
+  './js/outbox.js?v=64',
+  './js/media-crypto.js?v=64',
+  './js/media-sync.js?v=64',
+  './js/qr.js?v=64',
+  './js/voice.js?v=64',
+  './js/compression.js?v=64',
+  './js/stickers.js?v=64',
+  './js/features.js?v=64',
+  './js/webrtc.js?v=64',
+  './js/e2ee.js?v=64',
+  './js/emoji.js?v=64',
+  './js/media.js?v=64',
+  './js/native.js?v=64',
+  './js/utils.js?v=64',
+  './js/state.js?v=64',
+  './js/api.js?v=64',
+  './js/realtime.js?v=64',
+  './js/viewOnce.js?v=64',
+  './js/pet-sprites.js?v=64',
+  './js/ui/chat.js?v=64',
+  './js/ui/pet.js?v=64',
+  './js/ui/modals.js?v=64',
+  './js/main.js?v=64',
 ];
 
 self.addEventListener('install', (event) => {
@@ -65,10 +65,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/version.json')) return;
+  if (/\.html$/i.test(url.pathname) && !url.pathname.endsWith('/index.html')) return;
 
   if (
-    event.request.mode === 'navigate'
-    || url.pathname.endsWith('/')
+    url.pathname === '/'
+    || url.pathname.endsWith('/whisper-aero')
+    || url.pathname.endsWith('/whisper-aero/')
     || url.pathname.endsWith('/index.html')
   ) {
     event.respondWith((async () => {

@@ -1,31 +1,31 @@
-import { config, supabase } from './config.js?v=63';
-import { getDeviceId } from './idb.js?v=63';
+import { config, supabase } from './config.js?v=64';
+import { getDeviceId } from './idb.js?v=64';
 import {
   decryptAttachmentBytes,
   embedFileKeyTag,
   encryptAttachmentBytes,
   extractFileKeyTag,
-} from './media-crypto.js?v=63';
+} from './media-crypto.js?v=64';
 import {
   requestPeerMediaSync,
   resolveLocalMediaBlob,
   saveLocalMediaAndAck,
-} from './media-sync.js?v=63';
+} from './media-sync.js?v=64';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=63';
+} from './e2ee.js?v=64';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=63';
-import { downloadNativeFile } from './native.js?v=63';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=63';
+} from './state.js?v=64';
+import { downloadNativeFile } from './native.js?v=64';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=64';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -145,6 +145,53 @@ export function recordStreakActivity(chat, senderId, createdAt, myUserId) {
     convId: chat.id,
     restoresUsed: typeof chat.restoresUsedThisMonth === 'number' ? chat.restoresUsedThisMonth : null,
   });
+}
+
+export async function syncLegacyStreakRestores(convId, gapDays, nowDate = new Date()) {
+  if (!isUuid(convId) || !supabase) return null;
+  const days = Array.isArray(gapDays) ? gapDays.filter(Boolean).slice(0, 3) : [];
+  if (!days.length) return null;
+  const d = nowDate instanceof Date ? nowDate : new Date(nowDate);
+  const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  try {
+    const { data, error } = await supabase.rpc('sync_legacy_streak_restores', {
+      conv_id: convId,
+      gap_days_in: days,
+      month_key_in: monthKey,
+    });
+    if (error) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadUserThemesFromServer(userId) {
+  if (!userId || !supabase) return [];
+  const { data, error } = await supabase
+    .from('user_chat_themes')
+    .select('scope_key,theme_json,updated_at')
+    .eq('user_id', userId);
+  if (error) return [];
+  return Array.isArray(data) ? data : [];
+}
+
+export async function saveUserThemeToServer(userId, scopeKey, themeJson) {
+  if (!userId || !scopeKey || !supabase) return false;
+  try {
+    const { error } = await supabase.from('user_chat_themes').upsert(
+      {
+        user_id: userId,
+        scope_key: String(scopeKey).slice(0, 80),
+        theme_json: themeJson ?? {},
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,scope_key' },
+    );
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 export async function restoreConversationStreak(convId, gapDays, nowDate = new Date()) {
@@ -515,6 +562,16 @@ export async function loadInboxSummary(userId) {
         const map = streakMaskByConv.get(sr.conversation_id) || {};
         map[sr.day_key] = (Number(map[sr.day_key]) || 0) | Number(sr.mask || 1);
         streakMaskByConv.set(sr.conversation_id, map);
+      }
+      // Promote any legacy local-only restored days to server-side conversation_streak_restores
+      for (const convId of conversationIds) {
+        const localRec = getStreakRestoreRecord(convId);
+        if (!localRec?.restoredDays?.length) continue;
+        const map = streakMaskByConv.get(convId) || {};
+        const missing = localRec.restoredDays.filter((dk) => ((Number(map[dk]) || 0) & 4) === 0);
+        if (missing.length) {
+          void syncLegacyStreakRestores(convId, missing, now);
+        }
       }
     } else {
       const { data: fallbackRows } = await supabase

@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=63';
-import { supabase } from '../config.js?v=63';
+import * as api from '../api.js?v=64';
+import { supabase } from '../config.js?v=64';
 import {
   PET_ACCESSORIES,
   PET_BACKDROPS,
@@ -9,9 +9,9 @@ import {
   isPetCosmeticUnlocked,
   loadPetCatalog,
   renderPetSpriteHtml,
-} from '../pet-sprites.js?v=63';
-import { state } from '../state.js?v=63';
-import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=63';
+} from '../pet-sprites.js?v=64';
+import { state } from '../state.js?v=64';
+import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=64';
 
 const PET_HAPTICS_KEY = 'whisper-pet-haptics';
 const PET_TABS = [
