@@ -198,16 +198,16 @@
       }
     },
     {
-      "id": "beeg_cat",
+      "id": "beeg_car",
       "placeholderGrid": "beeg_cat",
-      "name": "Beeg Cat",
+      "name": "Beeg Car",
       "tagline": "This car is beeg",
       "sprite": {
         "mode": "frames",
         "frameWidth": 160,
         "frameHeight": 160,
         "scale": 2,
-        "sheetUrl": "./assets/pets/beeg_cat/sheet.png",
+        "sheetUrl": "./assets/pets/beeg_car/sheet.png",
         "animations": {
           "idle": {
             "row": 0,
@@ -236,11 +236,11 @@
           }
         },
         "actionUrls": {
-          "eat": "./assets/pets/beeg_cat/eat.png",
-          "sleep": "./assets/pets/beeg_cat/sleep.png",
-          "happy": "./assets/pets/beeg_cat/happy.png",
-          "idle": "./assets/pets/beeg_cat/idle.png",
-          "shower": "./assets/pets/beeg_cat/shower.png"
+          "eat": "./assets/pets/beeg_car/eat.png",
+          "sleep": "./assets/pets/beeg_car/sleep.png",
+          "happy": "./assets/pets/beeg_car/happy.png",
+          "idle": "./assets/pets/beeg_car/idle.png",
+          "shower": "./assets/pets/beeg_car/shower.png"
         },
         "skins": {
           "classic": {
@@ -276,7 +276,7 @@
               }
             },
             "actionUrls": {
-              "idle": "./assets/pets/beeg_cat/skins/classic/idle.png"
+              "idle": "./assets/pets/beeg_car/skins/classic/idle.png"
             }
           },
           "sakura": {
