@@ -26,7 +26,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir _site
-          cp -R index.html fonts.css fonts styles.css auth.css overrides.css themes.css css app.js app-config.js icon.svg icon-180.png icon-192.png icon-512.png og-image.png manifest.webmanifest sw.js version.json web-manifest.json robots.txt sitemap.xml js assets _site/
+          cp -R index.html pet-studio-9x4k.html fonts.css fonts styles.css auth.css overrides.css themes.css css app.js app-config.js icon.svg icon-180.png icon-192.png icon-512.png og-image.png manifest.webmanifest sw.js version.json web-manifest.json robots.txt sitemap.xml js assets _site/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

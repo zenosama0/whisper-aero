@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.62",
+  "version": "2026.11.27.63",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.61",
   "requiresApk": false,
-  "notes": "Fixes Share current theme in chat (object payload + CSP-safe wallpaper sharing/applying) and persists themes in IndexedDB."
+  "notes": "Adds data-driven pet sprite catalog with per-skin spritesheet/frame overrides and custom sanctuary backdrop support."
 }

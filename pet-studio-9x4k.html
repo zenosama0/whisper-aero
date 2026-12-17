@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>Whisper Pet Studio</title>
+  <link rel="stylesheet" href="fonts.css?v=63">
+  <link rel="stylesheet" href="css/pet-studio.css?v=63">
+</head>
+<body>
+  <div id="auth-gate" class="gate-backdrop">
+    <form id="auth-form" class="gate-card" autocomplete="off">
+      <div class="gate-badge">ADMIN WORKBENCH</div>
+      <h1>Whisper Pet Studio</h1>
+      <p class="muted">Enter studio passcode to manage pet sprites, skins, actions, and sanctuary backdrops.</p>
+      <label class="field-label" for="passcode-input">Passcode</label>
+      <input id="passcode-input" type="password" placeholder="Enter passcode" required autofocus>
+      <div id="auth-error" class="gate-error hidden"></div>
+      <button type="submit" class="btn primary full">Unlock studio</button>
+    </form>
+  </div>
+
+  <div id="studio-app" class="studio-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-dot"></span>
+        <strong>Pet Studio</strong>
+        <nav class="tab-group" aria-label="Workspace mode">
+          <button type="button" class="tab-btn active" data-main-tab="pets">Pets &amp; Sprites</button>
+          <button type="button" class="tab-btn" data-main-tab="backdrops">Backdrops</button>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div id="repo-status-pill" class="repo-pill disconnected">
+          <span class="repo-dot"></span>
+          <span id="repo-status-text">No repo folder</span>
+        </div>
+        <button type="button" id="repo-reconnect-btn" class="btn secondary hidden">Reconnect folder</button>
+        <button type="button" id="repo-pick-btn" class="btn secondary">Choose repo folder</button>
+        <button type="button" id="save-repo-btn" class="btn accent">Save to Repo</button>
+        <button type="button" id="change-pass-btn" class="btn ghost" title="Change passcode">Passcode</button>
+        <button type="button" id="lock-btn" class="btn ghost">Lock</button>
+      </div>
+    </header>
+
+    <main id="view-pets" class="workbench">
+      <aside class="rail">
+        <div class="rail-head">
+          <span>Pets</span>
+          <button type="button" id="add-pet-btn" class="btn small primary">+ New pet</button>
+        </div>
+        <div id="pet-list" class="item-list"></div>
+      </aside>
+
+      <section class="stage-pane">
+        <div class="stage-toolbar">
+          <div class="stage-title-group">
+            <strong id="stage-pet-title">Ember Sprite</strong>
+            <span id="stage-dim-readout" class="mono muted">64×64</span>
+          </div>
+          <div class="stage-controls">
+            <label class="inline-ctrl">
+              <span>Skin</span>
+              <select id="preview-skin-select"></select>
+            </label>
+            <label class="inline-ctrl">
+              <span>Action</span>
+              <select id="preview-action-select"></select>
+            </label>
+            <label class="inline-ctrl">
+              <span>Backdrop</span>
+              <select id="preview-backdrop-select"></select>
+            </label>
+            <button type="button" id="anim-play-btn" class="btn small secondary">Pause</button>
+            <button type="button" id="anim-prev-btn" class="btn small secondary" title="Previous frame">&lt;</button>
+            <button type="button" id="anim-next-btn" class="btn small secondary" title="Next frame">&gt;</button>
+            <span id="anim-frame-readout" class="mono muted">F1</span>
+          </div>
+        </div>
+
+        <div id="live-backdrop-box" class="live-stage-box checkerboard">
+          <canvas id="preview-canvas" width="256" height="256"></canvas>
+        </div>
+
+        <div class="sheet-panel">
+          <div class="sheet-head">
+            <div>
+              <strong>Spritesheet &amp; Divider</strong>
+              <span id="sheet-meta-readout" class="mono muted">No sheet loaded</span>
+            </div>
+            <div class="sheet-actions">
+              <label class="btn small secondary file-btn">
+                Upload sheet
+                <input type="file" id="sheet-file-input" accept="image/png,image/webp,image/gif,image/*" hidden>
+              </label>
+              <button type="button" id="slice-row-btn" class="btn small secondary">Slice active row PNG</button>
+              <button type="button" id="slice-all-btn" class="btn small secondary">Slice all actions</button>
+            </div>
+          </div>
+
+          <div class="slicer-bar">
+            <label class="num-field">
+              <span>Frame W</span>
+              <input type="number" id="in-fw" min="8" max="1024" value="64">
+            </label>
+            <label class="num-field">
+              <span>Frame H</span>
+              <input type="number" id="in-fh" min="8" max="1024" value="64">
+            </label>
+            <label class="num-field">
+              <span>Divide Cols</span>
+              <input type="number" id="in-cols" min="1" max="64" value="4">
+            </label>
+            <label class="num-field">
+              <span>Divide Rows</span>
+              <input type="number" id="in-rows" min="1" max="64" value="5">
+            </label>
+            <label class="num-field">
+              <span>Offset X</span>
+              <input type="number" id="in-ox" min="0" max="512" value="0">
+            </label>
+            <label class="num-field">
+              <span>Offset Y</span>
+              <input type="number" id="in-oy" min="0" max="512" value="0">
+            </label>
+            <label class="num-field">
+              <span>Gap X</span>
+              <input type="number" id="in-gx" min="0" max="256" value="0">
+            </label>
+            <label class="num-field">
+              <span>Gap Y</span>
+              <input type="number" id="in-gy" min="0" max="256" value="0">
+            </label>
+          </div>
+
+          <div id="sheet-dropzone" class="sheet-canvas-wrap checkerboard">
+            <canvas id="sheet-canvas"></canvas>
+            <div id="sheet-empty-hint" class="sheet-empty-hint">Drop a spritesheet PNG/WebP here or click Upload sheet</div>
+          </div>
+          <p class="hint-line">Tip: Click any row on the spritesheet grid above to assign it to the currently selected action.</p>
+        </div>
+      </section>
+
+      <aside class="inspector">
+        <div class="insp-section">
+          <h3>Pet Identity</h3>
+          <label class="field-label">Pet ID <small class="muted">(folder name)</small>
+            <input type="text" id="pet-id-input" placeholder="ember_sprite">
+          </label>
+          <label class="field-label">Display Name
+            <input type="text" id="pet-name-input" placeholder="Ember Sprite">
+          </label>
+          <label class="field-label">Tagline
+            <input type="text" id="pet-tagline-input" placeholder="Cozy hearth flame">
+          </label>
+          <label class="field-label">Render Mode
+            <select id="pet-mode-select">
+              <option value="placeholder">Built-in Pixel Placeholder</option>
+              <option value="spritesheet">Spritesheet (Grid)</option>
+              <option value="frames">Per-Action PNG Files</option>
+            </select>
+          </label>
+          <div class="insp-row-actions">
+            <button type="button" id="delete-pet-btn" class="btn small danger">Delete pet</button>
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <div class="section-head">
+            <h3>Skins &amp; Variants</h3>
+            <button type="button" id="add-skin-btn" class="btn small secondary">+ Skin</button>
+          </div>
+          <div id="skin-pills" class="pill-wrap"></div>
+          <div id="skin-upload-box" class="skin-upload-box">
+            <span id="skin-target-label" class="muted">Editing: Base pet</span>
+            <label class="btn small secondary file-btn">
+              Upload skin sheet
+              <input type="file" id="skin-sheet-input" accept="image/png,image/webp,image/gif,image/*" hidden>
+            </label>
+            <button type="button" id="clear-skin-btn" class="btn small ghost hidden">Reset skin</button>
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <div class="section-head">
+            <h3>Actions</h3>
+            <button type="button" id="add-action-btn" class="btn small secondary">+ Action</button>
+          </div>
+          <div id="actions-list" class="actions-list"></div>
+        </div>
+      </aside>
+    </main>
+
+    <main id="view-backdrops" class="workbench backdrops-layout hidden">
+      <aside class="rail">
+        <div class="rail-head">
+          <span>Backdrops</span>
+          <button type="button" id="add-backdrop-btn" class="btn small primary">+ New backdrop</button>
+        </div>
+        <div id="backdrop-list" class="item-list"></div>
+      </aside>
+
+      <section class="stage-pane">
+        <div class="stage-toolbar">
+          <strong id="bd-stage-title">Warm Hearth</strong>
+          <span class="muted mono" id="bd-path-readout">CSS gradient</span>
+        </div>
+        <div id="bd-preview-stage" class="backdrop-preview-stage">
+          <div class="bd-preview-pet-mock" id="bd-preview-pet"></div>
+        </div>
+      </section>
+
+      <aside class="inspector">
+        <div class="insp-section">
+          <h3>Backdrop Properties</h3>
+          <label class="field-label">Backdrop ID
+            <input type="text" id="bd-id-input" placeholder="hearth">
+          </label>
+          <label class="field-label">Label
+            <input type="text" id="bd-label-input" placeholder="Warm Hearth">
+          </label>
+          <div class="two-col">
+            <label class="field-label">Min Streak (days)
+              <input type="number" id="bd-streak-input" min="0" max="365" value="5">
+            </label>
+            <label class="field-label">Min Care XP
+              <input type="number" id="bd-xp-input" min="0" max="99999" value="0">
+            </label>
+          </div>
+          <label class="field-label">Gradient Fallback CSS
+            <input type="text" id="bd-preview-input" placeholder="linear-gradient(160deg, #3b1f16, #7c3b20)">
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="bd-pixelated-input" checked>
+            <span>Crisp pixel-art scaling (image-rendering: pixelated)</span>
+          </label>
+          <div class="insp-row-actions">
+            <label class="btn small secondary file-btn">
+              Upload background image
+              <input type="file" id="bd-file-input" accept="image/png,image/webp,image/jpeg,image/gif,image/*" hidden>
+            </label>
+            <button type="button" id="bd-clear-img-btn" class="btn small ghost">Clear image</button>
+          </div>
+          <div class="insp-row-actions" style="margin-top:12px">
+            <button type="button" id="delete-backdrop-btn" class="btn small danger">Delete backdrop</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <div id="toast-bar" class="toast-bar hidden"></div>
+  </div>
+
+  <dialog id="pass-dialog" class="modal-dialog">
+    <form method="dialog" id="pass-form" class="gate-card">
+      <h2>Change Studio Passcode</h2>
+      <label class="field-label">New passcode (min 6 chars)
+        <input type="password" id="new-pass-input" minlength="6" required>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="pass-cancel-btn" class="btn secondary">Cancel</button>
+        <button type="submit" class="btn primary">Save passcode</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/pet-studio.js?v=63"></script>
+</body>
+</html>

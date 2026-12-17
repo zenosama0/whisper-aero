@@ -1,6 +1,6 @@
-import { supabase } from './config.js?v=62';
-import { exportKeyringForDeviceLink, importKeyringFromDeviceLink } from './e2ee.js?v=62';
-import { $, esc, showToast } from './utils.js?v=62';
+import { supabase } from './config.js?v=63';
+import { exportKeyringForDeviceLink, importKeyringFromDeviceLink } from './e2ee.js?v=63';
+import { $, esc, showToast } from './utils.js?v=63';
 
 // Minimal ISO/IEC 18004 Byte-mode QR Code encoder (Versions 1..6, EC Level L)
 const QR_CAP_L = [

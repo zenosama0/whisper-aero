@@ -1,5 +1,5 @@
-import * as api from '../api.js?v=62';
-import { supabase } from '../config.js?v=62';
+import * as api from '../api.js?v=63';
+import { supabase } from '../config.js?v=63';
 import {
   PET_ACCESSORIES,
   PET_BACKDROPS,
@@ -7,10 +7,11 @@ import {
   PET_VARIANTS,
   getPetTypeDef,
   isPetCosmeticUnlocked,
+  loadPetCatalog,
   renderPetSpriteHtml,
-} from '../pet-sprites.js?v=62';
-import { state } from '../state.js?v=62';
-import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=62';
+} from '../pet-sprites.js?v=63';
+import { state } from '../state.js?v=63';
+import { $, closeModal, esc, haptic, openModal, showToast } from '../utils.js?v=63';
 
 const PET_HAPTICS_KEY = 'whisper-pet-haptics';
 const PET_TABS = [
@@ -121,7 +122,19 @@ export function openStreakPetPage(chat, { onBack } = {}) {
     const mood = getMoodLabel(pet, stats);
     const syncText = partnerCount > 0 ? 'Partner is here' : 'Synced live';
 
+    const backdropDef = PET_BACKDROPS.find((b) => b.id === (pet.backdrop || 'hearth')) || PET_BACKDROPS[0];
     stageEl.className = `pet-stage-half backdrop-${esc(pet.backdrop || 'hearth')}${pet.is_sleeping ? ' is-sleeping' : ''}`;
+    if (backdropDef?.imageUrl) {
+      stageEl.style.backgroundImage = `url("${backdropDef.imageUrl}")`;
+      stageEl.style.backgroundSize = 'cover';
+      stageEl.style.backgroundPosition = 'center';
+      stageEl.style.imageRendering = backdropDef.pixelated !== false ? 'pixelated' : 'auto';
+    } else {
+      stageEl.style.backgroundImage = '';
+      stageEl.style.backgroundSize = '';
+      stageEl.style.backgroundPosition = '';
+      stageEl.style.imageRendering = '';
+    }
     stageEl.innerHTML = `
       <div class="pet-stage-hud">
         <span class="pet-hud-pill">${esc(displayName)} · Stage ${stageNum}</span>
@@ -544,6 +557,12 @@ export function openStreakPetPage(chat, { onBack } = {}) {
   renderStage();
   renderTabs();
   renderTabBody();
+  void loadPetCatalog().then((cat) => {
+    if (cat && $('#pet-stage-half')) {
+      renderStage();
+      renderTabBody();
+    }
+  });
 
   const modalEl = $('#modal');
   modalEl?.addEventListener('close', cleanup, { once: true });

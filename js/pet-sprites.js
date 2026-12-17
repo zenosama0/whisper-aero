@@ -168,6 +168,27 @@ export const PET_TYPES = [
   },
 ];
 
+export async function loadPetCatalog({ force = false } = {}) {
+  if (typeof fetch !== 'function') return null;
+  try {
+    const resp = await fetch(`./assets/pets/catalog.json${force ? `?t=${Date.now()}` : ''}`);
+    if (!resp.ok) return null;
+    const cat = await resp.json();
+    if (Array.isArray(cat?.variants) && cat.variants.length) {
+      PET_VARIANTS.splice(0, PET_VARIANTS.length, ...cat.variants);
+    }
+    if (Array.isArray(cat?.backdrops) && cat.backdrops.length) {
+      PET_BACKDROPS.splice(0, PET_BACKDROPS.length, ...cat.backdrops);
+    }
+    if (Array.isArray(cat?.types) && cat.types.length) {
+      PET_TYPES.splice(0, PET_TYPES.length, ...cat.types);
+    }
+    return cat;
+  } catch {
+    return null;
+  }
+}
+
 export function getPetTypeDef(id) {
   return PET_TYPES.find((p) => p.id === id) || PET_TYPES[0];
 }
@@ -315,21 +336,26 @@ export function renderPetSpriteHtml({
   const def = getPetTypeDef(petType);
   const variant = getPetVariantDef(colorVariant);
   const sp = def.sprite || { mode: 'placeholder' };
-  const safeAction = ['idle', 'eat', 'shower', 'sleep', 'happy'].includes(action) ? action : 'idle';
+  const skinOverride = sp.skins?.[colorVariant] || null;
+  const activeMode = skinOverride?.mode || sp.mode || 'placeholder';
+  const safeAction = String(action || 'idle');
 
-  if (sp.mode === 'spritesheet' && sp.sheetUrl) {
-    const anim = sp.animations?.[safeAction] || sp.animations?.idle || { row: 0, frames: 4, fps: 5 };
-    const fw = Number(sp.frameWidth || 64);
-    const fh = Number(sp.frameHeight || 64);
+  const sheetUrl = skinOverride?.sheetUrl || sp.sheetUrl;
+  const animMap = skinOverride?.animations || sp.animations;
+  if (activeMode === 'spritesheet' && sheetUrl) {
+    const anim = animMap?.[safeAction] || animMap?.idle || { row: 0, frames: 4, fps: 5 };
+    const fw = Number(skinOverride?.frameWidth || sp.frameWidth || 64);
+    const fh = Number(skinOverride?.frameHeight || sp.frameHeight || 64);
     const scale = Math.max(1, Math.round((Number(size) || 112) / fw));
     const dur = (Number(anim.frames || 4) / Math.max(1, Number(anim.fps || 5))).toFixed(2);
     const totalW = fw * Number(anim.frames || 4) * scale;
     const rowY = -(Number(anim.row || 0) * fh * scale);
-    return `<div class="pet-pixel-sheet pet-anim-${safeAction}" style="width:${fw * scale}px;height:${fh * scale}px;background-image:url('${sp.sheetUrl}');background-position:0 ${rowY}px;background-size:${totalW}px auto;--pet-sheet-end:-${totalW}px;--pet-sheet-steps:${Number(anim.frames || 4)};--pet-sheet-dur:${dur}s" aria-hidden="true"></div>`;
+    return `<div class="pet-pixel-sheet pet-anim-${safeAction}" style="width:${fw * scale}px;height:${fh * scale}px;background-image:url('${sheetUrl}');background-position:0 ${rowY}px;background-size:${totalW}px auto;--pet-sheet-end:-${totalW}px;--pet-sheet-steps:${Number(anim.frames || 4)};--pet-sheet-dur:${dur}s" aria-hidden="true"></div>`;
   }
 
-  if (sp.mode === 'frames' && sp.actionUrls) {
-    const src = sp.actionUrls[safeAction] || sp.actionUrls.idle || '';
+  const actionUrls = skinOverride?.actionUrls || sp.actionUrls;
+  if (activeMode === 'frames' && actionUrls) {
+    const src = actionUrls[safeAction] || actionUrls.idle || '';
     if (src) {
       return `<img class="pet-pixel-frame pet-anim-${safeAction}" src="${src}" alt="${def.name}" style="width:${Number(size)}px;height:${Number(size)}px" decoding="async">`;
     }

@@ -33,6 +33,7 @@ function walkDir(dirAbs, baseRel) {
   const out = [];
   for (const ent of entries) {
     if (ent.name.startsWith('.')) continue;
+    if (ent.name === 'pet-studio.js' || ent.name === 'pet-studio.css') continue;
     const abs = path.join(dirAbs, ent.name);
     const rel = `${baseRel}/${ent.name}`;
     if (ent.isDirectory()) {
