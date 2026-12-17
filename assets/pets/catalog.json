@@ -199,6 +199,7 @@
     },
     {
       "id": "beeg_cat",
+      "placeholderGrid": "moss_cat",
       "name": "Beeg Cat",
       "tagline": "This car is beeg",
       "sprite": {

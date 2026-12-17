@@ -1,5 +1,5 @@
 // Unlisted admin workbench for Whisper pet sprites, skins, actions, and backdrops.
-import { renderPetSpriteHtml } from './pet-sprites.js?v=67';
+import { renderPetSpriteHtml } from './pet-sprites.js?v=68';
 
 const DEFAULT_PASS_HASH = '8d48416a50e96572e55e2350c28f5eb9d12382fa4a39dd00d77575a4c9a1875b';
 const PASS_STORAGE_KEY = 'whisper-pet-studio-pass-hash-v1';
@@ -268,6 +268,7 @@ function migrateMapPrefix(map, oldPrefix, newPrefix) {
 
 function rewritePetPaths(pet, oldId, newId) {
   if (!pet || !oldId || !newId || oldId === newId) return;
+  if (!pet.placeholderGrid) pet.placeholderGrid = oldId;
   const swapUrl = (u) => (typeof u === 'string'
     ? u.replace(new RegExp(`(^|\\./)assets/pets/${oldId}/`), `$1assets/pets/${newId}/`)
     : u);
@@ -669,7 +670,8 @@ async function appendActionFrameFiles(fileList) {
 async function loadActionFramesForCurrent() {
   const pet = getCurrentPet();
   const sp = getActiveSpriteConfig(pet);
-  if (!pet || !sp) {
+  const effectiveMode = selectedSkinId === 'base' ? (pet?.sprite?.mode || 'placeholder') : (sp?.mode || 'spritesheet');
+  if (!pet || !sp || effectiveMode !== 'frames') {
     actionStripImg = null;
     renderActionFramesStrip();
     syncPlaceholderPreviewHost();

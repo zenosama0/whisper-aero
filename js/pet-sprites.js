@@ -290,6 +290,7 @@ const PIXEL_GRIDS = {
     '................',
   ],
 };
+PIXEL_GRIDS.beeg_cat = PIXEL_GRIDS.moss_cat;
 
 function renderAccessoryPixels(acc) {
   if (acc === 'crown') {
@@ -371,7 +372,7 @@ export function renderPetSpriteHtml({
     }
   }
 
-  const grid = PIXEL_GRIDS[def.id] || PIXEL_GRIDS.ember_sprite;
+  const grid = PIXEL_GRIDS[def.placeholderGrid || def.id] || PIXEL_GRIDS[def.id] || PIXEL_GRIDS.ember_sprite;
   const palette = {
     C: variant.primary,
     S: variant.secondary,

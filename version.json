@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.67",
+  "version": "2026.11.27.68",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.61",
   "requiresApk": false,
-  "notes": "Pet Studio now auto-renames pet and backdrop folders on ID change, adds per-action frame-by-frame PNG importing with live strip stitching, and animates multi-frame action strips in Whisper chat."
+  "notes": "Preserve built-in placeholder pixel art when renaming pet IDs (fixing beeg_cat) and avoid preloading missing PNGs in placeholder mode."
 }

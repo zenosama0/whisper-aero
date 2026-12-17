@@ -1,6 +1,6 @@
 {
-  "version": "2026.11.27.67",
-  "generatedAt": "2026-12-17T21:44:19.840Z",
+  "version": "2026.11.27.68",
+  "generatedAt": "2026-12-17T21:49:35.641Z",
   "files": {
     "app-config.js": {
       "sha256": "24df078aa4c94f3f241f63bd89ff196af64446b3ba388a9ce08125aad4437e75",
@@ -11,8 +11,8 @@
       "size": 28
     },
     "assets/pets/catalog.json": {
-      "sha256": "07c4f6c883940965a3a26f5ff0f09309a8b3fd5654a3ee6f15613fe931b74d03",
-      "size": 9382
+      "sha256": "4a316a2624975be558c3f17015cba9239e6199a1102743971976ee2048c81220",
+      "size": 9419
     },
     "assets/pets/README.md": {
       "sha256": "e707b80d7275b5e99567df8b21c7392272e8c206ea62232851dfca22a669c233",
@@ -87,7 +87,7 @@
       "size": 823
     },
     "index.html": {
-      "sha256": "f9d2ae1ff4b5f99138210378b17040639a2d549b3328be42eb7f042ad98c0277",
+      "sha256": "215de3b6a5a404e02bb4deb033afdf6e7d410c8881e51425a62f4dff2acaf275",
       "size": 40623
     },
     "js/api.js": {
@@ -143,8 +143,8 @@
       "size": 2948
     },
     "js/pet-sprites.js": {
-      "sha256": "5e915af09684c75c02d5ed2bd2789120186c182022d2fcc484bf2a924999c433",
-      "size": 15065
+      "sha256": "2827eb61764e40c620ba3698b673ca47128ac0409add515a951ca5e045737ce5",
+      "size": 15156
     },
     "js/qr.js": {
       "sha256": "6150ef62e1c3f8f7d43277e72d9e7d39090bebf3c95e0c999a5769f01064aa5c",
@@ -215,7 +215,7 @@
       "size": 16749
     },
     "sw.js": {
-      "sha256": "827758158933dfd2a2ac0a80598f2af1d3a4b73e87a034eb07036c5dd75cdcb5",
+      "sha256": "90f7a620bdcdd2892a8abde8d7375aa4cb90c71cd7d958ed8289e4929791f52f",
       "size": 6138
     },
     "themes.css": {
@@ -223,8 +223,8 @@
       "size": 69132
     },
     "version.json": {
-      "sha256": "81b189ba96e40d0f2c04ac5e3b13edb994f82b1f0a5f307ade205f0f6aad3f35",
-      "size": 338
+      "sha256": "8eab47538b0d8d7699112e1f1d6eeb7bf93625098051bcf1c35fb8fc7c997add",
+      "size": 278
     }
   }
 }
