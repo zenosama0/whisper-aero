@@ -222,6 +222,8 @@ object SessionStore {
         targetUserId: String,
         pingId: String,
         mode: String,
+        status: String = "started",
+        durationSec: Int = 5,
     ) {
         if (conversationId.isBlank() || targetUserId.isBlank() || pingId.isBlank()) return
         val session = refreshAccessTokenIfNeeded(context, client) ?: return
@@ -232,6 +234,8 @@ object SessionStore {
                 .put("targetUserId", targetUserId)
                 .put("pingId", pingId)
                 .put("mode", mode)
+                .put("status", status)
+                .put("durationSec", durationSec)
                 .toString()
             val req = Request.Builder()
                 .url("${session.supabaseUrl}/functions/v1/push")

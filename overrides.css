@@ -4959,3 +4959,52 @@ body.flag-compact .message-bubble {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Notify now duration picker */
+.notify-now-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.notify-now-sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-muted, #9aa4a1);
+}
+
+.notify-now-durations {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.notify-dur-btn {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  color: var(--ink, inherit);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.notify-dur-btn:active {
+  transform: scale(0.96);
+}
+
+.notify-dur-btn.active {
+  background: var(--accent, #2ba884);
+  border-color: var(--accent, #2ba884);
+  color: #fff;
+}
+
+.notify-dur-btn:focus-visible {
+  outline: 2px solid var(--accent, #2ba884);
+  outline-offset: 2px;
+}

@@ -411,6 +411,8 @@ Deno.serve(async (request) => {
     const conversationId = String(body.conversationId || "");
     const pingId = stripControlChars(body.pingId || "", 64).trim();
     const fallbackTitle = stripControlChars(body.title || "Whisper", 80) || "Whisper";
+    const rawDuration = Number(body.durationSec || 5);
+    const durationSec = [5, 10, 30, 60].includes(rawDuration) ? rawDuration : 5;
     if (!UUID_RE.test(conversationId) || !pingId) {
       return reply(request, { error: "Valid conversationId and pingId required." }, 400);
     }
@@ -456,6 +458,7 @@ Deno.serve(async (request) => {
               senderId: user.id,
               senderName: senderDisplay,
               pingId,
+              durationSec: String(durationSec),
               sentAt: String(Date.now()),
             });
             if (res.ok) {
@@ -480,6 +483,10 @@ Deno.serve(async (request) => {
     const pingId = stripControlChars(body.pingId || "", 64).trim();
     const rawMode = String(body.mode || "sound");
     const mode = rawMode === "vibrate" || rawMode === "silent" ? rawMode : "sound";
+    const rawStatus = String(body.status || "started");
+    const status = rawStatus === "ended" || rawStatus === "dismissed" ? rawStatus : "started";
+    const parsedDur = Math.round(Number(body.durationSec || 5));
+    const durationSec = Math.max(5, Math.min(60, Number.isFinite(parsedDur) ? parsedDur : 5));
     if (!UUID_RE.test(conversationId) || !UUID_RE.test(targetUserId) || !pingId) {
       return reply(request, { error: "Valid conversationId, targetUserId, and pingId required." }, 400);
     }
@@ -518,6 +525,8 @@ Deno.serve(async (request) => {
             receiverId: user.id,
             receiverName,
             mode,
+            status,
+            durationSec,
           },
         }],
       }),
@@ -541,6 +550,8 @@ Deno.serve(async (request) => {
                 pingId,
                 receiverName,
                 mode,
+                status,
+                durationSec: String(durationSec),
                 sentAt: String(Date.now()),
               });
               if (!res.ok && res.remove) {

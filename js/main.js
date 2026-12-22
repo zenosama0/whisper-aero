@@ -839,20 +839,7 @@ function openChatMoreMenu(anchorEl) {
         showToast(ok ? 'Opening floating chat bubble…' : 'Enable Bubbles for Whisper in Android settings');
         restoreKeyboardIfNeeded();
       } else if (action === 'notify-now') {
-        const pingId = crypto.randomUUID?.() || `ping-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const peerName = getDisplayName(c);
-        showToast(`Sending alert to ${peerName}…`);
-        restoreKeyboardIfNeeded();
-        try {
-          const res = await api.triggerNotifyNow(c.id, pingId, state.user?.name || state.user?.username || 'Whisper');
-          if (res?.error) {
-            showToast(res.error);
-          } else if (Number(res?.sent || 0) === 0) {
-            showToast(`No Android devices found for ${peerName}`);
-          }
-        } catch (err) {
-          showToast(err?.message || 'Could not send alert');
-        }
+        openNotifyNowPicker(c);
       } else if (action === 'mute') {
         const nextMuted = !c.muted;
         c.muted = nextMuted;
@@ -1169,27 +1156,91 @@ async function pushNativeSession(providedSession = null) {
   }
 }
 
-const seenNotifyAckIds = new Set();
+const seenNotifyAckKeys = new Set();
+
+function openNotifyNowPicker(chat) {
+  if (!chat?.id) return;
+  const peerName = getDisplayName(chat);
+  let selectedSec = 5;
+
+  openModal(`
+    <div class="notify-now-sheet">
+      <p class="notify-now-sub">Alert <strong>${esc(peerName)}</strong>'s phone with sound or vibration.</p>
+      <div class="notify-now-durations" role="group" aria-label="Alert duration">
+        ${[5, 10, 30, 60].map((sec) => `
+          <button type="button" class="notify-dur-btn${sec === selectedSec ? ' active' : ''}" data-dur="${sec}" aria-pressed="${sec === selectedSec ? 'true' : 'false'}">${sec}s</button>
+        `).join('')}
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="ghost-btn" id="notify-now-cancel">Cancel</button>
+        <button type="button" class="primary-btn" id="notify-now-send">Send alert</button>
+      </div>
+    </div>
+  `, { title: 'Notify now' });
+
+  const durBtns = [...document.querySelectorAll('.notify-dur-btn')];
+  durBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedSec = Number(btn.dataset.dur || 5);
+      haptic(8);
+      durBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    });
+  });
+
+  $('#notify-now-cancel')?.addEventListener('click', () => {
+    closeModal();
+    restoreKeyboardIfNeeded();
+  });
+
+  $('#notify-now-send')?.addEventListener('click', async () => {
+    const durationSec = selectedSec;
+    closeModal();
+    restoreKeyboardIfNeeded();
+    const pingId = crypto.randomUUID?.() || `ping-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    showToast(`Sending ${durationSec}s alert to ${peerName}…`);
+    try {
+      const res = await api.triggerNotifyNow(chat.id, pingId, state.user?.name || state.user?.username || 'Whisper', durationSec);
+      if (res?.error) {
+        showToast(res.error);
+      } else if (Number(res?.sent || 0) === 0) {
+        showToast(`No Android devices found for ${peerName}`);
+      }
+    } catch (err) {
+      showToast(err?.message || 'Could not send alert');
+    }
+  });
+}
 
 function handleNotifyNowAckRealtime(payload) {
   const pingId = String(payload?.pingId || '');
-  if (pingId) {
-    if (seenNotifyAckIds.has(pingId)) return;
-    seenNotifyAckIds.add(pingId);
-    if (seenNotifyAckIds.size > 50) {
-      const oldest = seenNotifyAckIds.values().next().value;
-      if (oldest) seenNotifyAckIds.delete(oldest);
+  const status = String(payload?.status || 'started');
+  const dedupKey = pingId ? `${pingId}:${status}` : '';
+  if (dedupKey) {
+    if (seenNotifyAckKeys.has(dedupKey)) return;
+    seenNotifyAckKeys.add(dedupKey);
+    if (seenNotifyAckKeys.size > 60) {
+      const oldest = seenNotifyAckKeys.values().next().value;
+      if (oldest) seenNotifyAckKeys.delete(oldest);
     }
   }
   const name = String(payload?.receiverName || 'Contact').trim() || 'Contact';
   const mode = String(payload?.mode || '');
-  const msg = mode === 'sound'
-    ? `${name}'s phone is ringing (5s)`
-    : mode === 'vibrate'
-      ? `${name}'s phone is vibrating (5s)`
-      : mode === 'silent'
-        ? `${name} received alert (silent mode)`
-        : `${name} is being notified now`;
+  const dur = Math.max(5, Math.min(60, Number(payload?.durationSec || 5) || 5));
+  const msg = status === 'dismissed'
+    ? `${name} dismissed your alert`
+    : status === 'ended'
+      ? `Alert on ${name}'s phone ended`
+      : mode === 'sound'
+        ? `${name}'s phone is ringing (${dur}s)`
+        : mode === 'vibrate'
+          ? `${name}'s phone is vibrating (${dur}s)`
+          : mode === 'silent'
+            ? `${name} received alert (silent mode)`
+            : `${name} is being notified now`;
   showToast(msg);
 }
 

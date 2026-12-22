@@ -61,14 +61,44 @@ class WhisperFirebaseMessagingService : FirebaseMessagingService() {
             if (type == "notify_now") {
                 val senderId = data["senderId"] ?: ""
                 val pingId = data["pingId"] ?: ""
-                val mode = NotificationHelper.triggerNotifyNowAlert(
+                val durationSec = (data["durationSec"]?.toIntOrNull() ?: 5).coerceIn(5, 60)
+                var resolvedMode = "sound"
+                resolvedMode = NotificationHelper.triggerNotifyNowAlert(
                     context = this,
                     conversationId = convId,
+                    senderId = senderId,
                     senderName = title,
+                    pingId = pingId,
+                    durationSec = durationSec,
+                    onEnded = { endStatus ->
+                        if (senderId.isNotBlank() && pingId.isNotBlank()) {
+                            Thread {
+                                SessionStore.sendNotifyNowAck(
+                                    applicationContext,
+                                    http,
+                                    convId,
+                                    senderId,
+                                    pingId,
+                                    resolvedMode,
+                                    endStatus,
+                                    durationSec,
+                                )
+                            }.start()
+                        }
+                    },
                 )
                 if (senderId.isNotBlank() && pingId.isNotBlank()) {
                     Thread {
-                        SessionStore.sendNotifyNowAck(this, http, convId, senderId, pingId, mode)
+                        SessionStore.sendNotifyNowAck(
+                            this,
+                            http,
+                            convId,
+                            senderId,
+                            pingId,
+                            resolvedMode,
+                            "started",
+                            durationSec,
+                        )
                     }.start()
                 }
                 return
@@ -78,9 +108,11 @@ class WhisperFirebaseMessagingService : FirebaseMessagingService() {
                 if (!MainActivity.isAppInForeground) {
                     val receiverName = data["receiverName"] ?: title
                     val mode = data["mode"] ?: "sound"
+                    val status = data["status"] ?: "started"
+                    val durationSec = (data["durationSec"]?.toIntOrNull() ?: 5).coerceIn(5, 60)
                     NotificationHelper.showNativeToast(
                         this,
-                        NotificationHelper.formatNotifyNowAckMessage(receiverName, mode),
+                        NotificationHelper.formatNotifyNowAckMessage(receiverName, mode, status, durationSec),
                     )
                 }
                 return

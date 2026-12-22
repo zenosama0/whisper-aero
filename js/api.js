@@ -1472,7 +1472,7 @@ export async function triggerPushNotification({ conversationId = '', targetUserI
   }
 }
 
-export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper') {
+export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper', durationSec = 5) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return { error: 'Sign in required.' };
   const res = await fetch(`${config.supabaseUrl}/functions/v1/push`, {
@@ -1482,7 +1482,7 @@ export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper'
       apikey: config.supabaseAnonKey,
       Authorization: `Bearer ${session.access_token}`,
     },
-    body: JSON.stringify({ action: 'notify_now', conversationId, pingId, title }),
+    body: JSON.stringify({ action: 'notify_now', conversationId, pingId, title, durationSec }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return { error: data.error || 'Could not send alert.' };

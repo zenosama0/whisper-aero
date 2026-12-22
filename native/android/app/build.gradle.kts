@@ -11,8 +11,8 @@ android {
         applicationId = "com.whisperaero.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 69)
-        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.69")
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 70)
+        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.70")
     }
 
     signingConfigs {

@@ -1,6 +1,6 @@
 {
-  "version": "2026.11.27.69",
-  "generatedAt": "2026-12-22T12:24:54.260Z",
+  "version": "2026.11.27.70",
+  "generatedAt": "2026-12-22T12:28:38.581Z",
   "files": {
     "app-config.js": {
       "sha256": "24df078aa4c94f3f241f63bd89ff196af64446b3ba388a9ce08125aad4437e75",
@@ -111,12 +111,12 @@
       "size": 823
     },
     "index.html": {
-      "sha256": "aaf4728a492bb45a55a56f50d89338956a2169d215c2b3a168c440726f509236",
+      "sha256": "27bc90a6cfa89f870cdac6eab846ace5d3446545dccca2d9ace6685b5e6b9d21",
       "size": 40623
     },
     "js/api.js": {
-      "sha256": "8e99ce73b05f1194ebf820b6a600b2ff69462d954f8293c39e56979efb9b5529",
-      "size": 61535
+      "sha256": "c80295c0dc015eb9c4fcda318d2ec5e75b34b63e3c98a33bc8852b8d892c9c41",
+      "size": 61565
     },
     "js/compression.js": {
       "sha256": "fd9bce0fe2dff313a4c3594d528c7a1420fcf72fc96decb8fbc8ac2258449967",
@@ -143,8 +143,8 @@
       "size": 10317
     },
     "js/main.js": {
-      "sha256": "4c02813fc89bcffc7be71bb4680ba833318687a97d3f444718ff89b5a5c0abb9",
-      "size": 155392
+      "sha256": "f4c406f3edfc5ab1e27091966f2268b1ce8b517d24781cbf5dcfbc48072f7e81",
+      "size": 157284
     },
     "js/media-crypto.js": {
       "sha256": "ba88fe3c18813ce5788567f33f1aed51653206c02728b4b54bdadafe4935eb58",
@@ -231,15 +231,15 @@
       "size": 34694
     },
     "overrides.css": {
-      "sha256": "da5f3a0258aeff606da7d50837f52a7d4838beddaf00559ad3f76e5fa705634d",
-      "size": 86424
+      "sha256": "f743bc3d1afeb428f338fd011f7da050e26e2426f2d94229a87d1e329a56d465",
+      "size": 87457
     },
     "styles.css": {
       "sha256": "bd6bf83a0ead9a0539bb133b429d36d8e0d32a7a31aec3be8b6006fd150947dd",
       "size": 16749
     },
     "sw.js": {
-      "sha256": "06563216b34d4d4c44f0459e7b54fe11df8113ec11793674b150ee73d01a4abf",
+      "sha256": "0770c16aecb826384652b6e0c519d269bf2fac8fd688b6bfd0d11ee88d5673bd",
       "size": 6138
     },
     "themes.css": {
@@ -247,8 +247,8 @@
       "size": 69132
     },
     "version.json": {
-      "sha256": "6d045ffc8c857b23680b4f199c637a7e08f2e9e26bb5df2640b8b84f181336e7",
-      "size": 297
+      "sha256": "2dcacf0b74ceb64cdd0a6e6f0d42eda37fd66ba3f64bcf6bc21d338887cd00a9",
+      "size": 306
     }
   }
 }

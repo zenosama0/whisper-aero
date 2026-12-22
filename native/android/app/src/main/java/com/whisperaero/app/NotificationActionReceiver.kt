@@ -22,6 +22,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_MARK_READ = "com.whisperaero.app.ACTION_MARK_READ"
         const val ACTION_REACT_HEART = "com.whisperaero.app.ACTION_REACT_HEART"
         const val ACTION_DISMISS_CALL = "com.whisperaero.app.ACTION_DISMISS_CALL"
+        const val ACTION_DISMISS_NOTIFY_NOW = "com.whisperaero.app.ACTION_DISMISS_NOTIFY_NOW"
 
         private val http = OkHttpClient()
         private val executor = Executors.newSingleThreadExecutor()
@@ -37,6 +38,34 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val convId = intent.getStringExtra(NotificationHelper.EXTRA_CHAT_ID) ?: ""
         if (intent.action == ACTION_DISMISS_CALL) {
             NotificationHelper.clearIncomingCall(context, convId)
+            return
+        }
+        if (intent.action == ACTION_DISMISS_NOTIFY_NOW) {
+            val senderId = intent.getStringExtra(NotificationHelper.EXTRA_SENDER_ID) ?: ""
+            val pingId = intent.getStringExtra(NotificationHelper.EXTRA_PING_ID) ?: ""
+            val mode = intent.getStringExtra(NotificationHelper.EXTRA_ALERT_MODE) ?: "sound"
+            val durationSec = intent.getIntExtra(NotificationHelper.EXTRA_DURATION_SEC, 5)
+            val shouldAck = NotificationHelper.dismissActiveNotifyNowAlert(context, convId, pingId)
+            if (shouldAck && convId.isNotBlank() && senderId.isNotBlank() && pingId.isNotBlank()) {
+                val pendingResult = goAsync()
+                executor.execute {
+                    try {
+                        SessionStore.sendNotifyNowAck(
+                            context,
+                            http,
+                            convId,
+                            senderId,
+                            pingId,
+                            mode,
+                            "dismissed",
+                            durationSec,
+                        )
+                    } catch (_: Exception) {
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
             return
         }
         if (convId.isBlank()) return

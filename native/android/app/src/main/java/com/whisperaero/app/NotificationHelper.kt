@@ -23,6 +23,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -63,6 +64,10 @@ object NotificationHelper {
 
     const val EXTRA_CHAT_ID = "conversationId"
     const val EXTRA_MESSAGE_ID = "messageId"
+    const val EXTRA_SENDER_ID = "senderId"
+    const val EXTRA_PING_ID = "pingId"
+    const val EXTRA_ALERT_MODE = "alertMode"
+    const val EXTRA_DURATION_SEC = "durationSec"
     const val KEY_REPLY_TEXT = "key_reply_text"
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -78,6 +83,16 @@ object NotificationHelper {
     private var notifyNowLoopTask: Runnable? = null
     @Volatile
     private var activeNotifyNowVibrator: Vibrator? = null
+    @Volatile
+    private var activeNotifyNowWakeLock: PowerManager.WakeLock? = null
+    @Volatile
+    private var activeNotifyNowPingId: String = ""
+    @Volatile
+    private var activeNotifyNowConvId: String = ""
+    @Volatile
+    private var activeNotifyNowEnded: Boolean = true
+    @Volatile
+    private var notifyNowEndedCallback: ((String) -> Unit)? = null
 
     private val chatHistory = ConcurrentHashMap<String, MutableList<BufferedMsgLine>>()
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
@@ -794,10 +809,64 @@ object NotificationHelper {
         activeNotifyNowRingtone = null
         runCatching { activeNotifyNowVibrator?.cancel() }
         activeNotifyNowVibrator = null
+        runCatching {
+            if (activeNotifyNowWakeLock?.isHeld == true) activeNotifyNowWakeLock?.release()
+        }
+        activeNotifyNowWakeLock = null
     }
 
-    fun triggerNotifyNowAlert(context: Context, conversationId: String, senderName: String): String {
+    private fun finishNotifyNowAlert(context: Context, conversationId: String, status: String) {
+        val cb: ((String) -> Unit)?
+        synchronized(this) {
+            if (activeNotifyNowEnded) return
+            activeNotifyNowEnded = true
+            cb = notifyNowEndedCallback
+            notifyNowEndedCallback = null
+        }
+        mainHandler.post { stopNotifyNowAlert() }
+        if (conversationId.isNotBlank()) {
+            runCatching {
+                NotificationManagerCompat.from(context.applicationContext)
+                    .cancel(("notify_now_$conversationId").hashCode())
+            }
+        }
+        if (status == "ended") {
+            cb?.invoke("ended")
+        }
+    }
+
+    fun dismissActiveNotifyNowAlert(context: Context, conversationId: String, pingId: String): Boolean {
         val appCtx = context.applicationContext
+        val shouldAck: Boolean
+        synchronized(this) {
+            val matches = pingId.isBlank() || activeNotifyNowPingId.isBlank() || activeNotifyNowPingId == pingId
+            shouldAck = !activeNotifyNowEnded && matches
+            if (matches) {
+                activeNotifyNowEnded = true
+                notifyNowEndedCallback = null
+            }
+        }
+        mainHandler.post { stopNotifyNowAlert() }
+        if (conversationId.isNotBlank()) {
+            runCatching {
+                NotificationManagerCompat.from(appCtx).cancel(("notify_now_$conversationId").hashCode())
+            }
+        }
+        return shouldAck
+    }
+
+    fun triggerNotifyNowAlert(
+        context: Context,
+        conversationId: String,
+        senderId: String,
+        senderName: String,
+        pingId: String,
+        durationSec: Int = 5,
+        onEnded: ((String) -> Unit)? = null,
+    ): String {
+        val appCtx = context.applicationContext
+        val safeDurationSec = durationSec.coerceIn(5, 60)
+        val durationMs = safeDurationSec * 1000L
         val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val ringerMode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
         val mode = when (ringerMode) {
@@ -806,8 +875,22 @@ object NotificationHelper {
             else -> "silent"
         }
 
+        synchronized(this) {
+            activeNotifyNowPingId = pingId
+            activeNotifyNowConvId = conversationId
+            activeNotifyNowEnded = false
+            notifyNowEndedCallback = onEnded
+        }
+
         mainHandler.post {
             stopNotifyNowAlert()
+            val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm != null) {
+                val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whisper:notify_now_alert")
+                wl.setReferenceCounted(false)
+                wl.acquire(durationMs + 5_000L)
+                activeNotifyNowWakeLock = wl
+            }
             when (mode) {
                 "sound" -> {
                     val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -829,7 +912,7 @@ object NotificationHelper {
                         val loopTask = object : Runnable {
                             override fun run() {
                                 if (activeNotifyNowRingtone !== ringtone) return
-                                if (System.currentTimeMillis() - startedAt >= 5000L) return
+                                if (System.currentTimeMillis() - startedAt >= durationMs) return
                                 if (!ringtone.isPlaying) {
                                     runCatching { ringtone.play() }
                                 }
@@ -850,57 +933,84 @@ object NotificationHelper {
                     if (vib != null && vib.hasVibrator()) {
                         activeNotifyNowVibrator = vib
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            vib.vibrate(VibrationEffect.createOneShot(5000L, VibrationEffect.DEFAULT_AMPLITUDE))
+                            vib.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
                         } else {
                             @Suppress("DEPRECATION")
-                            vib.vibrate(5000L)
+                            vib.vibrate(durationMs)
                         }
                     }
                 }
             }
-            val stopTask = Runnable { stopNotifyNowAlert() }
+            val stopTask = Runnable { finishNotifyNowAlert(appCtx, conversationId, "ended") }
             notifyNowStopTask = stopTask
-            mainHandler.postDelayed(stopTask, 5000L)
+            mainHandler.postDelayed(stopTask, durationMs)
         }
 
         val cleanSender = senderName.ifBlank { "Whisper" }
         if (MainActivity.isAppInForeground) {
-            showNativeToast(appCtx, "$cleanSender is alerting you now")
-        } else if (isPermissionGranted(appCtx)) {
+            showNativeToast(appCtx, "$cleanSender is alerting you (${safeDurationSec}s)")
+        }
+        if (isPermissionGranted(appCtx)) {
             ensureChannels(appCtx)
+            val notifId = ("notify_now_$conversationId").hashCode()
             val launchIntent = Intent(appCtx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 if (conversationId.isNotBlank()) putExtra(EXTRA_CHAT_ID, conversationId)
             }
             val pi = PendingIntent.getActivity(
                 appCtx,
-                ("notify_now_$conversationId").hashCode(),
+                notifId,
                 launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val dismissIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_DISMISS_NOTIFY_NOW
+                putExtra(EXTRA_CHAT_ID, conversationId)
+                putExtra(EXTRA_SENDER_ID, senderId)
+                putExtra(EXTRA_PING_ID, pingId)
+                putExtra(EXTRA_ALERT_MODE, mode)
+                putExtra(EXTRA_DURATION_SEC, safeDurationSec)
+            }
+            val dismissPi = PendingIntent.getBroadcast(
+                appCtx,
+                notifId + 17,
+                dismissIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notif = NotificationCompat.Builder(appCtx, CHANNEL_MESSAGES)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(cleanSender)
-                .setContentText("Alerting you now")
+                .setContentText("Alerting you for ${safeDurationSec}s")
                 .setSilent(true)
+                .setOngoing(true)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
                 .setContentIntent(pi)
+                .addAction(0, "Dismiss notification", dismissPi)
                 .build()
             runCatching {
-                NotificationManagerCompat.from(appCtx).notify(("notify_now_$conversationId").hashCode(), notif)
+                NotificationManagerCompat.from(appCtx).notify(notifId, notif)
             }
         }
         return mode
     }
 
-    fun formatNotifyNowAckMessage(receiverName: String, mode: String): String {
+    fun formatNotifyNowAckMessage(
+        receiverName: String,
+        mode: String,
+        status: String = "started",
+        durationSec: Int = 5,
+    ): String {
         val cleanName = receiverName.ifBlank { "Contact" }
-        return when (mode) {
-            "sound" -> "$cleanName's phone is ringing (5s)"
-            "vibrate" -> "$cleanName's phone is vibrating (5s)"
-            "silent" -> "$cleanName received alert (silent mode)"
-            else -> "$cleanName is being notified now"
+        return when (status) {
+            "dismissed" -> "$cleanName dismissed your alert"
+            "ended" -> "Alert on $cleanName's phone ended"
+            else -> when (mode) {
+                "sound" -> "$cleanName's phone is ringing (${durationSec}s)"
+                "vibrate" -> "$cleanName's phone is vibrating (${durationSec}s)"
+                "silent" -> "$cleanName received alert (silent mode)"
+                else -> "$cleanName is being notified now"
+            }
         }
     }
 

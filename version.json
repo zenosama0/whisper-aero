@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.69",
-  "minNativeVersion": "2026.11.27.69",
-  "apkVersion": "2026.11.27.69",
+  "version": "2026.11.27.70",
+  "minNativeVersion": "2026.11.27.70",
+  "apkVersion": "2026.11.27.70",
   "requiresApk": true,
-  "notes": "Added Notify now in the per-chat three-dot menu to ring or vibrate the recipient's Android device for 5 seconds and toast confirmation back to the sender."
+  "notes": "Notify now supports 5s/10s/30s/60s durations, a receiver notification with Dismiss notification button, and sender toasts when alerts start, end, or are dismissed."
 }
