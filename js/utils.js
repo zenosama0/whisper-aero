@@ -504,3 +504,95 @@ export function readFileAsDataUrl(file) {
     reader.readAsDataURL(file);
   });
 }
+
+export function parseCssColorToRgb(colorStr) {
+  const s = String(colorStr || '').trim();
+  if (!s || s === 'transparent' || s === 'none') return null;
+  if (s.startsWith('#')) {
+    let hex = s.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      hex = hex.slice(0, 3).split('').map((c) => c + c).join('');
+    }
+    if (hex.length >= 6) {
+      const n = parseInt(hex.slice(0, 6), 16);
+      if (Number.isFinite(n)) return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    return null;
+  }
+  const m = s.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/i);
+  if (m) {
+    const a = m[4] !== undefined ? Number(m[4]) : 1;
+    if (a < 0.08) return null;
+    return [Math.round(Number(m[1])), Math.round(Number(m[2])), Math.round(Number(m[3]))];
+  }
+  return null;
+}
+
+export function relativeLuminance(r, g, b) {
+  const toLin = (v) => {
+    const c = Math.max(0, Math.min(255, v)) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+export function contrastRatio(rgb1, rgb2) {
+  if (!rgb1 || !rgb2) return 1;
+  const l1 = relativeLuminance(rgb1[0], rgb1[1], rgb1[2]);
+  const l2 = relativeLuminance(rgb2[0], rgb2[1], rgb2[2]);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+export function pickReadableTextColor(
+  bgColor,
+  preferredColor = '',
+  { light = '#f7faf9', dark = '#111917', minRatio = 4.5 } = {},
+) {
+  const bgRgb = Array.isArray(bgColor) ? bgColor : parseCssColorToRgb(bgColor);
+  if (!bgRgb) return preferredColor || '';
+  const prefRgb = parseCssColorToRgb(preferredColor);
+  if (prefRgb && contrastRatio(bgRgb, prefRgb) >= minRatio) {
+    return preferredColor;
+  }
+  const lightRgb = parseCssColorToRgb(light) || [247, 250, 249];
+  const darkRgb = parseCssColorToRgb(dark) || [17, 25, 23];
+  return contrastRatio(bgRgb, lightRgb) >= contrastRatio(bgRgb, darkRgb) ? light : dark;
+}
+
+const imgLuminanceCache = new Map();
+
+export function estimateImageLuminance(imgSrc) {
+  const key = String(imgSrc || '').trim();
+  if (!key || typeof document === 'undefined') return Promise.resolve(0.25);
+  if (imgLuminanceCache.has(key)) return Promise.resolve(imgLuminanceCache.get(key));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 16;
+        c.height = 16;
+        const ctx = c.getContext('2d');
+        if (!ctx) return resolve(0.25);
+        ctx.drawImage(img, 0, 0, 16, 16);
+        const { data } = ctx.getImageData(0, 0, 16, 16);
+        let sum = 0;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          sum += relativeLuminance(data[i], data[i + 1], data[i + 2]);
+          count++;
+        }
+        const lum = count ? sum / count : 0.25;
+        imgLuminanceCache.set(key, lum);
+        resolve(lum);
+      } catch {
+        resolve(0.25);
+      }
+    };
+    img.onerror = () => resolve(0.25);
+    img.src = key;
+  });
+}

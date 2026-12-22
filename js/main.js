@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=75';
-import * as api from './api.js?v=75';
+import { config, configured, supabase } from './config.js?v=76';
+import * as api from './api.js?v=76';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=75';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=75';
+} from './idb.js?v=76';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=76';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=75';
+} from './outbox.js?v=76';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=75';
-import { compressMediaFile } from './compression.js?v=75';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=75';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=75';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=75';
+} from './e2ee.js?v=76';
+import { compressMediaFile } from './compression.js?v=76';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=76';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=76';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=76';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=75';
+} from './media.js?v=76';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -51,8 +51,8 @@ import {
   triggerNativeCallAlarm,
   triggerNativeNotifyNowAlert,
   triggerNativeStreakReminderTest,
-} from './native.js?v=75';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=75';
+} from './native.js?v=76';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=76';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -67,7 +67,7 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=75';
+} from './features.js?v=76';
 import {
   acceptLiveCall,
   declineIncomingCall,
@@ -75,8 +75,9 @@ import {
   isInLiveCall,
   setCallEventRecorder,
   signalCallReady,
+  signalCallRinging,
   startLiveCall,
-} from './webrtc.js?v=75';
+} from './webrtc.js?v=76';
 import {
   applyServerThemesSnapshot,
   applyStreakRestore,
@@ -95,7 +96,7 @@ import {
   state,
   syncAppPrefsToServer,
   upsertMessage,
-} from './state.js?v=75';
+} from './state.js?v=76';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -117,7 +118,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=75';
+} from './ui/chat.js?v=76';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -136,7 +137,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=75';
+} from './ui/modals.js?v=76';
 import {
   $,
   $$,
@@ -144,11 +145,13 @@ import {
   closeModal,
   consumePopLayer,
   esc,
+  estimateImageLuminance,
   formatTime,
   getCachedAvatarThumb,
   haptic,
   initials,
   openModal,
+  pickReadableTextColor,
   playNotificationChime,
   popUiLayer,
   pushUiLayer,
@@ -157,7 +160,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=75';
+} from './utils.js?v=76';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -699,10 +702,12 @@ function applyChatTheme(theme = getEffectiveChatTheme(state.activeChatId)) {
   const rootStyle = document.documentElement.style;
   const t = theme || {};
   const safeBg = safeImageUrl(t.bgImage);
+  const safeMineText = t.mineBg ? pickReadableTextColor(t.mineBg, t.mineText || '', { light: '#f7faf9', dark: '#111917' }) : (t.mineText || '');
+  const safeTheirsText = t.theirsBg ? pickReadableTextColor(t.theirsBg, t.theirsText || '', { light: '#f7faf9', dark: '#111917' }) : (t.theirsText || '');
   rootStyle.setProperty('--custom-mine-bg', t.mineBg || '');
-  rootStyle.setProperty('--custom-mine-text', t.mineText || '');
+  rootStyle.setProperty('--custom-mine-text', safeMineText);
   rootStyle.setProperty('--custom-theirs-bg', t.theirsBg || '');
-  rootStyle.setProperty('--custom-theirs-text', t.theirsText || '');
+  rootStyle.setProperty('--custom-theirs-text', safeTheirsText);
   rootStyle.setProperty('--custom-chat-canvas-bg', t.chatBg || '');
   rootStyle.setProperty('--custom-chat-bg', safeBg ? `url("${safeBg}")` : 'none');
   const dim = safeBg ? Math.max(0, Math.min(0.75, Number(t.bgDim) || 0)) : 0;
@@ -711,6 +716,23 @@ function applyChatTheme(theme = getEffectiveChatTheme(state.activeChatId)) {
   document.body.classList.toggle('has-custom-chat-canvas', Boolean(t.chatBg && !safeBg));
   document.body.classList.toggle('has-custom-mine-bubble', Boolean(t.mineBg));
   document.body.classList.toggle('has-custom-theirs-bubble', Boolean(t.theirsBg));
+
+  const setCanvasAdaptive = (isDarkCanvas) => {
+    rootStyle.setProperty('--adaptive-canvas-ink', isDarkCanvas ? '#f5f8f7' : '#131d1b');
+    rootStyle.setProperty('--adaptive-canvas-pill-bg', isDarkCanvas ? 'rgba(14, 20, 19, 0.56)' : 'rgba(255, 255, 255, 0.76)');
+  };
+  if (safeBg) {
+    void estimateImageLuminance(safeBg).then((imgLum) => {
+      const effLum = imgLum * (1 - dim) + 0.01 * dim;
+      setCanvasAdaptive(effLum < 0.42);
+    });
+  } else if (t.chatBg) {
+    const ink = pickReadableTextColor(t.chatBg, '', { light: '#f5f8f7', dark: '#131d1b' });
+    setCanvasAdaptive(ink === '#f5f8f7');
+  } else {
+    rootStyle.removeProperty('--adaptive-canvas-ink');
+    rootStyle.removeProperty('--adaptive-canvas-pill-bg');
+  }
 }
 
 function closeChatMoreMenu(fromPop = false) {
@@ -1011,10 +1033,17 @@ function setTheme(theme, { fromServer = false } = {}) {
     rootStyle.setProperty('--custom-app-bg', custom.appBg || '');
     rootStyle.setProperty('--custom-panel-bg', custom.panelBg || '');
     rootStyle.setProperty('--custom-accent', custom.accent || '');
+    if (custom.panelBg) {
+      const ink = pickReadableTextColor(custom.panelBg, '', { light: '#f4f7f6', dark: '#131d1b' });
+      rootStyle.setProperty('--ink', ink);
+      rootStyle.setProperty('--muted', ink === '#f4f7f6' ? '#9cb0aa' : '#5f716d');
+    }
   } else {
     rootStyle.removeProperty('--custom-app-bg');
     rootStyle.removeProperty('--custom-panel-bg');
     rootStyle.removeProperty('--custom-accent');
+    rootStyle.removeProperty('--ink');
+    rootStyle.removeProperty('--muted');
   }
 
   applyChatTheme();
@@ -1731,6 +1760,55 @@ function showIncomingCallBanner(chat) {
   incomingCallTimer = setTimeout(dismissIncomingCallBanner, 40000);
 }
 
+let activeIncomingCall = null;
+
+function showIncomingCallPrompt(chat, { offer = null, video = false } = {}) {
+  if (!chat?.id || isInLiveCall()) return;
+  if (activeIncomingCall && activeIncomingCall.convId === chat.id) {
+    if (offer) activeIncomingCall.offer = offer;
+    activeIncomingCall.video = Boolean(video);
+    return;
+  }
+  activeIncomingCall = { convId: chat.id, offer, video: Boolean(video) };
+  void signalCallRinging(chat.id, state.user.id);
+  startCallRingtone();
+
+  const label = getDisplayName(chat);
+  openModal(`
+    <h2>Incoming ${video ? 'video' : 'voice'} call</h2>
+    <p>${esc(label)} is calling…</p>
+    <div class="modal-actions">
+      <button type="button" class="secondary-btn" id="inv-call-decline">Decline</button>
+      <button type="button" class="primary-btn" id="inv-call-answer">Answer</button>
+    </div>
+  `);
+
+  const clearIncoming = () => {
+    stopCallRingtone();
+    activeIncomingCall = null;
+    closeModal();
+  };
+
+  $('#inv-call-decline').onclick = () => {
+    const cid = chat.id;
+    clearIncoming();
+    void declineIncomingCall(cid);
+  };
+
+  $('#inv-call-answer').onclick = async () => {
+    const cur = activeIncomingCall;
+    clearIncoming();
+    if (cur?.offer) {
+      await selectChat(chat.id);
+      await acceptLiveCall({ chat, currentUserId: state.user.id, offer: cur.offer, video: cur.video });
+      return;
+    }
+    window.__whisperAutoAnswerConvId = chat.id;
+    await selectChat(chat.id);
+    await signalCallReady(chat.id, state.user.id);
+  };
+}
+
 function handleCallInviteRealtime(payload) {
   if (payload.new?.caller_id === state.user.id) return;
   if (isInLiveCall()) return;
@@ -1756,24 +1834,7 @@ function handleCallInviteRealtime(payload) {
     showIncomingCallBanner(chat);
     return;
   }
-  openModal(`
-    <h2>Incoming call</h2>
-    <p>${esc(label)} is calling you…</p>
-    <div class="modal-actions">
-      <button type="button" class="secondary-btn" id="inv-call-decline">Decline</button>
-      <button type="button" class="primary-btn" id="inv-call-answer">Answer</button>
-    </div>
-  `);
-  $('#inv-call-decline').onclick = () => {
-    closeModal();
-    void declineIncomingCall(chat.id);
-  };
-  $('#inv-call-answer').onclick = async () => {
-    closeModal();
-    window.__whisperAutoAnswerConvId = chat.id;
-    await selectChat(chat.id);
-    await signalCallReady(chat.id, state.user.id);
-  };
+  showIncomingCallPrompt(chat, { offer: null, video: false });
 }
 
 function handleRemoteTyping(conversationId, _peerId, isTyping) {
@@ -2478,23 +2539,13 @@ function wireEvents() {
         if (!chat) return;
         if (window.__whisperAutoAnswerConvId === convId) {
           window.__whisperAutoAnswerConvId = '';
+          activeIncomingCall = null;
+          stopCallRingtone();
           closeModal();
           acceptLiveCall({ chat, currentUserId: state.user.id, offer: payload.sdp, video: Boolean(payload.video) });
           return;
         }
-        openModal(`
-          <h2>Incoming ${payload.video ? 'video' : 'voice'} call</h2>
-          <p>${esc(getDisplayName(chat))} is calling…</p>
-          <div class="modal-actions">
-            <button type="button" class="secondary-btn" id="rtc-inc-decline">Decline</button>
-            <button type="button" class="primary-btn" id="rtc-inc-accept">Answer</button>
-          </div>
-        `);
-        $('#rtc-inc-decline').onclick = () => closeModal();
-        $('#rtc-inc-accept').onclick = () => {
-          closeModal();
-          acceptLiveCall({ chat, currentUserId: state.user.id, offer: payload.sdp, video: Boolean(payload.video) });
-        };
+        showIncomingCallPrompt(chat, { offer: payload.sdp, video: Boolean(payload.video) });
       });
       if (pendingSharedText) {
         const input = $('#message-input');
@@ -3582,35 +3633,43 @@ function wireEvents() {
     }
   });
 
+  const launchCallForChat = (video, targetChat = getActiveChat()) => {
+    const c = targetChat;
+    if (!c || c.isImported) return;
+    closeModal();
+    void startLiveCall({
+      chat: c,
+      currentUserId: state.user.id,
+      currentUserName: state.user.name || state.user.username,
+      video: Boolean(video),
+    });
+    void api.createCallInvite(c.id).catch(() => {});
+    api.triggerPushNotification({
+      conversationId: c.id,
+      title: state.user.name || state.user.username,
+      body: `${state.user.name || state.user.username} is ${video ? 'video' : 'voice'} calling`,
+      tag: `whisper-call-${c.id}`,
+      kind: 'call',
+    });
+  };
+  window.WhisperStartCall = (video = false, targetChat = null) => launchCallForChat(Boolean(video), targetChat || getActiveChat());
+
   $('#call-btn').onclick = async () => {
     const c = getActiveChat();
     if (!c || c.isImported) return;
-    const launchCall = (video) => {
-      closeModal();
-      void startLiveCall({
-        chat: c,
-        currentUserId: state.user.id,
-        currentUserName: state.user.name || state.user.username,
-        video,
-      });
-      void api.createCallInvite(c.id).catch(() => {});
-      api.triggerPushNotification({
-        conversationId: c.id,
-        title: state.user.name || state.user.username,
-        body: `${state.user.name || state.user.username} is ${video ? 'video' : 'voice'} calling`,
-        tag: `whisper-call-${c.id}`,
-        kind: 'call',
-      });
-    };
     openModal(`
       <h2>Call ${esc(getDisplayName(c))}</h2>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
-        <button type="button" class="primary-btn" id="call-opt-voice">Voice call</button>
-        <button type="button" class="secondary-btn" id="call-opt-video">Video call</button>
+      <div class="call-pick-row">
+        <button type="button" class="call-pick-icon-btn is-voice" id="call-opt-voice" aria-label="Voice call" title="Voice call">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </button>
+        <button type="button" class="call-pick-icon-btn is-video" id="call-opt-video" aria-label="Video call" title="Video call">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>
+        </button>
       </div>
     `);
-    $('#call-opt-voice').onclick = () => launchCall(false);
-    $('#call-opt-video').onclick = () => launchCall(true);
+    $('#call-opt-voice').onclick = () => launchCallForChat(false, c);
+    $('#call-opt-video').onclick = () => launchCallForChat(true, c);
   };
 
   const searchBtn = $('#chat-search-btn');

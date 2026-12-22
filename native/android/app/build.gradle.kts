@@ -11,8 +11,8 @@ android {
         applicationId = "com.whisperaero.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 73)
-        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.73")
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 76)
+        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.76")
     }
 
     buildFeatures {

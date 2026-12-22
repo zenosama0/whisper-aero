@@ -1,8 +1,8 @@
-import * as api from '../api.js?v=75';
-import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=75';
-import { extractStickerId, getStickerById } from '../stickers.js?v=75';
-import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=75';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=75';
+import * as api from '../api.js?v=76';
+import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=76';
+import { extractStickerId, getStickerById } from '../stickers.js?v=76';
+import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=76';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=76';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -11,7 +11,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=75';
+} from '../native.js?v=76';
 import {
   formatAudioClock,
   isAudioFile,
@@ -19,7 +19,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=75';
+} from '../media.js?v=76';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -32,7 +32,7 @@ import {
   setChatDraft,
   setPerChatTheme,
   state,
-} from '../state.js?v=75';
+} from '../state.js?v=76';
 import {
   $,
   avatarMarkup,
@@ -50,8 +50,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=75';
-import { openViewOnceMedia } from '../viewOnce.js?v=75';
+} from '../utils.js?v=76';
+import { openViewOnceMedia } from '../viewOnce.js?v=76';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -73,7 +73,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=75';
+} from '../features.js?v=76';
 
 export function parseSharedThemeMessage(text) {
   const raw = String(text || '').trim();
@@ -1464,9 +1464,12 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
         const durLabel = callData.duration > 0 ? formatAudioClock(callData.duration) : '';
         const title = `${callData.kind === 'video' ? 'Video' : 'Voice'} call`;
         const sub = isMissed ? 'Missed call' : (durLabel || 'Completed');
+        const callSvg = callData.kind === 'video'
+          ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>'
+          : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
         bodyHtml = `
           <div class="call-event-card ${isMissed ? 'missed' : ''}">
-            <span class="call-event-icon">${callData.kind === 'video' ? '📹' : '📞'}</span>
+            <span class="call-event-icon">${callSvg}</span>
             <div class="call-event-meta">
               <span class="call-event-title">${esc(title)}</span>
               <span class="call-event-sub">${esc(sub)}</span>
@@ -1772,7 +1775,12 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
 
   box.querySelectorAll('[data-call-back]').forEach((btn) => {
     btn.onclick = () => {
-      document.getElementById('call-peer-btn')?.click();
+      const isVid = btn.dataset.callBack === 'video';
+      if (typeof window.WhisperStartCall === 'function') {
+        window.WhisperStartCall(isVid);
+      } else {
+        document.getElementById('call-btn')?.click();
+      }
     };
   });
 

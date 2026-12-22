@@ -1,6 +1,6 @@
-import { fetchViewOnceBlob } from './api.js?v=75';
-import { state } from './state.js?v=75';
-import { $, esc, openModal, showToast } from './utils.js?v=75';
+import { fetchViewOnceBlob } from './api.js?v=76';
+import { state } from './state.js?v=76';
+import { $, esc, openModal, showToast } from './utils.js?v=76';
 
 export async function openViewOnceMedia(attachment, onConsumed) {
   if (!attachment?.id) return;

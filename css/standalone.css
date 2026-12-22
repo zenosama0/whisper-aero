@@ -15,22 +15,24 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 13px;
+  padding: 10px 13px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-2, #eef5f3) 82%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border-subtle, rgba(0, 0, 0, 0.1)) 90%, transparent);
+  background: var(--panel, #ffffff);
+  color: var(--ink, #172321);
+  border: 1px solid color-mix(in srgb, var(--ink, #172321) 14%, transparent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
   font-size: 13px;
   line-height: 1.3;
   max-width: 280px;
 }
 
 .call-event-card.missed {
-  border-color: color-mix(in srgb, #e5484d 45%, transparent);
+  border-color: color-mix(in srgb, #e5484d 55%, transparent);
 }
 
 .call-event-icon {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -41,7 +43,7 @@
 }
 
 .call-event-card.missed .call-event-icon {
-  background: color-mix(in srgb, #e5484d 16%, transparent);
+  background: color-mix(in srgb, #e5484d 18%, transparent);
   color: #e5484d;
 }
 
@@ -59,19 +61,33 @@
 
 .call-event-sub {
   font-size: 11.5px;
-  color: var(--ink-soft, #5f716d);
+  color: var(--muted, #5f716d);
 }
 
 .call-event-callback {
   margin-left: auto;
   border: 0;
   border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 11.5px;
+  padding: 6px 12px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--accent, #5d9b84);
   color: #fff;
   cursor: pointer;
+}
+
+body.dark .call-event-card {
+  background: var(--panel, #1b2220);
+  color: var(--ink, #eef4f2);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+body.dark .call-event-title {
+  color: var(--ink, #eef4f2);
+}
+
+body.dark .call-event-sub {
+  color: var(--muted, #a7b8b2);
 }
 
 /* Group Mesh Call Grid */

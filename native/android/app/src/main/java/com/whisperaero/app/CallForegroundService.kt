@@ -6,6 +6,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -17,28 +19,77 @@ class CallForegroundService : Service() {
     companion object {
         private const val EXTRA_IS_VIDEO = "is_video"
         private const val CALL_SERVICE_NOTIF_ID = 7002
+        @Volatile
+        private var currentSpeakerEnabled: Boolean = false
+        @Volatile
+        private var activeInstance: CallForegroundService? = null
 
         fun setCallActive(context: Context, active: Boolean, isVideo: Boolean) {
             val intent = Intent(context, CallForegroundService::class.java).apply {
                 putExtra(EXTRA_IS_VIDEO, isVideo)
             }
             if (active) {
+                currentSpeakerEnabled = isVideo
+                setSpeakerEnabled(context, isVideo)
                 try {
                     ContextCompat.startForegroundService(context, intent)
                 } catch (_: Exception) {
                 }
             } else {
+                currentSpeakerEnabled = false
+                resetAudioRoute(context)
                 context.stopService(intent)
+            }
+        }
+
+        fun setSpeakerEnabled(context: Context, enabled: Boolean) {
+            currentSpeakerEnabled = enabled
+            runCatching {
+                val am = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    ?: return@runCatching
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val targetType = if (enabled) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                    val dev = am.availableCommunicationDevices.firstOrNull { it.type == targetType }
+                    if (dev != null) {
+                        am.setCommunicationDevice(dev)
+                    } else if (!enabled) {
+                        am.clearCommunicationDevice()
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    am.isSpeakerphoneOn = enabled
+                }
+            }
+            activeInstance?.let { svc ->
+                svc.updateProximityWakeLock(!svc.lastIsVideo && !enabled)
+            }
+        }
+
+        private fun resetAudioRoute(context: Context) {
+            runCatching {
+                val am = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    ?: return@runCatching
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    am.clearCommunicationDevice()
+                } else {
+                    @Suppress("DEPRECATION")
+                    am.isSpeakerphoneOn = false
+                }
+                am.mode = AudioManager.MODE_NORMAL
             }
         }
     }
 
     private var proximityLock: PowerManager.WakeLock? = null
+    private var lastIsVideo: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        activeInstance = this
         val isVideo = intent?.getBooleanExtra(EXTRA_IS_VIDEO, false) == true
+        lastIsVideo = isVideo
         val notif = buildCallNotification(isVideo)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             startForeground(
@@ -49,11 +100,12 @@ class CallForegroundService : Service() {
         } else {
             startForeground(CALL_SERVICE_NOTIF_ID, notif)
         }
-        updateProximityWakeLock(!isVideo)
+        updateProximityWakeLock(!isVideo && !currentSpeakerEnabled)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         releaseProximityWakeLock()
         super.onDestroy()
     }

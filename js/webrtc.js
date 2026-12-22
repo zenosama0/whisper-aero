@@ -1,5 +1,6 @@
-import { config, supabase } from './config.js?v=75';
-import { $, esc, showToast } from './utils.js?v=75';
+import { config, supabase } from './config.js?v=76';
+import { setNativeCallSpeaker } from './native.js?v=76';
+import { $, esc, safeImageUrl, showToast } from './utils.js?v=76';
 
 const FALLBACK_ICE_SERVERS = [
   { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
@@ -18,6 +19,8 @@ let callStartedAt = 0;
 let disconnectGraceTimer = 0;
 let micMuted = false;
 let camOff = false;
+let speakerOn = false;
+let callMinimized = false;
 let currentCallMeta = null;
 let callEventRecorder = null;
 let pendingOutgoingOffer = null;
@@ -84,8 +87,39 @@ function removeOverlay() {
     clearTimeout(disconnectGraceTimer);
     disconnectGraceTimer = 0;
   }
+  callMinimized = false;
   document.getElementById('webrtc-call-overlay')?.remove();
+  document.getElementById('webrtc-call-pill')?.remove();
 }
+
+function setCallStatusText(text, { ringing = false } = {}) {
+  const stEl = document.getElementById('rtc-status');
+  const pillSt = document.getElementById('rtc-pill-status');
+  if (stEl) {
+    stEl.textContent = text;
+    stEl.classList.toggle('is-ringing', Boolean(ringing));
+  }
+  if (pillSt) pillSt.textContent = text;
+}
+
+function setCallMinimized(minimized) {
+  callMinimized = Boolean(minimized);
+  const overlay = document.getElementById('webrtc-call-overlay');
+  const pill = document.getElementById('webrtc-call-pill');
+  if (overlay) overlay.classList.toggle('is-minimized', callMinimized);
+  if (pill) pill.classList.toggle('hidden', !callMinimized);
+}
+
+const RTC_ICONS = {
+  chevronDown: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+  micOn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>',
+  micOff: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/></svg>',
+  speakerOn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  earpiece: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="16" x2="21" y1="9" y2="15"/><line x1="21" x2="16" y1="9" y2="15"/></svg>',
+  camOn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>',
+  camOff: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.34l1 1L22 8v8"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2l10 10Z"/><line x1="2" x2="22" y1="2" y2="22"/></svg>',
+  endCall: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/></svg>',
+};
 
 function emitCallHistoryIfNeeded(explicitStatus) {
   if (!currentCallMeta || !callEventRecorder) return;
@@ -145,6 +179,12 @@ export function endLiveCall({ notifyPeer = true, status = '' } = {}) {
 
 function renderCallOverlay({ chat, video, statusText, isGroup = false }) {
   removeOverlay();
+  speakerOn = Boolean(video);
+  setNativeCallSpeaker(speakerOn);
+  const peerName = chat?.name || 'Whisper Call';
+  const safeAvatar = safeImageUrl(chat?.avatar);
+  const initial = (peerName.trim().charAt(0) || 'W').toUpperCase();
+
   const el = document.createElement('div');
   el.id = 'webrtc-call-overlay';
   el.className = 'webrtc-call-overlay';
@@ -155,29 +195,95 @@ function renderCallOverlay({ chat, video, statusText, isGroup = false }) {
         : `<video id="rtc-remote-video" autoplay playsinline class="${video ? '' : 'hidden'}"></video>
            <audio id="rtc-remote-audio" autoplay></audio>
            <video id="rtc-local-video" autoplay muted playsinline class="webrtc-local-pip ${video ? '' : 'hidden'}"></video>`}
-      <div class="webrtc-call-info">
-        <div class="webrtc-call-name">${esc(chat?.name || 'Whisper Call')}</div>
-        <div class="webrtc-call-status" id="rtc-status">${esc(statusText || 'Connecting…')}</div>
+      <div class="webrtc-call-top">
+        <button type="button" class="rtc-icon-btn rtc-minimize-btn" id="rtc-minimize-btn" aria-label="Minimize call" title="Minimize call">${RTC_ICONS.chevronDown}</button>
+        <span></span>
+      </div>
+      <div class="webrtc-call-center">
+        ${!video && !isGroup ? `<div class="webrtc-call-avatar">${safeAvatar ? `<img src="${esc(safeAvatar)}" alt="">` : esc(initial)}</div>` : ''}
+        <div class="webrtc-call-info">
+          <div class="webrtc-call-name">${esc(peerName)}</div>
+          <div class="webrtc-call-status" id="rtc-status">${esc(statusText || 'Connecting…')}</div>
+        </div>
       </div>
       <div class="webrtc-call-controls">
-        <button type="button" class="secondary-btn" id="rtc-mute-btn">Mute</button>
-        ${video ? '<button type="button" class="secondary-btn" id="rtc-cam-btn">Cam off</button>' : ''}
-        <button type="button" class="primary-btn rtc-hangup-btn" id="rtc-hangup-btn">End</button>
+        <button type="button" class="rtc-icon-btn" id="rtc-mute-btn" aria-label="Mute microphone" aria-pressed="false" title="Mute">${RTC_ICONS.micOn}</button>
+        <button type="button" class="rtc-icon-btn${speakerOn ? ' is-active' : ''}" id="rtc-speaker-btn" aria-label="${speakerOn ? 'Switch to earpiece' : 'Switch to speaker'}" aria-pressed="${speakerOn ? 'true' : 'false'}" title="${speakerOn ? 'Speaker on' : 'Earpiece'}">${speakerOn ? RTC_ICONS.speakerOn : RTC_ICONS.earpiece}</button>
+        ${video ? `<button type="button" class="rtc-icon-btn" id="rtc-cam-btn" aria-label="Turn camera off" aria-pressed="false" title="Camera">${RTC_ICONS.camOn}</button>` : ''}
+        <button type="button" class="rtc-icon-btn rtc-hangup-btn" id="rtc-hangup-btn" aria-label="End call" title="End call">${RTC_ICONS.endCall}</button>
       </div>
     </div>
   `;
   document.body.append(el);
-  $('#rtc-mute-btn', el).onclick = () => {
+
+  const pill = document.createElement('div');
+  pill.id = 'webrtc-call-pill';
+  pill.className = 'webrtc-call-pill hidden';
+  pill.innerHTML = `
+    <button type="button" class="webrtc-pill-expand" id="rtc-pill-expand" aria-label="Return to call">
+      <span class="webrtc-pill-dot" aria-hidden="true"></span>
+      <span>${esc(peerName)}</span>
+      <span id="rtc-pill-status">${esc(statusText || 'Connecting…')}</span>
+    </button>
+    <button type="button" class="webrtc-pill-btn" id="rtc-pill-mute" aria-label="Mute microphone" aria-pressed="false">${RTC_ICONS.micOn}</button>
+    <button type="button" class="webrtc-pill-btn is-end" id="rtc-pill-end" aria-label="End call">${RTC_ICONS.endCall}</button>
+  `;
+  document.body.append(pill);
+
+  const syncMuteUi = () => {
+    const muteBtn = $('#rtc-mute-btn', el);
+    const pillMute = $('#rtc-pill-mute', pill);
+    [muteBtn, pillMute].forEach((b) => {
+      if (!b) return;
+      b.innerHTML = micMuted ? RTC_ICONS.micOff : RTC_ICONS.micOn;
+      b.classList.toggle('is-active', micMuted);
+      b.setAttribute('aria-pressed', micMuted ? 'true' : 'false');
+      b.setAttribute('aria-label', micMuted ? 'Unmute microphone' : 'Mute microphone');
+    });
+  };
+
+  const toggleMute = () => {
     micMuted = !micMuted;
     localStream?.getAudioTracks().forEach((t) => { t.enabled = !micMuted; });
-    $('#rtc-mute-btn', el).textContent = micMuted ? 'Unmute' : 'Mute';
+    syncMuteUi();
   };
+
+  $('#rtc-mute-btn', el).onclick = toggleMute;
+  $('#rtc-pill-mute', pill).onclick = toggleMute;
+
+  $('#rtc-speaker-btn', el).onclick = () => {
+    speakerOn = !speakerOn;
+    setNativeCallSpeaker(speakerOn);
+    const spBtn = $('#rtc-speaker-btn', el);
+    if (spBtn) {
+      spBtn.innerHTML = speakerOn ? RTC_ICONS.speakerOn : RTC_ICONS.earpiece;
+      spBtn.classList.toggle('is-active', speakerOn);
+      spBtn.setAttribute('aria-pressed', speakerOn ? 'true' : 'false');
+      spBtn.setAttribute('aria-label', speakerOn ? 'Switch to earpiece' : 'Switch to speaker');
+      spBtn.title = speakerOn ? 'Speaker on' : 'Earpiece';
+    }
+    const audioEl = document.getElementById('rtc-remote-audio');
+    if (audioEl && typeof audioEl.setSinkId === 'function' && !speakerOn) {
+      audioEl.setSinkId('').catch(() => {});
+    }
+  };
+
   $('#rtc-cam-btn', el)?.addEventListener('click', () => {
     camOff = !camOff;
     localStream?.getVideoTracks().forEach((t) => { t.enabled = !camOff; });
-    $('#rtc-cam-btn', el).textContent = camOff ? 'Cam on' : 'Cam off';
+    const camBtn = $('#rtc-cam-btn', el);
+    if (camBtn) {
+      camBtn.innerHTML = camOff ? RTC_ICONS.camOff : RTC_ICONS.camOn;
+      camBtn.classList.toggle('is-active', camOff);
+      camBtn.setAttribute('aria-pressed', camOff ? 'true' : 'false');
+      camBtn.setAttribute('aria-label', camOff ? 'Turn camera on' : 'Turn camera off');
+    }
   });
+
+  $('#rtc-minimize-btn', el).onclick = () => setCallMinimized(true);
+  $('#rtc-pill-expand', pill).onclick = () => setCallMinimized(false);
   $('#rtc-hangup-btn', el).onclick = () => endLiveCall({ notifyPeer: true });
+  $('#rtc-pill-end', pill).onclick = () => endLiveCall({ notifyPeer: true });
   return el;
 }
 
@@ -185,11 +291,10 @@ function startCallDurationTimer() {
   if (!callStartedAt) callStartedAt = Date.now();
   if (callTimer) clearInterval(callTimer);
   callTimer = setInterval(() => {
-    const stEl = document.getElementById('rtc-status');
     const s = Math.floor((Date.now() - callStartedAt) / 1000);
     const mm = String(Math.floor(s / 60)).padStart(2, '0');
     const ss = String(s % 60).padStart(2, '0');
-    if (stEl) stEl.textContent = `${mm}:${ss}`;
+    setCallStatusText(`${mm}:${ss}`);
   }, 1000);
 }
 
@@ -233,7 +338,7 @@ async function createPeer(conversationId, currentUserId, video, { isInitiator = 
       }
       startCallDurationTimer();
     } else if (peer.connectionState === 'disconnected') {
-      if (stEl) stEl.textContent = 'Reconnecting…';
+      setCallStatusText('Reconnecting…');
       if (typeof peer.restartIce === 'function') {
         try {
           peer.restartIce();
@@ -317,6 +422,12 @@ export function initWebRtcSignaling(conversationId, currentUserId, onIncomingOff
     .on('broadcast', { event: 'rtc-ice' }, async ({ payload }) => {
       if (!payload || payload.from === currentUserId || !pc || !payload.candidate) return;
       await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+    })
+    .on('broadcast', { event: 'rtc-ringing' }, ({ payload }) => {
+      if (!payload || payload.from === currentUserId) return;
+      if (!callStartedAt && pc) {
+        setCallStatusText('Ringing…', { ringing: true });
+      }
     })
     .on('broadcast', { event: 'rtc-hangup' }, () => {
       endLiveCall({ notifyPeer: false });
@@ -481,6 +592,25 @@ export async function signalCallReady(conversationId, currentUserId) {
     setTimeout(finish, 2500);
   });
   await sendReady();
+}
+
+export async function signalCallRinging(conversationId, currentUserId) {
+  if (!supabase || !conversationId || !currentUserId) return;
+  const targetCh = sigChannel && sigConvId === conversationId ? sigChannel : supabase.channel(`whisper-webrtc-${conversationId}`);
+  const sendRing = () => targetCh.send({ type: 'broadcast', event: 'rtc-ringing', payload: { from: currentUserId } }).catch(() => {});
+  if (targetCh.state === 'joined') {
+    await sendRing();
+    return;
+  }
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    targetCh.subscribe((st) => {
+      if (st === 'SUBSCRIBED') finish();
+    });
+    setTimeout(finish, 2000);
+  });
+  await sendRing();
 }
 
 export async function declineIncomingCall(conversationId) {

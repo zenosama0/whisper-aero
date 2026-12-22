@@ -1,4 +1,4 @@
-import { idbDelete, idbGetAll, idbSet } from './idb.js?v=75';
+import { idbDelete, idbGetAll, idbSet } from './idb.js?v=76';
 
 let flushInFlight = null;
 

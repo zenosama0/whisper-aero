@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.75",
+  "version": "2026.11.27.76",
   "minNativeVersion": "2026.11.27.61",
-  "apkVersion": "2026.11.27.73",
+  "apkVersion": "2026.11.27.76",
   "requiresApk": false,
-  "notes": "Fix ReferenceError in Notify now Send alert and Cancel handlers so alerts dispatch properly."
+  "notes": "Adaptive text contrast across themes/wallpapers/call screen, redesigned Call Screen with ringing status, minimize pill, speaker/earpiece switcher, single-step Answer/Decline, fixed missed-call Call button, and side-by-side icon-only Voice/Video call modal."
 }

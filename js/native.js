@@ -547,3 +547,15 @@ export function requestNativeShizukuPermission() {
   }
   return false;
 }
+
+export function setNativeCallSpeaker(enabled) {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.setCallSpeakerEnabled === 'function') {
+      window.WhisperNative.setCallSpeakerEnabled(Boolean(enabled));
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}

@@ -1,5 +1,5 @@
 // Unlisted admin workbench for Whisper pet sprites, skins, actions, and backdrops.
-import { renderPetSpriteHtml } from './pet-sprites.js?v=75';
+import { renderPetSpriteHtml } from './pet-sprites.js?v=76';
 
 const DEFAULT_PASS_HASH = '8d48416a50e96572e55e2350c28f5eb9d12382fa4a39dd00d77575a4c9a1875b';
 const PASS_STORAGE_KEY = 'whisper-pet-studio-pass-hash-v1';

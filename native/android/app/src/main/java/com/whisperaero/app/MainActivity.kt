@@ -1146,6 +1146,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun setCallSpeakerEnabled(enabled: Boolean) {
+            CallForegroundService.setSpeakerEnabled(this@MainActivity, enabled)
+        }
+
+        @JavascriptInterface
         fun saveMediaToGallery(attachmentId: String?, base64Data: String?, fileName: String?, mimeType: String?) {
             val id = attachmentId?.trim().orEmpty()
             val b64 = base64Data?.trim().orEmpty()
