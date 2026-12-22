@@ -58,6 +58,34 @@ class WhisperFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
 
+            if (type == "notify_now") {
+                val senderId = data["senderId"] ?: ""
+                val pingId = data["pingId"] ?: ""
+                val mode = NotificationHelper.triggerNotifyNowAlert(
+                    context = this,
+                    conversationId = convId,
+                    senderName = title,
+                )
+                if (senderId.isNotBlank() && pingId.isNotBlank()) {
+                    Thread {
+                        SessionStore.sendNotifyNowAck(this, http, convId, senderId, pingId, mode)
+                    }.start()
+                }
+                return
+            }
+
+            if (type == "notify_now_ack") {
+                if (!MainActivity.isAppInForeground) {
+                    val receiverName = data["receiverName"] ?: title
+                    val mode = data["mode"] ?: "sound"
+                    NotificationHelper.showNativeToast(
+                        this,
+                        NotificationHelper.formatNotifyNowAckMessage(receiverName, mode),
+                    )
+                }
+                return
+            }
+
             if (MainActivity.isAppInForeground) return
             if (convId.isNotBlank() && meta?.muted == true) return
 

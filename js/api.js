@@ -1472,6 +1472,23 @@ export async function triggerPushNotification({ conversationId = '', targetUserI
   }
 }
 
+export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper') {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return { error: 'Sign in required.' };
+  const res = await fetch(`${config.supabaseUrl}/functions/v1/push`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: config.supabaseAnonKey,
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify({ action: 'notify_now', conversationId, pingId, title }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return { error: data.error || 'Could not send alert.' };
+  return data;
+}
+
 const LINK_PREVIEW_LS_KEY = 'whisper-link-previews-v1';
 const linkPreviewMem = new Map();
 const linkPreviewInflight = new Map();

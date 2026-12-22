@@ -750,6 +750,12 @@ function openChatMoreMenu(anchorEl) {
         <span>Pop out bubble</span>
       </button>
     ` : ''}
+    ${!c.isImported ? `
+      <button type="button" data-chat-more="notify-now" role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M2 8c0-2.2.7-4.3 2-6"/><path d="M22 8a10 10 0 0 0-2-6"/></svg>
+        <span>Notify now</span>
+      </button>
+    ` : ''}
     <button type="button" data-chat-more="mute" role="menuitem">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${c.muted ? '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>' : '<path d="M8.56 2.9A7 7 0 0 1 19 9v4m-2 4H2a3 3 0 0 0 2-2.8V9a7 7 0 0 1 .78-3.22"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="2" x2="22" y1="2" y2="22"/>'}</svg>
       <span>${c.muted ? 'Unmute notifications' : 'Mute notifications'}</span>
@@ -832,6 +838,21 @@ function openChatMoreMenu(anchorEl) {
         const ok = openNativeChatBubble(c);
         showToast(ok ? 'Opening floating chat bubble…' : 'Enable Bubbles for Whisper in Android settings');
         restoreKeyboardIfNeeded();
+      } else if (action === 'notify-now') {
+        const pingId = crypto.randomUUID?.() || `ping-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const peerName = getDisplayName(c);
+        showToast(`Sending alert to ${peerName}…`);
+        restoreKeyboardIfNeeded();
+        try {
+          const res = await api.triggerNotifyNow(c.id, pingId, state.user?.name || state.user?.username || 'Whisper');
+          if (res?.error) {
+            showToast(res.error);
+          } else if (Number(res?.sent || 0) === 0) {
+            showToast(`No Android devices found for ${peerName}`);
+          }
+        } catch (err) {
+          showToast(err?.message || 'Could not send alert');
+        }
       } else if (action === 'mute') {
         const nextMuted = !c.muted;
         c.muted = nextMuted;
@@ -1148,6 +1169,30 @@ async function pushNativeSession(providedSession = null) {
   }
 }
 
+const seenNotifyAckIds = new Set();
+
+function handleNotifyNowAckRealtime(payload) {
+  const pingId = String(payload?.pingId || '');
+  if (pingId) {
+    if (seenNotifyAckIds.has(pingId)) return;
+    seenNotifyAckIds.add(pingId);
+    if (seenNotifyAckIds.size > 50) {
+      const oldest = seenNotifyAckIds.values().next().value;
+      if (oldest) seenNotifyAckIds.delete(oldest);
+    }
+  }
+  const name = String(payload?.receiverName || 'Contact').trim() || 'Contact';
+  const mode = String(payload?.mode || '');
+  const msg = mode === 'sound'
+    ? `${name}'s phone is ringing (5s)`
+    : mode === 'vibrate'
+      ? `${name}'s phone is vibrating (5s)`
+      : mode === 'silent'
+        ? `${name} received alert (silent mode)`
+        : `${name} is being notified now`;
+  showToast(msg);
+}
+
 function getRealtimeHandlers() {
   return {
     onMessageEvent: handleMessageRealtime,
@@ -1158,6 +1203,7 @@ function getRealtimeHandlers() {
     onCallInvite: handleCallInviteRealtime,
     onE2eeKeyEvent: handleE2eeKeyRealtime,
     onStreakRestoreEvent: () => refreshInbox({ preserveActive: true }).catch(() => {}),
+    onNotifyNowAck: handleNotifyNowAckRealtime,
     onPresenceSync: (onlineIds) => {
       markNetworkOnline();
       state.onlineUsers = onlineIds;

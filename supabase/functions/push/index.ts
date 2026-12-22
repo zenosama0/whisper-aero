@@ -128,7 +128,9 @@ async function sendFcmDataMessage(
         android: {
           priority: "HIGH",
           direct_boot_ok: true,
-          ttl: dataPayload.type === "call" ? "45s" : "86400s",
+          ttl: dataPayload.type === "call"
+            ? "45s"
+            : (dataPayload.type === "notify_now" || dataPayload.type === "notify_now_ack" ? "30s" : "86400s"),
         },
         data: dataPayload,
       },
@@ -403,6 +405,156 @@ Deno.serve(async (request) => {
     );
 
     return reply(request, { sent });
+  }
+
+  if (action === "notify_now") {
+    const conversationId = String(body.conversationId || "");
+    const pingId = stripControlChars(body.pingId || "", 64).trim();
+    const fallbackTitle = stripControlChars(body.title || "Whisper", 80) || "Whisper";
+    if (!UUID_RE.test(conversationId) || !pingId) {
+      return reply(request, { error: "Valid conversationId and pingId required." }, 400);
+    }
+    const rlNow = checkRateLimit(`notify_now:${user.id}:${conversationId}`, 4, 60_000);
+    if (!rlNow.allowed) {
+      return reply(request, { error: "Please wait before alerting again." }, 429, { "Retry-After": String(rlNow.retryAfterSec) });
+    }
+    const { data: members } = await admin
+      .from("conversation_members")
+      .select("user_id")
+      .eq("conversation_id", conversationId);
+
+    const isMember = (members || []).some((m) => m.user_id === user.id);
+    if (!isMember) return reply(request, { error: "Not a conversation member." }, 403);
+    const recipientIds = (members || []).filter((m) => m.user_id !== user.id).map((m) => m.user_id);
+    if (!recipientIds.length) return reply(request, { sent: 0, fcmSent: 0 });
+
+    const { data: subs } = await admin
+      .from("push_subscriptions")
+      .select("id,subscription")
+      .in("user_id", recipientIds);
+
+    const { data: senderProfile } = await admin
+      .from("profiles")
+      .select("display_name,username")
+      .eq("id", user.id)
+      .maybeSingle();
+    const senderDisplay = senderProfile?.display_name || senderProfile?.username || fallbackTitle;
+
+    const sa = getServiceAccount();
+    let sent = 0;
+    let fcmSent = 0;
+
+    if (sa && subs?.length) {
+      await Promise.all(
+        subs.map(async (row) => {
+          const subObj = row.subscription as { type?: string; token?: string } | null;
+          if (subObj?.type !== "fcm" || !subObj?.token) return;
+          try {
+            const res = await sendFcmDataMessage(sa, subObj.token, {
+              type: "notify_now",
+              conversationId,
+              senderId: user.id,
+              senderName: senderDisplay,
+              pingId,
+              sentAt: String(Date.now()),
+            });
+            if (res.ok) {
+              sent++;
+              fcmSent++;
+            } else if (res.remove) {
+              await admin.from("push_subscriptions").delete().eq("id", row.id);
+            }
+          } catch {
+            // Keep going for other devices
+          }
+        }),
+      );
+    }
+
+    return reply(request, { sent, fcmSent });
+  }
+
+  if (action === "notify_now_ack") {
+    const conversationId = String(body.conversationId || "");
+    const targetUserId = String(body.targetUserId || "");
+    const pingId = stripControlChars(body.pingId || "", 64).trim();
+    const rawMode = String(body.mode || "sound");
+    const mode = rawMode === "vibrate" || rawMode === "silent" ? rawMode : "sound";
+    if (!UUID_RE.test(conversationId) || !UUID_RE.test(targetUserId) || !pingId) {
+      return reply(request, { error: "Valid conversationId, targetUserId, and pingId required." }, 400);
+    }
+    const { data: members } = await admin
+      .from("conversation_members")
+      .select("user_id")
+      .eq("conversation_id", conversationId)
+      .in("user_id", [user.id, targetUserId]);
+
+    const memberIds = new Set((members || []).map((m) => m.user_id));
+    if (!memberIds.has(user.id) || !memberIds.has(targetUserId)) {
+      return reply(request, { error: "Not a conversation member." }, 403);
+    }
+
+    const { data: recvProfile } = await admin
+      .from("profiles")
+      .select("display_name,username")
+      .eq("id", user.id)
+      .maybeSingle();
+    const receiverName = recvProfile?.display_name || recvProfile?.username || "Contact";
+
+    await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{
+          topic: `whisper-notify-ack-${targetUserId}`,
+          event: "notify_now_ack",
+          payload: {
+            pingId,
+            conversationId,
+            receiverId: user.id,
+            receiverName,
+            mode,
+          },
+        }],
+      }),
+    }).catch(() => {});
+
+    const sa = getServiceAccount();
+    if (sa) {
+      const { data: subs } = await admin
+        .from("push_subscriptions")
+        .select("id,subscription")
+        .eq("user_id", targetUserId);
+      if (subs?.length) {
+        await Promise.all(
+          subs.map(async (row) => {
+            const subObj = row.subscription as { type?: string; token?: string } | null;
+            if (subObj?.type !== "fcm" || !subObj?.token) return;
+            try {
+              const res = await sendFcmDataMessage(sa, subObj.token, {
+                type: "notify_now_ack",
+                conversationId,
+                pingId,
+                receiverName,
+                mode,
+                sentAt: String(Date.now()),
+              });
+              if (!res.ok && res.remove) {
+                await admin.from("push_subscriptions").delete().eq("id", row.id);
+              }
+            } catch {
+              // Best-effort
+            }
+          }),
+        );
+      }
+    }
+
+    return reply(request, { acked: true });
   }
 
   return reply(request, { error: "Unknown action." }, 400);

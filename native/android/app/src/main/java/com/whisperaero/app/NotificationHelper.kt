@@ -18,10 +18,14 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -66,6 +70,14 @@ object NotificationHelper {
     private var activeToast: Toast? = null
     @Volatile
     private var lastSoundAtMs: Long = 0L
+    @Volatile
+    private var activeNotifyNowRingtone: Ringtone? = null
+    @Volatile
+    private var notifyNowStopTask: Runnable? = null
+    @Volatile
+    private var notifyNowLoopTask: Runnable? = null
+    @Volatile
+    private var activeNotifyNowVibrator: Vibrator? = null
 
     private val chatHistory = ConcurrentHashMap<String, MutableList<BufferedMsgLine>>()
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
@@ -770,6 +782,125 @@ object NotificationHelper {
             }
             ringtone.play()
         } catch (_: Exception) {
+        }
+    }
+
+    private fun stopNotifyNowAlert() {
+        notifyNowStopTask?.let { mainHandler.removeCallbacks(it) }
+        notifyNowLoopTask?.let { mainHandler.removeCallbacks(it) }
+        notifyNowStopTask = null
+        notifyNowLoopTask = null
+        runCatching { activeNotifyNowRingtone?.stop() }
+        activeNotifyNowRingtone = null
+        runCatching { activeNotifyNowVibrator?.cancel() }
+        activeNotifyNowVibrator = null
+    }
+
+    fun triggerNotifyNowAlert(context: Context, conversationId: String, senderName: String): String {
+        val appCtx = context.applicationContext
+        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val ringerMode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+        val mode = when (ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> "sound"
+            AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+            else -> "silent"
+        }
+
+        mainHandler.post {
+            stopNotifyNowAlert()
+            when (mode) {
+                "sound" -> {
+                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    val ringtone = uri?.let { RingtoneManager.getRingtone(appCtx, it) }
+                    if (ringtone != null) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            ringtone.audioAttributes = AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                            ringtone.isLooping = true
+                        } else {
+                            @Suppress("DEPRECATION")
+                            ringtone.streamType = AudioManager.STREAM_NOTIFICATION
+                        }
+                        activeNotifyNowRingtone = ringtone
+                        runCatching { ringtone.play() }
+                        val startedAt = System.currentTimeMillis()
+                        val loopTask = object : Runnable {
+                            override fun run() {
+                                if (activeNotifyNowRingtone !== ringtone) return
+                                if (System.currentTimeMillis() - startedAt >= 5000L) return
+                                if (!ringtone.isPlaying) {
+                                    runCatching { ringtone.play() }
+                                }
+                                mainHandler.postDelayed(this, 850L)
+                            }
+                        }
+                        notifyNowLoopTask = loopTask
+                        mainHandler.postDelayed(loopTask, 850L)
+                    }
+                }
+                "vibrate" -> {
+                    val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        (appCtx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                    } else {
+                        @Suppress("DEPRECATION")
+                        appCtx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    }
+                    if (vib != null && vib.hasVibrator()) {
+                        activeNotifyNowVibrator = vib
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            vib.vibrate(VibrationEffect.createOneShot(5000L, VibrationEffect.DEFAULT_AMPLITUDE))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            vib.vibrate(5000L)
+                        }
+                    }
+                }
+            }
+            val stopTask = Runnable { stopNotifyNowAlert() }
+            notifyNowStopTask = stopTask
+            mainHandler.postDelayed(stopTask, 5000L)
+        }
+
+        val cleanSender = senderName.ifBlank { "Whisper" }
+        if (MainActivity.isAppInForeground) {
+            showNativeToast(appCtx, "$cleanSender is alerting you now")
+        } else if (isPermissionGranted(appCtx)) {
+            ensureChannels(appCtx)
+            val launchIntent = Intent(appCtx, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (conversationId.isNotBlank()) putExtra(EXTRA_CHAT_ID, conversationId)
+            }
+            val pi = PendingIntent.getActivity(
+                appCtx,
+                ("notify_now_$conversationId").hashCode(),
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notif = NotificationCompat.Builder(appCtx, CHANNEL_MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(cleanSender)
+                .setContentText("Alerting you now")
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            runCatching {
+                NotificationManagerCompat.from(appCtx).notify(("notify_now_$conversationId").hashCode(), notif)
+            }
+        }
+        return mode
+    }
+
+    fun formatNotifyNowAckMessage(receiverName: String, mode: String): String {
+        val cleanName = receiverName.ifBlank { "Contact" }
+        return when (mode) {
+            "sound" -> "$cleanName's phone is ringing (5s)"
+            "vibrate" -> "$cleanName's phone is vibrating (5s)"
+            "silent" -> "$cleanName received alert (silent mode)"
+            else -> "$cleanName is being notified now"
         }
     }
 

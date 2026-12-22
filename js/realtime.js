@@ -4,6 +4,7 @@ import { touchLastSeen } from './api.js?v=66';
 let dbChannel = null;
 let presenceChannel = null;
 let typingChannel = null;
+let notifyAckChannel = null;
 let typingConvId = null;
 let heartbeatTimer = null;
 let lastTypingSent = 0;
@@ -62,6 +63,13 @@ export function startRealtime(userId, handlers) {
       touchLastSeen().catch(() => {});
     }
   }, 60000);
+
+  notifyAckChannel = supabase
+    .channel(`whisper-notify-ack-${userId}`)
+    .on('broadcast', { event: 'notify_now_ack' }, ({ payload }) => {
+      handlers.onNotifyNowAck?.(payload);
+    })
+    .subscribe();
 }
 
 export function joinConversationTyping(conversationId, currentUserId, onRemoteTyping) {
@@ -69,6 +77,10 @@ export function joinConversationTyping(conversationId, currentUserId, onRemoteTy
     supabase.removeChannel(typingChannel);
     typingChannel = null;
     typingConvId = null;
+  }
+  if (notifyAckChannel) {
+    supabase.removeChannel(notifyAckChannel);
+    notifyAckChannel = null;
   }
   if (!conversationId || !currentUserId) return;
   typingConvId = conversationId;
@@ -114,6 +126,10 @@ export function stopRealtime() {
     supabase.removeChannel(typingChannel);
     typingChannel = null;
     typingConvId = null;
+  }
+  if (notifyAckChannel) {
+    supabase.removeChannel(notifyAckChannel);
+    notifyAckChannel = null;
   }
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);

@@ -215,6 +215,36 @@ object SessionStore {
         }
     }
 
+    fun sendNotifyNowAck(
+        context: Context,
+        client: OkHttpClient,
+        conversationId: String,
+        targetUserId: String,
+        pingId: String,
+        mode: String,
+    ) {
+        if (conversationId.isBlank() || targetUserId.isBlank() || pingId.isBlank()) return
+        val session = refreshAccessTokenIfNeeded(context, client) ?: return
+        try {
+            val payload = JSONObject()
+                .put("action", "notify_now_ack")
+                .put("conversationId", conversationId)
+                .put("targetUserId", targetUserId)
+                .put("pingId", pingId)
+                .put("mode", mode)
+                .toString()
+            val req = Request.Builder()
+                .url("${session.supabaseUrl}/functions/v1/push")
+                .addHeader("apikey", session.anonKey)
+                .addHeader("Authorization", "Bearer ${session.accessToken}")
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(req).execute().close()
+        } catch (_: Exception) {
+        }
+    }
+
     fun isBackgroundSyncEnabled(context: Context): Boolean {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BG_SYNC, false)
     }

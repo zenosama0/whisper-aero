@@ -1,6 +1,6 @@
 {
-  "version": "2026.11.27.68",
-  "generatedAt": "2026-12-17T21:49:35.641Z",
+  "version": "2026.11.27.69",
+  "generatedAt": "2026-12-22T12:24:54.260Z",
   "files": {
     "app-config.js": {
       "sha256": "24df078aa4c94f3f241f63bd89ff196af64446b3ba388a9ce08125aad4437e75",
@@ -10,9 +10,33 @@
       "sha256": "46193a5268b3023c571ac059310ae19d1885144e49fc4d8e36d7579a794cdf1c",
       "size": 28
     },
+    "assets/pets/beeg_car/eat.png": {
+      "sha256": "ae0251e080517139161a54a513df92d435d8eefb9d7bd08abc4b6aa5f01c5280",
+      "size": 22627
+    },
+    "assets/pets/beeg_car/happy.png": {
+      "sha256": "d8b5c00753eee096575bcb90142b8444899f11cdc9c589dc304175a9c239d016",
+      "size": 38315
+    },
+    "assets/pets/beeg_car/idle.png": {
+      "sha256": "adde27da8ccd3092b14943ecb263b2891582cd3922d7657817378450d0a77904",
+      "size": 18932
+    },
+    "assets/pets/beeg_car/shower.png": {
+      "sha256": "db3d064802f050410171f12fd78426691fe81f5ae08fce705be19ff9492b1643",
+      "size": 35582
+    },
+    "assets/pets/beeg_car/skins/classic/idle.png": {
+      "sha256": "5e3ac2f8c498ef4432b5d52c9ca6b1810450f84edb7e1675c5e86430b837267b",
+      "size": 12699
+    },
+    "assets/pets/beeg_car/sleep.png": {
+      "sha256": "d7f641d733159617036c517c1665cc1aeb6596b714e5561c05e503826f9b990b",
+      "size": 29576
+    },
     "assets/pets/catalog.json": {
-      "sha256": "4a316a2624975be558c3f17015cba9239e6199a1102743971976ee2048c81220",
-      "size": 9419
+      "sha256": "365ce768c956eecaa0a1279d94b62da11a538543d9d7b5cbc17b4a1b1ed24519",
+      "size": 11184
     },
     "assets/pets/README.md": {
       "sha256": "e707b80d7275b5e99567df8b21c7392272e8c206ea62232851dfca22a669c233",
@@ -87,12 +111,12 @@
       "size": 823
     },
     "index.html": {
-      "sha256": "215de3b6a5a404e02bb4deb033afdf6e7d410c8881e51425a62f4dff2acaf275",
+      "sha256": "aaf4728a492bb45a55a56f50d89338956a2169d215c2b3a168c440726f509236",
       "size": 40623
     },
     "js/api.js": {
-      "sha256": "0a791d7e643c1106d4194459128198ffac677c74ac3f88aed338440328220d38",
-      "size": 60838
+      "sha256": "8e99ce73b05f1194ebf820b6a600b2ff69462d954f8293c39e56979efb9b5529",
+      "size": 61535
     },
     "js/compression.js": {
       "sha256": "fd9bce0fe2dff313a4c3594d528c7a1420fcf72fc96decb8fbc8ac2258449967",
@@ -119,8 +143,8 @@
       "size": 10317
     },
     "js/main.js": {
-      "sha256": "87178394b1dd9849c72dd099bb0999505fd36f702c54a5c5628da7e6ff4642d6",
-      "size": 153365
+      "sha256": "4c02813fc89bcffc7be71bb4680ba833318687a97d3f444718ff89b5a5c0abb9",
+      "size": 155392
     },
     "js/media-crypto.js": {
       "sha256": "ba88fe3c18813ce5788567f33f1aed51653206c02728b4b54bdadafe4935eb58",
@@ -151,8 +175,8 @@
       "size": 14941
     },
     "js/realtime.js": {
-      "sha256": "010e71afa74df82d3fe6427bfaee44fde403b4077f7c7703c59671cc8b54198e",
-      "size": 3982
+      "sha256": "12f6d81098133ecf8e1848da12558f7827f1be4e45105dddd7714251b3325449",
+      "size": 4433
     },
     "js/state.js": {
       "sha256": "281030df51e75d614ae38fb67d5229c681220373eab27a314766802832e7a1de",
@@ -215,7 +239,7 @@
       "size": 16749
     },
     "sw.js": {
-      "sha256": "90f7a620bdcdd2892a8abde8d7375aa4cb90c71cd7d958ed8289e4929791f52f",
+      "sha256": "06563216b34d4d4c44f0459e7b54fe11df8113ec11793674b150ee73d01a4abf",
       "size": 6138
     },
     "themes.css": {
@@ -223,8 +247,8 @@
       "size": 69132
     },
     "version.json": {
-      "sha256": "8eab47538b0d8d7699112e1f1d6eeb7bf93625098051bcf1c35fb8fc7c997add",
-      "size": 278
+      "sha256": "6d045ffc8c857b23680b4f199c637a7e08f2e9e26bb5df2640b8b84f181336e7",
+      "size": 297
     }
   }
 }

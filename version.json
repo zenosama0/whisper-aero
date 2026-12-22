@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.68",
-  "minNativeVersion": "2026.11.27.61",
-  "apkVersion": "2026.11.27.61",
-  "requiresApk": false,
-  "notes": "Preserve built-in placeholder pixel art when renaming pet IDs (fixing beeg_cat) and avoid preloading missing PNGs in placeholder mode."
+  "version": "2026.11.27.69",
+  "minNativeVersion": "2026.11.27.69",
+  "apkVersion": "2026.11.27.69",
+  "requiresApk": true,
+  "notes": "Added Notify now in the per-chat three-dot menu to ring or vibrate the recipient's Android device for 5 seconds and toast confirmation back to the sender."
 }
