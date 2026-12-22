@@ -511,11 +511,6 @@ class BubbleActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun setCallActive(active: Boolean, isVideo: Boolean) {
-            CallForegroundService.setCallActive(this@BubbleActivity, active, isVideo)
-        }
-
-        @JavascriptInterface
         fun setCallSpeakerEnabled(enabled: Boolean) {
             CallForegroundService.setSpeakerEnabled(this@BubbleActivity, enabled)
         }
