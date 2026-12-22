@@ -1,4 +1,4 @@
-import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=73';
+import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=74';
 
 export const DEFAULT_REACTION_PALETTE = ['✨', '😆', '💖', '😢', '😭', '💀', '💜'];
 export const DEFAULT_DOUBLE_TAP_EMOJI = '❤️';
@@ -601,6 +601,17 @@ function scheduleServerThemeSync(scopeKey, payload) {
   );
 }
 
+export function syncAppPrefsToServer() {
+  const ts = Date.now();
+  try { localStorage.setItem('whisper-theme-ts', String(ts)); } catch {}
+  scheduleServerThemeSync('app_prefs', {
+    theme: state.user?.theme || localStorage.getItem('whisper-theme') || 'aero',
+    frostedGlass: state.frostedGlass,
+    liquidGlass: state.liquidGlass,
+    updatedAt: ts,
+  });
+}
+
 export function setFrostedGlass(enabled) {
   state.frostedGlass = Boolean(enabled);
   try {
@@ -610,11 +621,7 @@ export function setFrostedGlass(enabled) {
       localStorage.setItem('whisper-liquid-glass', 'false');
     }
   } catch {}
-  scheduleServerThemeSync('app_prefs', {
-    theme: state.user?.theme || 'aero',
-    frostedGlass: state.frostedGlass,
-    liquidGlass: state.liquidGlass,
-  });
+  syncAppPrefsToServer();
   return state.frostedGlass;
 }
 
@@ -627,11 +634,7 @@ export function setLiquidGlass(enabled) {
       localStorage.setItem('whisper-frosted-glass', 'false');
     }
   } catch {}
-  scheduleServerThemeSync('app_prefs', {
-    theme: state.user?.theme || 'aero',
-    frostedGlass: state.frostedGlass,
-    liquidGlass: state.liquidGlass,
-  });
+  syncAppPrefsToServer();
   return state.liquidGlass;
 }
 
@@ -797,19 +800,29 @@ export function applyServerThemesSnapshot(rows) {
       try { localStorage.setItem('whisper-custom-themes-v1', JSON.stringify(state.customThemes)); } catch {}
       changed = true;
     } else if (k === 'app_prefs' && v && typeof v === 'object') {
-      if (v.theme && state.user) {
+      const serverTs = Number(v.updatedAt || 0);
+      let localTs = 0;
+      try { localTs = Number(localStorage.getItem('whisper-theme-ts') || 0); } catch {}
+      if (v.theme && state.user && serverTs > 0 && serverTs >= localTs) {
         state.user.theme = v.theme;
-        try { localStorage.setItem('whisper-theme', v.theme); } catch {}
+        try {
+          localStorage.setItem('whisper-theme', v.theme);
+          localStorage.setItem('whisper-theme-ts', String(serverTs));
+        } catch {}
+        changed = true;
+      } else if (state.user?.theme && (serverTs === 0 || localTs > serverTs)) {
+        syncAppPrefsToServer();
       }
       if (typeof v.frostedGlass === 'boolean') {
         state.frostedGlass = v.frostedGlass;
         try { localStorage.setItem('whisper-frosted-glass', v.frostedGlass ? 'true' : 'false'); } catch {}
+        changed = true;
       }
       if (typeof v.liquidGlass === 'boolean') {
         state.liquidGlass = v.liquidGlass && !state.frostedGlass;
         try { localStorage.setItem('whisper-liquid-glass', state.liquidGlass ? 'true' : 'false'); } catch {}
+        changed = true;
       }
-      changed = true;
     } else if (k.startsWith('chat:')) {
       const cid = k.slice(5);
       if (!cid) continue;

@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=73';
-import * as api from './api.js?v=73';
+import { config, configured, supabase } from './config.js?v=74';
+import * as api from './api.js?v=74';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=73';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=73';
+} from './idb.js?v=74';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=74';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=73';
+} from './outbox.js?v=74';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=73';
-import { compressMediaFile } from './compression.js?v=73';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=73';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=73';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=73';
+} from './e2ee.js?v=74';
+import { compressMediaFile } from './compression.js?v=74';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=74';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=74';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=74';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=73';
+} from './media.js?v=74';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -51,8 +51,8 @@ import {
   triggerNativeCallAlarm,
   triggerNativeNotifyNowAlert,
   triggerNativeStreakReminderTest,
-} from './native.js?v=73';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=73';
+} from './native.js?v=74';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=74';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -67,7 +67,7 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=73';
+} from './features.js?v=74';
 import {
   acceptLiveCall,
   declineIncomingCall,
@@ -76,7 +76,7 @@ import {
   setCallEventRecorder,
   signalCallReady,
   startLiveCall,
-} from './webrtc.js?v=73';
+} from './webrtc.js?v=74';
 import {
   applyServerThemesSnapshot,
   applyStreakRestore,
@@ -93,8 +93,9 @@ import {
   setChatDraft,
   setServerThemeSyncHandler,
   state,
+  syncAppPrefsToServer,
   upsertMessage,
-} from './state.js?v=73';
+} from './state.js?v=74';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -116,7 +117,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=73';
+} from './ui/chat.js?v=74';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -135,7 +136,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=73';
+} from './ui/modals.js?v=74';
 import {
   $,
   $$,
@@ -156,7 +157,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=73';
+} from './utils.js?v=74';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -984,7 +985,7 @@ const THEME_CLASS_LIST = [
   'theme-custom',
 ];
 
-function setTheme(theme) {
+function setTheme(theme, { fromServer = false } = {}) {
   let target = String(theme || 'aero');
   let custom = null;
   if (target.startsWith('custom:')) {
@@ -994,6 +995,10 @@ function setTheme(theme) {
 
   state.user.theme = target;
   localStorage.setItem('whisper-theme', target);
+  if (!fromServer) {
+    try { localStorage.setItem('whisper-theme-ts', String(Date.now())); } catch {}
+    if (state.user?.id) syncAppPrefsToServer();
+  }
 
   const dark = isThemeDark(target);
   document.body.classList.remove(...THEME_CLASS_LIST);
@@ -2073,7 +2078,7 @@ async function enterCloud(user) {
     void api.loadUserThemesFromServer(user.id).then((rows) => {
       if (activeUserId !== user.id || !rows?.length) return;
       if (applyServerThemesSnapshot(rows)) {
-        setTheme(state.user.theme);
+        setTheme(state.user.theme, { fromServer: true });
         applyChatTheme();
       }
     }).catch(() => {});

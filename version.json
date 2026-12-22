@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.73",
+  "version": "2026.11.27.74",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.73",
   "requiresApk": false,
-  "notes": "Added View event triggers developer debugger with full step-by-step receiver diagnostics, fallback for older APKs, unblocked Web OTA, and fixed Notify now Cancel button layout."
+  "notes": "Fix app theme reverting to Discord on page refresh by syncing theme changes with timestamped server app_prefs."
 }
