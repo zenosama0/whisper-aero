@@ -49,13 +49,13 @@ async function loadHeic2Any() {
   if (!heic2anyPromise) {
     heic2anyPromise = new Promise((resolve, reject) => {
       if (typeof document === 'undefined') {
-        import('./vendor/heic2any.min.js?v=76')
+        import('./vendor/heic2any.min.js?v=77')
           .then((m) => resolve(m.default || globalThis.heic2any || m))
           .catch(reject);
         return;
       }
       const script = document.createElement('script');
-      script.src = './js/vendor/heic2any.min.js?v=76';
+      script.src = './js/vendor/heic2any.min.js?v=77';
       script.async = true;
       script.onload = () => {
         if (typeof globalThis.heic2any === 'function') resolve(globalThis.heic2any);

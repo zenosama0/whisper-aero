@@ -16,6 +16,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -117,6 +118,11 @@ object DownloadSaver {
     }
 
     private const val POINTER_PREFS = "whisper_media_pointers"
+    private val inflightSaves = ConcurrentHashMap.newKeySet<String>()
+
+    private fun hasValidSavedMedia(context: Context, cleanId: String): Boolean {
+        return openSavedMedia(context, cleanId)?.stream?.use { true } ?: false
+    }
 
     fun saveMediaWithPointer(
         context: Context,
@@ -127,6 +133,7 @@ object DownloadSaver {
     ) {
         val cleanId = attachmentId.trim()
         if (cleanId.isEmpty() || base64Data.isBlank()) return
+        if (!inflightSaves.add(cleanId)) return
         val cleanName = fileName
             .replace(Regex("[\\\\/:*?\"<>|]"), "_")
             .trim()
@@ -135,9 +142,11 @@ object DownloadSaver {
 
         pool.execute {
             try {
+                val appCtx = context.applicationContext
+                if (hasValidSavedMedia(appCtx, cleanId)) return@execute
+
                 val bytes = Base64.decode(base64Data, Base64.DEFAULT)
                 if (bytes.isEmpty()) return@execute
-                val appCtx = context.applicationContext
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val resolver = appCtx.contentResolver
@@ -188,6 +197,8 @@ object DownloadSaver {
                         .apply()
                 }
             } catch (_: Exception) {
+            } finally {
+                inflightSaves.remove(cleanId)
             }
         }
     }

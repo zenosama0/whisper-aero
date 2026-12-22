@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.76",
+  "version": "2026.11.27.77",
   "minNativeVersion": "2026.11.27.61",
-  "apkVersion": "2026.11.27.76",
+  "apkVersion": "2026.11.27.77",
   "requiresApk": false,
-  "notes": "Adaptive text contrast across themes/wallpapers/call screen, redesigned Call Screen with ringing status, minimize pill, speaker/earpiece switcher, single-step Answer/Decline, fixed missed-call Call button, and side-by-side icon-only Voice/Video call modal."
+  "notes": "Fix duplicate image/media saving on receive and on Download across JS and Android Gallery."
 }

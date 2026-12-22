@@ -1,8 +1,8 @@
-import * as api from '../api.js?v=76';
-import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=76';
-import { extractStickerId, getStickerById } from '../stickers.js?v=76';
-import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=76';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=76';
+import * as api from '../api.js?v=77';
+import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=77';
+import { extractStickerId, getStickerById } from '../stickers.js?v=77';
+import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=77';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=77';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -11,7 +11,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=76';
+} from '../native.js?v=77';
 import {
   formatAudioClock,
   isAudioFile,
@@ -19,7 +19,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=76';
+} from '../media.js?v=77';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -32,7 +32,7 @@ import {
   setChatDraft,
   setPerChatTheme,
   state,
-} from '../state.js?v=76';
+} from '../state.js?v=77';
 import {
   $,
   avatarMarkup,
@@ -50,8 +50,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=76';
-import { openViewOnceMedia } from '../viewOnce.js?v=76';
+} from '../utils.js?v=77';
+import { openViewOnceMedia } from '../viewOnce.js?v=77';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -73,7 +73,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=76';
+} from '../features.js?v=77';
 
 export function parseSharedThemeMessage(text) {
   const raw = String(text || '').trim();
@@ -935,10 +935,17 @@ export function openLightbox(url, mimeType, fileName, attachmentId) {
   const dlBtn = $('#lightbox-download');
   if (dlBtn) {
     dlBtn.onclick = async () => {
+      if (dlBtn.disabled) return;
+      dlBtn.disabled = true;
       try {
-        await api.downloadAttachment(attachmentId, fileName);
+        const result = await api.downloadAttachment(attachmentId, fileName, mimeType || '');
+        if (isNativeAndroid()) {
+          showToast(result === 'already_saved' ? 'Already saved in Gallery' : 'Saved to Gallery');
+        }
       } catch (e) {
         showToast(e.message || 'Download failed');
+      } finally {
+        dlBtn.disabled = false;
       }
     };
   }
@@ -1208,10 +1215,13 @@ function buildDownloadCard(id, name, size = '') {
   const btn = card.querySelector('[data-download]');
   if (btn) {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       btn.disabled = true;
       try {
-        await api.downloadAttachment(id, name);
-        if (isNativeAndroid()) showToast('Downloading…');
+        const result = await api.downloadAttachment(id, name);
+        if (isNativeAndroid()) {
+          showToast(result === 'already_saved' ? 'Already saved in Gallery' : 'Saved');
+        }
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {
@@ -1786,10 +1796,13 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
 
   box.querySelectorAll('[data-download]').forEach((btn) => {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       btn.disabled = true;
       try {
-        await api.downloadAttachment(btn.dataset.download, btn.dataset.filename, btn.dataset.mimetype || '');
-        if (isNativeAndroid()) showToast('Downloading…');
+        const result = await api.downloadAttachment(btn.dataset.download, btn.dataset.filename, btn.dataset.mimetype || '');
+        if (isNativeAndroid()) {
+          showToast(result === 'already_saved' ? 'Already saved in Gallery' : 'Saved');
+        }
       } catch (error) {
         showToast(error.message || 'Download failed');
       } finally {

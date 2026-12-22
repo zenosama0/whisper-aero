@@ -1,32 +1,33 @@
-import { config, supabase } from './config.js?v=76';
-import { getDeviceId } from './idb.js?v=76';
+import { config, supabase } from './config.js?v=77';
+import { getDeviceId } from './idb.js?v=77';
 import {
   decryptAttachmentBytes,
   embedFileKeyTag,
   encryptAttachmentBytes,
   extractFileKeyTag,
-} from './media-crypto.js?v=76';
+} from './media-crypto.js?v=77';
 import {
+  hasNativeGalleryMedia,
   requestPeerMediaSync,
   resolveLocalMediaBlob,
   saveLocalMediaAndAck,
-} from './media-sync.js?v=76';
+} from './media-sync.js?v=77';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=76';
+} from './e2ee.js?v=77';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   isEventTriggersVisible,
   state,
-} from './state.js?v=76';
-import { downloadNativeFile } from './native.js?v=76';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=76';
+} from './state.js?v=77';
+import { downloadNativeFile } from './native.js?v=77';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=77';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -1280,69 +1281,84 @@ export async function sendAttachment({ conversationId, file, caption = '', reply
   return result;
 }
 
+const inflightAttachmentBlobs = new Map();
+
 export async function resolveAttachmentBlob(attachmentId) {
   if (!isUuid(attachmentId)) return null;
-  const metaEntry = state.fileKeyMetaMap?.get(attachmentId) || null;
-  const fileKeyMeta = metaEntry?.fileKeyMeta || null;
-  const conversationId = metaEntry?.conversationId || '';
-  const fileName = metaEntry?.fileName || fileKeyMeta?.name || 'attachment';
-  const mimeType = metaEntry?.mimeType || fileKeyMeta?.mime || 'application/octet-stream';
+  if (inflightAttachmentBlobs.has(attachmentId)) {
+    return inflightAttachmentBlobs.get(attachmentId);
+  }
 
-  // 1. Try local device gallery / IndexedDB first
-  const localBlob = await resolveLocalMediaBlob(attachmentId, fileKeyMeta?.sha256 || '');
-  if (localBlob) return localBlob;
+  const task = (async () => {
+    const metaEntry = state.fileKeyMetaMap?.get(attachmentId) || null;
+    const fileKeyMeta = metaEntry?.fileKeyMeta || null;
+    const conversationId = metaEntry?.conversationId || '';
+    const fileName = metaEntry?.fileName || fileKeyMeta?.name || 'attachment';
+    const mimeType = metaEntry?.mimeType || fileKeyMeta?.mime || 'application/octet-stream';
 
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return null;
+    // 1. Try local device gallery / IndexedDB first
+    const localBlob = await resolveLocalMediaBlob(attachmentId, fileKeyMeta?.sha256 || '');
+    if (localBlob) return localBlob;
 
-  const endpoint = `${config.supabaseUrl}/functions/v1/attachments?id=${encodeURIComponent(attachmentId)}`;
-  const response = await fetch(endpoint, {
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-      apikey: config.supabaseAnonKey,
-    },
-  });
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return null;
 
-  if (response.status === 410) {
-    const errJson = await response.json().catch(() => ({}));
-    if (errJson?.purged) {
-      return requestPeerMediaSync({
-        attachmentId,
-        conversationId: errJson.conversationId || conversationId,
-        expectedSha256: fileKeyMeta?.sha256 || errJson.sha256 || '',
-        fileName,
-        mimeType,
+    const endpoint = `${config.supabaseUrl}/functions/v1/attachments?id=${encodeURIComponent(attachmentId)}`;
+    const response = await fetch(endpoint, {
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: config.supabaseAnonKey,
+      },
+    });
+
+    if (response.status === 410) {
+      const errJson = await response.json().catch(() => ({}));
+      if (errJson?.purged) {
+        return requestPeerMediaSync({
+          attachmentId,
+          conversationId: errJson.conversationId || conversationId,
+          expectedSha256: fileKeyMeta?.sha256 || errJson.sha256 || '',
+          fileName,
+          mimeType,
+        });
+      }
+      return null;
+    }
+
+    if (!response.ok) return null;
+    const rawBuf = await response.arrayBuffer();
+    let finalBlob;
+    if (fileKeyMeta?.keyB64 && fileKeyMeta?.ivB64) {
+      const plainBytes = await decryptAttachmentBytes(
+        rawBuf,
+        fileKeyMeta.keyB64,
+        fileKeyMeta.ivB64,
+        fileKeyMeta.sha256 || '',
+      );
+      finalBlob = new Blob([plainBytes], { type: mimeType });
+    } else {
+      finalBlob = new Blob([rawBuf], {
+        type: response.headers.get('Content-Type') || mimeType,
       });
     }
-    return null;
-  }
 
-  if (!response.ok) return null;
-  const rawBuf = await response.arrayBuffer();
-  let finalBlob;
-  if (fileKeyMeta?.keyB64 && fileKeyMeta?.ivB64) {
-    const plainBytes = await decryptAttachmentBytes(
-      rawBuf,
-      fileKeyMeta.keyB64,
-      fileKeyMeta.ivB64,
-      fileKeyMeta.sha256 || '',
-    );
-    finalBlob = new Blob([plainBytes], { type: mimeType });
-  } else {
-    finalBlob = new Blob([rawBuf], {
-      type: response.headers.get('Content-Type') || mimeType,
+    await saveLocalMediaAndAck({
+      attachmentId,
+      conversationId,
+      blob: finalBlob,
+      fileName,
+      mimeType: finalBlob.type || mimeType,
+      sha256: fileKeyMeta?.sha256 || '',
     });
-  }
+    return finalBlob;
+  })();
 
-  await saveLocalMediaAndAck({
-    attachmentId,
-    conversationId,
-    blob: finalBlob,
-    fileName,
-    mimeType: finalBlob.type || mimeType,
-    sha256: fileKeyMeta?.sha256 || '',
-  });
-  return finalBlob;
+  inflightAttachmentBlobs.set(attachmentId, task);
+  try {
+    return await task;
+  } finally {
+    inflightAttachmentBlobs.delete(attachmentId);
+  }
 }
 
 export async function getAttachmentUrl(attachmentId) {
@@ -1377,9 +1393,17 @@ export async function getAttachmentUrl(attachmentId) {
 }
 
 export async function downloadAttachment(attachmentId, fileName, mimeType = '') {
+  const isNativeGallery = typeof window !== 'undefined' && Boolean(window.WhisperNative?.saveMediaToGallery);
+  if (isNativeGallery && (await hasNativeGalleryMedia(attachmentId))) {
+    return 'already_saved';
+  }
+
   const blob = await resolveAttachmentBlob(attachmentId).catch(() => null);
   if (blob) {
-    if (typeof window !== 'undefined' && window.WhisperNative?.saveMediaToGallery) {
+    if (isNativeGallery) {
+      if (await hasNativeGalleryMedia(attachmentId)) {
+        return 'native';
+      }
       await saveLocalMediaAndAck({
         attachmentId,
         conversationId: state.fileKeyMetaMap?.get(attachmentId)?.conversationId || '',
