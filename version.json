@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.74",
+  "version": "2026.11.27.75",
   "minNativeVersion": "2026.11.27.61",
   "apkVersion": "2026.11.27.73",
   "requiresApk": false,
-  "notes": "Fix app theme reverting to Discord on page refresh by syncing theme changes with timestamped server app_prefs."
+  "notes": "Fix ReferenceError in Notify now Send alert and Cancel handlers so alerts dispatch properly."
 }
