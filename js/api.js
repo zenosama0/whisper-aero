@@ -1,31 +1,31 @@
-import { config, supabase } from './config.js?v=66';
-import { getDeviceId } from './idb.js?v=66';
+import { config, supabase } from './config.js?v=71';
+import { getDeviceId } from './idb.js?v=71';
 import {
   decryptAttachmentBytes,
   embedFileKeyTag,
   encryptAttachmentBytes,
   extractFileKeyTag,
-} from './media-crypto.js?v=66';
+} from './media-crypto.js?v=71';
 import {
   requestPeerMediaSync,
   resolveLocalMediaBlob,
   saveLocalMediaAndAck,
-} from './media-sync.js?v=66';
+} from './media-sync.js?v=71';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=66';
+} from './e2ee.js?v=71';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=66';
-import { downloadNativeFile } from './native.js?v=66';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=66';
+} from './state.js?v=71';
+import { downloadNativeFile } from './native.js?v=71';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=71';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -600,7 +600,35 @@ export async function loadInboxSummary(userId) {
     const latestByConv = new Map();
     const unreadByConv = new Map();
 
-    for (const m of recentRows || []) {
+    // If get_inbox_overview returned a soft-deleted Notify control message as latest, swap in the real latest message.
+    const dirtyConvIds = [...new Set(
+      (recentRows || [])
+        .filter((m) => isNotifyControlBody(m.body))
+        .map((m) => m.conversation_id)
+        .filter(Boolean),
+    )];
+    let filteredRows = (recentRows || []).filter((m) => !isNotifyControlBody(m.body));
+    if (dirtyConvIds.length) {
+      const cleanRepl = [];
+      await Promise.all(dirtyConvIds.map(async (cid) => {
+        const { data: realRows } = await supabase
+          .from('messages')
+          .select('id,conversation_id,sender_id,body,attachment_id,deleted_at,created_at')
+          .eq('conversation_id', cid)
+          .not('body', 'like', '⟦W_NOTIFY_%')
+          .order('created_at', { ascending: false })
+          .limit(1);
+        const orig = (recentRows || []).find((r) => r.conversation_id === cid);
+        if (realRows?.[0]) {
+          cleanRepl.push({ ...realRows[0], unread_count: Number(orig?.unread_count || 0) });
+        } else if (orig) {
+          unreadByConv.set(cid, Number(orig.unread_count || 0));
+        }
+      }));
+      filteredRows = [...filteredRows, ...cleanRepl];
+    }
+
+    for (const m of filteredRows) {
       const own = ownMap.get(m.conversation_id);
       if (!latestByConv.has(m.conversation_id)) {
         const file = m.attachment_id ? attachmentMap.get(m.attachment_id) : null;
@@ -923,13 +951,15 @@ export async function loadMessages(conversationId, userId, { before = null, limi
     .from('messages')
     .select('id,conversation_id,sender_id,body,attachment_id,reply_to_id,edited_at,deleted_at,created_at')
     .eq('conversation_id', conversationId)
+    .not('body', 'like', '⟦W_NOTIFY_%')
     .order('created_at', { ascending: false })
     .limit(limit);
 
   if (before) req = req.lt('created_at', before);
   const { data: rows, error } = await req;
   if (error) throw error;
-  const chronological = [...(rows || [])].reverse();
+  const visibleRows = (rows || []).filter((r) => !isNotifyControlBody(r.body));
+  const chronological = [...visibleRows].reverse();
   const messages = await hydrateMessages(chronological, userId);
   return { messages, hasMore: (rows || []).length === limit };
 }
@@ -1472,21 +1502,85 @@ export async function triggerPushNotification({ conversationId = '', targetUserI
   }
 }
 
-export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper', durationSec = 5) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) return { error: 'Sign in required.' };
-  const res = await fetch(`${config.supabaseUrl}/functions/v1/push`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: config.supabaseAnonKey,
-      Authorization: `Bearer ${session.access_token}`,
-    },
-    body: JSON.stringify({ action: 'notify_now', conversationId, pingId, title, durationSec }),
+export const NOTIFY_NOW_PREFIX = '⟦W_NOTIFY_NOW⟧|';
+export const NOTIFY_ACK_PREFIX = '⟦W_NOTIFY_ACK⟧|';
+
+export function isNotifyControlBody(raw) {
+  const clean = String(raw || '').trim();
+  return clean.startsWith(NOTIFY_NOW_PREFIX) || clean.startsWith(NOTIFY_ACK_PREFIX);
+}
+
+export function parseNotifyNowBody(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean.startsWith(NOTIFY_NOW_PREFIX)) return null;
+  const parts = clean.slice(NOTIFY_NOW_PREFIX.length).split('|');
+  if (parts.length < 2) return null;
+  const dur = Math.max(5, Math.min(60, Math.round(Number(parts[0] || 5)) || 5));
+  const pingId = String(parts[1] || '').trim();
+  if (!pingId) return null;
+  return { durationSec: dur, pingId };
+}
+
+export function parseNotifyAckBody(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean.startsWith(NOTIFY_ACK_PREFIX)) return null;
+  const parts = clean.slice(NOTIFY_ACK_PREFIX.length).split('|');
+  if (parts.length < 4) return null;
+  const status = parts[0] === 'ended' || parts[0] === 'dismissed' ? parts[0] : 'started';
+  const mode = parts[1] === 'vibrate' || parts[1] === 'silent' ? parts[1] : 'sound';
+  const durationSec = Math.max(5, Math.min(60, Math.round(Number(parts[2] || 5)) || 5));
+  const pingId = String(parts[3] || '').trim();
+  if (!pingId) return null;
+  return { status, mode, durationSec, pingId };
+}
+
+export function buildNotifyAckBody(status, mode, durationSec, pingId) {
+  const safeStatus = status === 'ended' || status === 'dismissed' ? status : 'started';
+  const safeMode = mode === 'vibrate' || mode === 'silent' ? mode : 'sound';
+  const safeDur = Math.max(5, Math.min(60, Math.round(Number(durationSec || 5)) || 5));
+  return `${NOTIFY_ACK_PREFIX}${safeStatus}|${safeMode}|${safeDur}|${pingId}`;
+}
+
+export async function sendNotifyControlMessage(
+  conversationId,
+  wireBody,
+  { title = 'Whisper', tag = 'whisper-notify', kind = 'notify_now' } = {},
+) {
+  requireConversationId(conversationId);
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return { error: 'Sign in required.' };
+  const { data, error } = await supabase
+    .from('messages')
+    .insert({ conversation_id: conversationId, sender_id: user.id, body: wireBody })
+    .select('id')
+    .single();
+  if (error) return { error: error.message || 'Could not send alert.' };
+  void triggerPushNotification({
+    conversationId,
+    title,
+    body: wireBody,
+    tag,
+    kind,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return { error: data.error || 'Could not send alert.' };
-  return data;
+  if (data?.id) {
+    void supabase
+      .from('messages')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('id', data.id)
+      .then(() => {})
+      .catch(() => {});
+  }
+  return { ok: true, id: data?.id || null };
+}
+
+export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper', durationSec = 5) {
+  const safeDur = [5, 10, 30, 60].includes(Number(durationSec)) ? Number(durationSec) : 5;
+  const wireBody = `${NOTIFY_NOW_PREFIX}${safeDur}|${pingId}`;
+  return sendNotifyControlMessage(conversationId, wireBody, {
+    title,
+    tag: `whisper-notify-${pingId}`,
+    kind: 'notify_now',
+  });
 }
 
 const LINK_PREVIEW_LS_KEY = 'whisper-link-previews-v1';

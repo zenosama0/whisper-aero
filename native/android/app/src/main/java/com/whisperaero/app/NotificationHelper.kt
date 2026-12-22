@@ -40,6 +40,9 @@ import androidx.core.graphics.drawable.IconCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -47,6 +50,13 @@ import java.util.concurrent.TimeUnit
 data class BufferedMsgLine(
     val text: String,
     val timestamp: Long,
+)
+
+data class NotifyAckPayload(
+    val status: String,
+    val mode: String,
+    val durationSec: Int,
+    val pingId: String,
 )
 
 object NotificationHelper {
@@ -69,6 +79,12 @@ object NotificationHelper {
     const val EXTRA_ALERT_MODE = "alertMode"
     const val EXTRA_DURATION_SEC = "durationSec"
     const val KEY_REPLY_TEXT = "key_reply_text"
+
+    const val NOTIFY_NOW_PREFIX = "⟦W_NOTIFY_NOW⟧|"
+    const val NOTIFY_ACK_PREFIX = "⟦W_NOTIFY_ACK⟧|"
+
+    private val seenNotifyPingIds = LinkedHashSet<String>()
+    private val seenNotifyAckKeys = LinkedHashSet<String>()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile
@@ -993,6 +1009,136 @@ object NotificationHelper {
             }
         }
         return mode
+    }
+
+    fun isNotifyControlBody(raw: String?): Boolean {
+        val clean = raw?.trim().orEmpty()
+        return clean.startsWith(NOTIFY_NOW_PREFIX) || clean.startsWith(NOTIFY_ACK_PREFIX)
+    }
+
+    fun parseNotifyNowBody(raw: String?): Pair<Int, String>? {
+        val clean = raw?.trim().orEmpty()
+        if (!clean.startsWith(NOTIFY_NOW_PREFIX)) return null
+        val parts = clean.removePrefix(NOTIFY_NOW_PREFIX).split('|')
+        if (parts.size < 2) return null
+        val dur = (parts[0].toIntOrNull() ?: 5).coerceIn(5, 60)
+        val pingId = parts[1].trim()
+        if (pingId.isEmpty()) return null
+        return dur to pingId
+    }
+
+    fun parseNotifyAckBody(raw: String?): NotifyAckPayload? {
+        val clean = raw?.trim().orEmpty()
+        if (!clean.startsWith(NOTIFY_ACK_PREFIX)) return null
+        val parts = clean.removePrefix(NOTIFY_ACK_PREFIX).split('|')
+        if (parts.size < 4) return null
+        val status = when (parts[0].trim()) {
+            "ended", "dismissed" -> parts[0].trim()
+            else -> "started"
+        }
+        val mode = when (parts[1].trim()) {
+            "vibrate", "silent" -> parts[1].trim()
+            else -> "sound"
+        }
+        val dur = (parts[2].toIntOrNull() ?: 5).coerceIn(5, 60)
+        val pingId = parts[3].trim()
+        if (pingId.isEmpty()) return null
+        return NotifyAckPayload(status, mode, dur, pingId)
+    }
+
+    fun buildNotifyAckBody(status: String, mode: String, durationSec: Int, pingId: String): String {
+        val safeStatus = if (status == "ended" || status == "dismissed") status else "started"
+        val safeMode = if (mode == "vibrate" || mode == "silent") mode else "sound"
+        val safeDur = durationSec.coerceIn(5, 60)
+        return "$NOTIFY_ACK_PREFIX$safeStatus|$safeMode|$safeDur|$pingId"
+    }
+
+    fun isRecentNotifyIso(iso: String?, maxAgeMs: Long = 90_000L): Boolean {
+        val raw = iso?.trim().orEmpty()
+        if (raw.isEmpty()) return false
+        return try {
+            val normalized = raw.replace(Regex("\\.\\d+"), "").replace("+00:00", "Z")
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("UTC")
+            val ts = fmt.parse(normalized)?.time ?: return false
+            (System.currentTimeMillis() - ts) in -30_000L..maxAgeMs
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun claimNotifyPing(pingId: String): Boolean {
+        if (pingId.isBlank()) return false
+        synchronized(seenNotifyPingIds) {
+            if (!seenNotifyPingIds.add(pingId)) return false
+            while (seenNotifyPingIds.size > 100) {
+                val oldest = seenNotifyPingIds.firstOrNull() ?: break
+                seenNotifyPingIds.remove(oldest)
+            }
+            return true
+        }
+    }
+
+    fun showNotifyAckToastOnce(context: Context, pingId: String, status: String, message: String) {
+        if (pingId.isNotBlank()) {
+            val key = "$pingId:$status"
+            synchronized(seenNotifyAckKeys) {
+                if (!seenNotifyAckKeys.add(key)) return
+                while (seenNotifyAckKeys.size > 100) {
+                    val oldest = seenNotifyAckKeys.firstOrNull() ?: break
+                    seenNotifyAckKeys.remove(oldest)
+                }
+            }
+        }
+        showNativeToast(context, message)
+    }
+
+    fun handleIncomingNotifyNow(
+        context: Context,
+        http: OkHttpClient,
+        conversationId: String,
+        senderName: String,
+        durationSec: Int,
+        pingId: String,
+    ) {
+        if (!claimNotifyPing(pingId)) return
+        val appCtx = context.applicationContext
+        val safeDur = durationSec.coerceIn(5, 60)
+        var resolvedMode = "sound"
+        resolvedMode = triggerNotifyNowAlert(
+            context = appCtx,
+            conversationId = conversationId,
+            senderId = "",
+            senderName = senderName,
+            pingId = pingId,
+            durationSec = safeDur,
+            onEnded = { endStatus ->
+                if (conversationId.isNotBlank() && pingId.isNotBlank()) {
+                    ioPool.execute {
+                        SessionStore.sendNotifyControlMessage(
+                            appCtx,
+                            http,
+                            conversationId,
+                            buildNotifyAckBody(endStatus, resolvedMode, safeDur, pingId),
+                            "whisper-nack-$pingId-$endStatus",
+                            "notify_now_ack",
+                        )
+                    }
+                }
+            },
+        )
+        if (conversationId.isNotBlank() && pingId.isNotBlank()) {
+            ioPool.execute {
+                SessionStore.sendNotifyControlMessage(
+                    appCtx,
+                    http,
+                    conversationId,
+                    buildNotifyAckBody("started", resolvedMode, safeDur, pingId),
+                    "whisper-nack-$pingId-started",
+                    "notify_now_ack",
+                )
+            }
+        }
     }
 
     fun formatNotifyNowAckMessage(

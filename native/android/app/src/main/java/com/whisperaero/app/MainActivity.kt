@@ -1116,6 +1116,33 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun triggerNotifyNowAlert(conversationId: String?, senderName: String?, pingId: String?, durationSec: Int) {
+            val convId = conversationId?.trim().orEmpty()
+            val pId = pingId?.trim().orEmpty()
+            if (convId.isEmpty() || pId.isEmpty()) return
+            NotificationHelper.handleIncomingNotifyNow(
+                context = this@MainActivity,
+                http = http,
+                conversationId = convId,
+                senderName = senderName?.trim().orEmpty().ifBlank { "Whisper" },
+                durationSec = durationSec.coerceIn(5, 60),
+                pingId = pId,
+            )
+        }
+
+        @JavascriptInterface
+        fun showNotifyAckToast(pingId: String?, status: String?, message: String?) {
+            val msg = message?.trim().orEmpty()
+            if (msg.isEmpty()) return
+            NotificationHelper.showNotifyAckToastOnce(
+                this@MainActivity,
+                pingId?.trim().orEmpty(),
+                status?.trim().orEmpty().ifBlank { "started" },
+                msg,
+            )
+        }
+
+        @JavascriptInterface
         fun playNotificationSound() {
             NotificationHelper.playInAppNotificationSound(this@MainActivity)
         }

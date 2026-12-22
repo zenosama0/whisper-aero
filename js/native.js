@@ -458,3 +458,41 @@ export function downloadNativeFile(url, fileName, mimeType = '') {
   }
   return false;
 }
+
+export function triggerNativeNotifyNowAlert({
+  conversationId = '',
+  senderName = 'Whisper',
+  pingId = '',
+  durationSec = 5,
+} = {}) {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.triggerNotifyNowAlert === 'function') {
+      window.WhisperNative.triggerNotifyNowAlert(
+        String(conversationId || ''),
+        String(senderName || 'Whisper'),
+        String(pingId || ''),
+        Math.max(5, Math.min(60, Number(durationSec || 5) || 5)),
+      );
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}
+
+export function showNativeNotifyAckToast(pingId = '', status = 'started', message = '') {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.showNotifyAckToast === 'function') {
+      window.WhisperNative.showNotifyAckToast(
+        String(pingId || ''),
+        String(status || 'started'),
+        String(message || ''),
+      );
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}

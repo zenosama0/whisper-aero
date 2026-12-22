@@ -234,8 +234,24 @@ class WhisperSyncService : Service() {
                     if (senderId.isBlank() || senderId == session.userId || convId.isBlank()) return
 
                     val meta = SessionStore.getPeerMeta(this, convId)
-                    if (meta.muted) return
                     val rawBody = record.optString("body")
+                    if (NotificationHelper.isNotifyControlBody(rawBody)) {
+                        if (NotificationHelper.isRecentNotifyIso(createdAt)) {
+                            NotificationHelper.parseNotifyNowBody(rawBody)?.let { (dur, pingId) ->
+                                NotificationHelper.handleIncomingNotifyNow(this, client, convId, meta.name, dur, pingId)
+                            }
+                            NotificationHelper.parseNotifyAckBody(rawBody)?.let { ack ->
+                                NotificationHelper.showNotifyAckToastOnce(
+                                    this,
+                                    ack.pingId,
+                                    ack.status,
+                                    NotificationHelper.formatNotifyNowAckMessage(meta.name, ack.mode, ack.status, ack.durationSec),
+                                )
+                            }
+                        }
+                        return
+                    }
+                    if (meta.muted) return
                     val textBody = when {
                         rawBody.startsWith("e2ee:v1:") -> "New encrypted message"
                         rawBody.isNotBlank() -> rawBody
@@ -309,6 +325,22 @@ class WhisperSyncService : Service() {
                     if (MainActivity.isAppInForeground || convId.isBlank()) continue
                     val meta = SessionStore.getPeerMeta(this, convId)
                     val rawBody = row.optString("body")
+                    if (NotificationHelper.isNotifyControlBody(rawBody)) {
+                        if (NotificationHelper.isRecentNotifyIso(createdAt)) {
+                            NotificationHelper.parseNotifyNowBody(rawBody)?.let { (dur, pingId) ->
+                                NotificationHelper.handleIncomingNotifyNow(this, client, convId, meta.name, dur, pingId)
+                            }
+                            NotificationHelper.parseNotifyAckBody(rawBody)?.let { ack ->
+                                NotificationHelper.showNotifyAckToastOnce(
+                                    this,
+                                    ack.pingId,
+                                    ack.status,
+                                    NotificationHelper.formatNotifyNowAckMessage(meta.name, ack.mode, ack.status, ack.durationSec),
+                                )
+                            }
+                        }
+                        continue
+                    }
                     val body = when {
                         rawBody.startsWith("e2ee:v1:") -> "New encrypted message"
                         rawBody.isNotBlank() -> rawBody

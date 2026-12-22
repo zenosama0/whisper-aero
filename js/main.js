@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=66';
-import * as api from './api.js?v=66';
+import { config, configured, supabase } from './config.js?v=71';
+import * as api from './api.js?v=71';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=66';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=66';
+} from './idb.js?v=71';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=71';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=66';
+} from './outbox.js?v=71';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=66';
-import { compressMediaFile } from './compression.js?v=66';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=66';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=66';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=66';
+} from './e2ee.js?v=71';
+import { compressMediaFile } from './compression.js?v=71';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=71';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=71';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=71';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=66';
+} from './media.js?v=71';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -47,10 +47,12 @@ import {
   startNativeGoogleSignIn,
   syncNativeSession,
   syncNativeTheme,
+  showNativeNotifyAckToast,
   triggerNativeCallAlarm,
+  triggerNativeNotifyNowAlert,
   triggerNativeStreakReminderTest,
-} from './native.js?v=66';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=66';
+} from './native.js?v=71';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=71';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -65,7 +67,7 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=66';
+} from './features.js?v=71';
 import {
   acceptLiveCall,
   declineIncomingCall,
@@ -74,7 +76,7 @@ import {
   setCallEventRecorder,
   signalCallReady,
   startLiveCall,
-} from './webrtc.js?v=66';
+} from './webrtc.js?v=71';
 import {
   applyServerThemesSnapshot,
   applyStreakRestore,
@@ -91,7 +93,7 @@ import {
   setServerThemeSyncHandler,
   state,
   upsertMessage,
-} from './state.js?v=66';
+} from './state.js?v=71';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -113,7 +115,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=66';
+} from './ui/chat.js?v=71';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -132,7 +134,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=66';
+} from './ui/modals.js?v=71';
 import {
   $,
   $$,
@@ -153,7 +155,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=66';
+} from './utils.js?v=71';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -1157,6 +1159,18 @@ async function pushNativeSession(providedSession = null) {
 }
 
 const seenNotifyAckKeys = new Set();
+const seenNotifyPingIds = new Set();
+
+function formatNotifyAckText(name, mode, status, durationSec) {
+  const cleanName = String(name || 'Contact').trim() || 'Contact';
+  const dur = Math.max(5, Math.min(60, Number(durationSec || 5) || 5));
+  if (status === 'dismissed') return `${cleanName} dismissed your alert`;
+  if (status === 'ended') return `Alert on ${cleanName}'s phone ended`;
+  if (mode === 'sound') return `${cleanName}'s phone is ringing (${dur}s)`;
+  if (mode === 'vibrate') return `${cleanName}'s phone is vibrating (${dur}s)`;
+  if (mode === 'silent') return `${cleanName} received alert (silent mode)`;
+  return `${cleanName} is being notified now`;
+}
 
 function openNotifyNowPicker(chat) {
   if (!chat?.id) return;
@@ -1206,8 +1220,8 @@ function openNotifyNowPicker(chat) {
       const res = await api.triggerNotifyNow(chat.id, pingId, state.user?.name || state.user?.username || 'Whisper', durationSec);
       if (res?.error) {
         showToast(res.error);
-      } else if (Number(res?.sent || 0) === 0) {
-        showToast(`No Android devices found for ${peerName}`);
+      } else {
+        showToast(`Alert sent to ${peerName} (${durationSec}s)`);
       }
     } catch (err) {
       showToast(err?.message || 'Could not send alert');
@@ -1219,6 +1233,11 @@ function handleNotifyNowAckRealtime(payload) {
   const pingId = String(payload?.pingId || '');
   const status = String(payload?.status || 'started');
   const dedupKey = pingId ? `${pingId}:${status}` : '';
+  const name = String(payload?.receiverName || 'Contact').trim() || 'Contact';
+  const mode = String(payload?.mode || '');
+  const dur = Math.max(5, Math.min(60, Number(payload?.durationSec || 5) || 5));
+  const msg = formatNotifyAckText(name, mode, status, dur);
+  if (showNativeNotifyAckToast(pingId, status, msg)) return;
   if (dedupKey) {
     if (seenNotifyAckKeys.has(dedupKey)) return;
     seenNotifyAckKeys.add(dedupKey);
@@ -1227,20 +1246,6 @@ function handleNotifyNowAckRealtime(payload) {
       if (oldest) seenNotifyAckKeys.delete(oldest);
     }
   }
-  const name = String(payload?.receiverName || 'Contact').trim() || 'Contact';
-  const mode = String(payload?.mode || '');
-  const dur = Math.max(5, Math.min(60, Number(payload?.durationSec || 5) || 5));
-  const msg = status === 'dismissed'
-    ? `${name} dismissed your alert`
-    : status === 'ended'
-      ? `Alert on ${name}'s phone ended`
-      : mode === 'sound'
-        ? `${name}'s phone is ringing (${dur}s)`
-        : mode === 'vibrate'
-          ? `${name}'s phone is vibrating (${dur}s)`
-          : mode === 'silent'
-            ? `${name} received alert (silent mode)`
-            : `${name} is being notified now`;
   showToast(msg);
 }
 
@@ -1384,6 +1389,57 @@ async function refreshInbox({ preserveActive = true } = {}) {
 async function handleMessageRealtime(payload) {
   const row = payload.new;
   if (!row?.conversation_id) return;
+  if (api.isNotifyControlBody(row.body)) {
+    if (payload.eventType !== 'INSERT') return;
+    if (row.sender_id === state.user.id) return;
+    const peerChat = getChat(row.conversation_id);
+    const peerLabel = peerChat ? getDisplayName(peerChat) : 'Contact';
+    const ping = api.parseNotifyNowBody(row.body);
+    if (ping) {
+      if (seenNotifyPingIds.has(ping.pingId)) return;
+      seenNotifyPingIds.add(ping.pingId);
+      if (seenNotifyPingIds.size > 60) {
+        const oldest = seenNotifyPingIds.values().next().value;
+        if (oldest) seenNotifyPingIds.delete(oldest);
+      }
+      const handledNative = triggerNativeNotifyNowAlert({
+        conversationId: row.conversation_id,
+        senderName: peerLabel,
+        pingId: ping.pingId,
+        durationSec: ping.durationSec,
+      });
+      if (!handledNative) {
+        playNotificationChime(true, 'message');
+        showToast(`${peerLabel} is alerting you (${ping.durationSec}s)`);
+        const myName = state.user?.name || state.user?.username || 'Whisper';
+        void api.sendNotifyControlMessage(
+          row.conversation_id,
+          api.buildNotifyAckBody('started', 'sound', ping.durationSec, ping.pingId),
+          { title: myName, tag: `whisper-nack-${ping.pingId}-started`, kind: 'notify_now_ack' },
+        );
+        setTimeout(() => {
+          void api.sendNotifyControlMessage(
+            row.conversation_id,
+            api.buildNotifyAckBody('ended', 'sound', ping.durationSec, ping.pingId),
+            { title: myName, tag: `whisper-nack-${ping.pingId}-ended`, kind: 'notify_now_ack' },
+          );
+        }, ping.durationSec * 1000);
+      }
+      return;
+    }
+    const ack = api.parseNotifyAckBody(row.body);
+    if (ack) {
+      handleNotifyNowAckRealtime({
+        pingId: ack.pingId,
+        status: ack.status,
+        mode: ack.mode,
+        durationSec: ack.durationSec,
+        receiverName: peerLabel,
+      });
+      return;
+    }
+    return;
+  }
   const chat = getChat(row.conversation_id);
   if (!chat) {
     await refreshInbox();

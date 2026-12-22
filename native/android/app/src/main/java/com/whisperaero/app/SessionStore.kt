@@ -215,37 +215,75 @@ object SessionStore {
         }
     }
 
-    fun sendNotifyNowAck(
+    fun sendNotifyControlMessage(
         context: Context,
         client: OkHttpClient,
         conversationId: String,
-        targetUserId: String,
-        pingId: String,
-        mode: String,
-        status: String = "started",
-        durationSec: Int = 5,
+        wireBody: String,
+        pushTag: String = "whisper-notify",
+        pushKind: String = "notify_now_ack",
     ) {
-        if (conversationId.isBlank() || targetUserId.isBlank() || pingId.isBlank()) return
+        if (conversationId.isBlank() || wireBody.isBlank()) return
         val session = refreshAccessTokenIfNeeded(context, client) ?: return
+        var insertedId = ""
         try {
-            val payload = JSONObject()
-                .put("action", "notify_now_ack")
-                .put("conversationId", conversationId)
-                .put("targetUserId", targetUserId)
-                .put("pingId", pingId)
-                .put("mode", mode)
-                .put("status", status)
-                .put("durationSec", durationSec)
+            val msgPayload = JSONObject()
+                .put("conversation_id", conversationId)
+                .put("sender_id", session.userId)
+                .put("body", wireBody)
                 .toString()
-            val req = Request.Builder()
+            val insertReq = Request.Builder()
+                .url("${session.supabaseUrl}/rest/v1/messages")
+                .addHeader("apikey", session.anonKey)
+                .addHeader("Authorization", "Bearer ${session.accessToken}")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "return=representation")
+                .post(msgPayload.toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(insertReq).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val arr = JSONArray(resp.body?.string() ?: "[]")
+                    insertedId = arr.optJSONObject(0)?.optString("id") ?: ""
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        try {
+            val pushPayload = JSONObject()
+                .put("action", "notify")
+                .put("conversationId", conversationId)
+                .put("title", "Whisper")
+                .put("body", wireBody)
+                .put("tag", pushTag)
+                .put("kind", pushKind)
+                .toString()
+            val pushReq = Request.Builder()
                 .url("${session.supabaseUrl}/functions/v1/push")
                 .addHeader("apikey", session.anonKey)
                 .addHeader("Authorization", "Bearer ${session.accessToken}")
                 .addHeader("Content-Type", "application/json")
-                .post(payload.toRequestBody("application/json".toMediaType()))
+                .post(pushPayload.toRequestBody("application/json".toMediaType()))
                 .build()
-            client.newCall(req).execute().close()
+            client.newCall(pushReq).execute().close()
         } catch (_: Exception) {
+        }
+
+        if (insertedId.isNotBlank()) {
+            try {
+                val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+                fmt.timeZone = TimeZone.getTimeZone("UTC")
+                val patchBody = JSONObject().put("deleted_at", fmt.format(Date())).toString()
+                val patchReq = Request.Builder()
+                    .url("${session.supabaseUrl}/rest/v1/messages?id=eq.$insertedId")
+                    .addHeader("apikey", session.anonKey)
+                    .addHeader("Authorization", "Bearer ${session.accessToken}")
+                    .addHeader("Content-Type", "application/json")
+                    .patch(patchBody.toRequestBody("application/json".toMediaType()))
+                    .build()
+                client.newCall(patchReq).execute().close()
+            } catch (_: Exception) {
+            }
         }
     }
 

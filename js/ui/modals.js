@@ -1,14 +1,14 @@
-import { openDeviceLinkModal } from '../qr.js?v=66';
-import * as api from '../api.js?v=66';
+import { openDeviceLinkModal } from '../qr.js?v=71';
+import * as api from '../api.js?v=71';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=66';
-import { searchEmojis } from '../emoji.js?v=66';
-import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=66';
-import { openStreakPetPage } from './pet.js?v=66';
+} from '../e2ee.js?v=71';
+import { searchEmojis } from '../emoji.js?v=71';
+import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=71';
+import { openStreakPetPage } from './pet.js?v=71';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -22,7 +22,7 @@ import {
   setNativeBackgroundSync,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=66';
+} from '../native.js?v=71';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -50,16 +50,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=66';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=66';
+} from '../state.js?v=71';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=71';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=66';
-import { renderChats, selectChat } from './chat.js?v=66';
+} from '../features.js?v=71';
+import { renderChats, selectChat } from './chat.js?v=71';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';

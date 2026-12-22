@@ -47,6 +47,28 @@ class WhisperFirebaseMessagingService : FirebaseMessagingService() {
             // Advance sync watermark so WorkManager does not replay this notification hours later.
             SessionStore.touchLastSeenNow(this)
 
+            val body = data["body"] ?: "New message"
+            NotificationHelper.parseNotifyNowBody(body)?.let { (durationSec, pingId) ->
+                NotificationHelper.handleIncomingNotifyNow(
+                    context = this,
+                    http = http,
+                    conversationId = convId,
+                    senderName = title,
+                    durationSec = durationSec,
+                    pingId = pingId,
+                )
+                return
+            }
+            NotificationHelper.parseNotifyAckBody(body)?.let { ack ->
+                NotificationHelper.showNotifyAckToastOnce(
+                    this,
+                    ack.pingId,
+                    ack.status,
+                    NotificationHelper.formatNotifyNowAckMessage(title, ack.mode, ack.status, ack.durationSec),
+                )
+                return
+            }
+
             if (type == "call") {
                 NotificationHelper.showIncomingCallAlarm(
                     context = this,
@@ -58,70 +80,9 @@ class WhisperFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
 
-            if (type == "notify_now") {
-                val senderId = data["senderId"] ?: ""
-                val pingId = data["pingId"] ?: ""
-                val durationSec = (data["durationSec"]?.toIntOrNull() ?: 5).coerceIn(5, 60)
-                var resolvedMode = "sound"
-                resolvedMode = NotificationHelper.triggerNotifyNowAlert(
-                    context = this,
-                    conversationId = convId,
-                    senderId = senderId,
-                    senderName = title,
-                    pingId = pingId,
-                    durationSec = durationSec,
-                    onEnded = { endStatus ->
-                        if (senderId.isNotBlank() && pingId.isNotBlank()) {
-                            Thread {
-                                SessionStore.sendNotifyNowAck(
-                                    applicationContext,
-                                    http,
-                                    convId,
-                                    senderId,
-                                    pingId,
-                                    resolvedMode,
-                                    endStatus,
-                                    durationSec,
-                                )
-                            }.start()
-                        }
-                    },
-                )
-                if (senderId.isNotBlank() && pingId.isNotBlank()) {
-                    Thread {
-                        SessionStore.sendNotifyNowAck(
-                            this,
-                            http,
-                            convId,
-                            senderId,
-                            pingId,
-                            resolvedMode,
-                            "started",
-                            durationSec,
-                        )
-                    }.start()
-                }
-                return
-            }
-
-            if (type == "notify_now_ack") {
-                if (!MainActivity.isAppInForeground) {
-                    val receiverName = data["receiverName"] ?: title
-                    val mode = data["mode"] ?: "sound"
-                    val status = data["status"] ?: "started"
-                    val durationSec = (data["durationSec"]?.toIntOrNull() ?: 5).coerceIn(5, 60)
-                    NotificationHelper.showNativeToast(
-                        this,
-                        NotificationHelper.formatNotifyNowAckMessage(receiverName, mode, status, durationSec),
-                    )
-                }
-                return
-            }
-
             if (MainActivity.isAppInForeground) return
             if (convId.isNotBlank() && meta?.muted == true) return
 
-            val body = data["body"] ?: "New message"
             val tag = data["tag"] ?: if (convId.isNotBlank()) "whisper-msg-$convId" else "whisper"
             val msgId = data["messageId"] ?: (data["sentAt"] ?: "")
 

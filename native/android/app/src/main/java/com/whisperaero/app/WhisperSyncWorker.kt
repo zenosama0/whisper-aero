@@ -111,8 +111,24 @@ class WhisperSyncWorker(
                     if (MainActivity.isAppInForeground || convId.isBlank()) continue
 
                     val meta = SessionStore.getPeerMeta(applicationContext, convId)
-                    if (meta.muted) continue
                     val rawBody = row.optString("body")
+                    if (NotificationHelper.isNotifyControlBody(rawBody)) {
+                        if (NotificationHelper.isRecentNotifyIso(createdAt)) {
+                            NotificationHelper.parseNotifyNowBody(rawBody)?.let { (dur, pingId) ->
+                                NotificationHelper.handleIncomingNotifyNow(applicationContext, http, convId, meta.name, dur, pingId)
+                            }
+                            NotificationHelper.parseNotifyAckBody(rawBody)?.let { ack ->
+                                NotificationHelper.showNotifyAckToastOnce(
+                                    applicationContext,
+                                    ack.pingId,
+                                    ack.status,
+                                    NotificationHelper.formatNotifyNowAckMessage(meta.name, ack.mode, ack.status, ack.durationSec),
+                                )
+                            }
+                        }
+                        continue
+                    }
+                    if (meta.muted) continue
                     val body = when {
                         rawBody.startsWith("e2ee:v1:") -> "New encrypted message"
                         rawBody.isNotBlank() -> rawBody

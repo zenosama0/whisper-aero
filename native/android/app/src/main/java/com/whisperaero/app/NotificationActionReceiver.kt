@@ -41,24 +41,21 @@ class NotificationActionReceiver : BroadcastReceiver() {
             return
         }
         if (intent.action == ACTION_DISMISS_NOTIFY_NOW) {
-            val senderId = intent.getStringExtra(NotificationHelper.EXTRA_SENDER_ID) ?: ""
             val pingId = intent.getStringExtra(NotificationHelper.EXTRA_PING_ID) ?: ""
             val mode = intent.getStringExtra(NotificationHelper.EXTRA_ALERT_MODE) ?: "sound"
             val durationSec = intent.getIntExtra(NotificationHelper.EXTRA_DURATION_SEC, 5)
             val shouldAck = NotificationHelper.dismissActiveNotifyNowAlert(context, convId, pingId)
-            if (shouldAck && convId.isNotBlank() && senderId.isNotBlank() && pingId.isNotBlank()) {
+            if (shouldAck && convId.isNotBlank() && pingId.isNotBlank()) {
                 val pendingResult = goAsync()
                 executor.execute {
                     try {
-                        SessionStore.sendNotifyNowAck(
+                        SessionStore.sendNotifyControlMessage(
                             context,
                             http,
                             convId,
-                            senderId,
-                            pingId,
-                            mode,
-                            "dismissed",
-                            durationSec,
+                            NotificationHelper.buildNotifyAckBody("dismissed", mode, durationSec, pingId),
+                            "whisper-nack-$pingId-dismissed",
+                            "notify_now_ack",
                         )
                     } catch (_: Exception) {
                     } finally {
