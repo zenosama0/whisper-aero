@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=77';
-import * as api from './api.js?v=77';
+import { config, configured, supabase } from './config.js?v=78';
+import * as api from './api.js?v=78';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=77';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=77';
+} from './idb.js?v=78';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=78';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=77';
+} from './outbox.js?v=78';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=77';
-import { compressMediaFile } from './compression.js?v=77';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=77';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=77';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=77';
+} from './e2ee.js?v=78';
+import { compressMediaFile } from './compression.js?v=78';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=78';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=78';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=78';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=77';
+} from './media.js?v=78';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -51,8 +51,8 @@ import {
   triggerNativeCallAlarm,
   triggerNativeNotifyNowAlert,
   triggerNativeStreakReminderTest,
-} from './native.js?v=77';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=77';
+} from './native.js?v=78';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=78';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -67,7 +67,7 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=77';
+} from './features.js?v=78';
 import {
   acceptLiveCall,
   declineIncomingCall,
@@ -77,7 +77,7 @@ import {
   signalCallReady,
   signalCallRinging,
   startLiveCall,
-} from './webrtc.js?v=77';
+} from './webrtc.js?v=78';
 import {
   applyServerThemesSnapshot,
   applyStreakRestore,
@@ -96,7 +96,7 @@ import {
   state,
   syncAppPrefsToServer,
   upsertMessage,
-} from './state.js?v=77';
+} from './state.js?v=78';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -118,7 +118,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=77';
+} from './ui/chat.js?v=78';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -137,7 +137,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=77';
+} from './ui/modals.js?v=78';
 import {
   $,
   $$,
@@ -160,7 +160,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=77';
+} from './utils.js?v=78';
 
 let authMode = 'login';
 let resetTab = 'code';

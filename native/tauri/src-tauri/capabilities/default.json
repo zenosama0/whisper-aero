@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for Whisper desktop shell",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://zenosama0.github.io/*"]
+  },
+  "permissions": [
+    "core:default",
+    "notification:default",
+    "opener:default",
+    "autostart:default"
+  ]
+}

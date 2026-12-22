@@ -1,4 +1,4 @@
-import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=77';
+import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=78';
 
 export const DEFAULT_REACTION_PALETTE = ['✨', '😆', '💖', '😢', '😭', '💀', '💜'];
 export const DEFAULT_DOUBLE_TAP_EMOJI = '❤️';

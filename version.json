@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.77",
+  "version": "2026.11.27.78",
   "minNativeVersion": "2026.11.27.61",
-  "apkVersion": "2026.11.27.77",
+  "apkVersion": "2026.11.27.78",
   "requiresApk": false,
-  "notes": "Fix duplicate image/media saving on receive and on Download across JS and Android Gallery."
+  "notes": "Fix web Reload now loop (sync WHISPER_VERSION and SW cache) and switch Windows desktop build to lightweight Tauri v2."
 }

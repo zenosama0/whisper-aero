@@ -90,36 +90,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version: '20'
+          workspaces: "native/tauri/src-tauri -> target"
 
-      - name: Bundle web assets for native build
-        run: node scripts/bundle-www.mjs --pack-native
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Generate Windows app.ico from icon-512.png
+      - name: Generate Windows icons from icon-512.png
         shell: pwsh
         run: |
           python -c "import PIL" 2>$null
           if ($LASTEXITCODE -ne 0) { python -m pip install --quiet pillow }
-          python -c "from PIL import Image; img = Image.open('icon-512.png').convert('RGBA'); img.save('native/windows/app.ico', format='ICO', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          New-Item -ItemType Directory -Force -Path native/tauri/src-tauri/icons | Out-Null
+          python -c "from PIL import Image; img = Image.open('icon-512.png').convert('RGBA'); img.save('native/tauri/src-tauri/icons/icon.ico', format='ICO', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)]); img.resize((128,128), Image.Resampling.LANCZOS).save('native/tauri/src-tauri/icons/icon.png')"
 
-      - name: Publish standalone Windows EXE
+      - name: Build standalone Tauri Windows EXE
+        shell: pwsh
+        working-directory: native/tauri/src-tauri
+        run: |
+          $env:WHISPER_APP_VERSION = (Get-Content ../../../version.json | ConvertFrom-Json).version
+          cargo build --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage Windows EXE artifact
         shell: pwsh
         run: |
-          $version = (Get-Content version.json | ConvertFrom-Json).version
-          dotnet publish native/windows/WhisperAero.csproj `
-            -c Release `
-            -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:Version=$version `
-            -o dist-windows
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          Copy-Item native/tauri/src-tauri/target/release/whisper.exe dist-windows/Whisper.exe -Force
+          $mb = [math]::Round((Get-Item dist-windows/Whisper.exe).Length / 1MB, 2)
+          Write-Host "Whisper.exe size: $mb MB"
 
       - uses: actions/upload-artifact@v4
         with:

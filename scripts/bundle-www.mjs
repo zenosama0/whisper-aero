@@ -139,6 +139,10 @@ function buildZip(entries) {
 
 const files = collectWebFiles();
 const versionInfo = JSON.parse(fs.readFileSync(path.join(rootDir, 'version.json'), 'utf8'));
+const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+if (!indexHtml.includes(`window.WHISPER_VERSION = '${versionInfo.version}'`)) {
+  throw new Error(`index.html WHISPER_VERSION does not match version.json (${versionInfo.version})`);
+}
 const manifest = {
   version: versionInfo.version,
   generatedAt: new Date().toISOString(),

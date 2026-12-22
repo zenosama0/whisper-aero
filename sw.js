@@ -1,48 +1,48 @@
-const CACHE = 'whisper-shell-v77';
+const CACHE = 'whisper-shell-v78';
 const FILES = [
   './',
   './index.html',
-  './fonts.css?v=77',
+  './fonts.css?v=78',
   './fonts/dm-sans-normal-latin.woff2',
   './fonts/manrope-normal-latin.woff2',
-  './styles.css?v=77',
-  './auth.css?v=77',
-  './overrides.css?v=77',
-  './themes.css?v=77',
-  './css/standalone.css?v=77',
-  './app.js?v=77',
+  './styles.css?v=78',
+  './auth.css?v=78',
+  './overrides.css?v=78',
+  './themes.css?v=78',
+  './css/standalone.css?v=78',
+  './app.js?v=78',
   './app-config.js',
   './manifest.webmanifest',
   './icon.svg',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './js/vendor/supabase.min.js?v=77',
-  './js/config.js?v=77',
-  './js/idb.js?v=77',
-  './js/outbox.js?v=77',
-  './js/media-crypto.js?v=77',
-  './js/media-sync.js?v=77',
-  './js/qr.js?v=77',
-  './js/voice.js?v=77',
-  './js/compression.js?v=77',
-  './js/stickers.js?v=77',
-  './js/features.js?v=77',
-  './js/webrtc.js?v=77',
-  './js/e2ee.js?v=77',
-  './js/emoji.js?v=77',
-  './js/media.js?v=77',
-  './js/native.js?v=77',
-  './js/utils.js?v=77',
-  './js/state.js?v=77',
-  './js/api.js?v=77',
-  './js/realtime.js?v=77',
-  './js/viewOnce.js?v=77',
-  './js/pet-sprites.js?v=77',
-  './js/ui/chat.js?v=77',
-  './js/ui/pet.js?v=77',
-  './js/ui/modals.js?v=77',
-  './js/main.js?v=77',
+  './js/vendor/supabase.min.js?v=78',
+  './js/config.js?v=78',
+  './js/idb.js?v=78',
+  './js/outbox.js?v=78',
+  './js/media-crypto.js?v=78',
+  './js/media-sync.js?v=78',
+  './js/qr.js?v=78',
+  './js/voice.js?v=78',
+  './js/compression.js?v=78',
+  './js/stickers.js?v=78',
+  './js/features.js?v=78',
+  './js/webrtc.js?v=78',
+  './js/e2ee.js?v=78',
+  './js/emoji.js?v=78',
+  './js/media.js?v=78',
+  './js/native.js?v=78',
+  './js/utils.js?v=78',
+  './js/state.js?v=78',
+  './js/api.js?v=78',
+  './js/realtime.js?v=78',
+  './js/viewOnce.js?v=78',
+  './js/pet-sprites.js?v=78',
+  './js/ui/chat.js?v=78',
+  './js/ui/pet.js?v=78',
+  './js/ui/modals.js?v=78',
+  './js/main.js?v=78',
 ];
 
 self.addEventListener('install', (event) => {
@@ -77,9 +77,12 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(CACHE);
       const cached = (await cache.match('./index.html')) || (await cache.match('./'));
       const forceFresh = url.searchParams.has('_u');
-      const networkPromise = fetch('./index.html', { cache: 'no-cache' })
+      const networkPromise = fetch('./index.html', { cache: forceFresh ? 'reload' : 'no-cache' })
         .then((res) => {
-          if (res && res.ok) cache.put('./index.html', res.clone());
+          if (res && res.ok) {
+            cache.put('./index.html', res.clone());
+            cache.put('./', res.clone());
+          }
           return res;
         })
         .catch(() => null);

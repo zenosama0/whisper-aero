@@ -1,6 +1,6 @@
-import { config, supabase } from './config.js?v=77';
-import { setNativeCallSpeaker } from './native.js?v=77';
-import { $, esc, safeImageUrl, showToast } from './utils.js?v=77';
+import { config, supabase } from './config.js?v=78';
+import { setNativeCallSpeaker } from './native.js?v=78';
+import { $, esc, safeImageUrl, showToast } from './utils.js?v=78';
 
 const FALLBACK_ICE_SERVERS = [
   { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },

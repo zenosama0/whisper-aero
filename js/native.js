@@ -2,8 +2,26 @@ export function isNativeAndroid() {
   return typeof window !== 'undefined' && Boolean(window.WhisperNative?.isNative?.());
 }
 
+function isTauriDesktop() {
+  return typeof window !== 'undefined' && Boolean(window.__TAURI__?.core?.invoke);
+}
+
 export function isNativeWindows() {
-  return typeof window !== 'undefined' && Boolean(window.chrome?.webview?.postMessage);
+  return typeof window !== 'undefined' && Boolean(
+    window.__TAURI__?.core?.invoke || window.chrome?.webview?.postMessage,
+  );
+}
+
+if (isTauriDesktop()) {
+  window.__TAURI__.core.invoke('whisper_get_state')
+    .then((state) => {
+      if (!state) return;
+      window.__WHISPER_WINDOWS_STATE__ = state;
+      if (typeof window.WhisperOnNativeState === 'function') {
+        window.WhisperOnNativeState(state);
+      }
+    })
+    .catch(() => {});
 }
 
 export function isNativeApp() {
@@ -112,6 +130,13 @@ export function sendNativeNotification({
       );
       return true;
     }
+    if (isTauriDesktop()) {
+      void window.__TAURI__.core.invoke('whisper_notify', {
+        title: String(title || 'Whisper'),
+        body: String(body || ''),
+      }).catch(() => {});
+      return true;
+    }
     if (isNativeWindows()) {
       window.chrome.webview.postMessage({
         type: 'notify',
@@ -149,6 +174,10 @@ export function syncNativeTheme(theme = 'aero') {
   try {
     if (isNativeAndroid()) {
       window.WhisperNative.setTheme?.(String(theme || 'aero'));
+    } else if (isTauriDesktop()) {
+      void window.__TAURI__.core.invoke('whisper_set_theme', {
+        dark: String(theme || 'aero') === 'dark',
+      }).catch(() => {});
     } else if (isNativeWindows()) {
       window.chrome.webview.postMessage({
         type: 'theme',
@@ -164,6 +193,10 @@ export function requestNativeNotifications() {
   try {
     if (isNativeAndroid()) {
       window.WhisperNative.requestNotificationPermission?.();
+      return true;
+    }
+    if (isTauriDesktop()) {
+      void window.__TAURI__.core.invoke('whisper_test_notification').catch(() => {});
       return true;
     }
     if (isNativeWindows()) {
@@ -285,6 +318,10 @@ export function sendNativeTestNotification() {
       window.WhisperNative.sendTestNotification?.();
       return true;
     }
+    if (isTauriDesktop()) {
+      void window.__TAURI__.core.invoke('whisper_test_notification').catch(() => {});
+      return true;
+    }
     if (isNativeWindows()) {
       window.chrome.webview.postMessage({ type: 'testNotification' });
       return true;
@@ -297,6 +334,16 @@ export function sendNativeTestNotification() {
 
 export function setWindowsStartup(enabled) {
   try {
+    if (isTauriDesktop()) {
+      void window.__TAURI__.core.invoke('whisper_set_startup', { enabled: Boolean(enabled) })
+        .then((actual) => {
+          if (window.__WHISPER_WINDOWS_STATE__) {
+            window.__WHISPER_WINDOWS_STATE__.launchOnStartup = Boolean(actual);
+          }
+        })
+        .catch(() => {});
+      return true;
+    }
     if (isNativeWindows()) {
       window.chrome.webview.postMessage({ type: 'setStartup', enabled: Boolean(enabled) });
       return true;
@@ -309,6 +356,16 @@ export function setWindowsStartup(enabled) {
 
 export function setWindowsMinimizeToTray(enabled) {
   try {
+    if (isTauriDesktop()) {
+      void window.__TAURI__.core.invoke('whisper_set_minimize_to_tray', { enabled: Boolean(enabled) })
+        .then((actual) => {
+          if (window.__WHISPER_WINDOWS_STATE__) {
+            window.__WHISPER_WINDOWS_STATE__.minimizeToTray = Boolean(actual);
+          }
+        })
+        .catch(() => {});
+      return true;
+    }
     if (isNativeWindows()) {
       window.chrome.webview.postMessage({ type: 'setMinimizeToTray', enabled: Boolean(enabled) });
       return true;
@@ -385,6 +442,13 @@ export function startNativeAppUpdate(downloadUrl, version) {
       window.WhisperNative.installAppUpdate(String(downloadUrl), String(version || 'latest'));
       return true;
     }
+    if (isTauriDesktop()) {
+      void window.__TAURI__.core.invoke('whisper_install_update', {
+        url: String(downloadUrl),
+        version: String(version || 'latest'),
+      }).catch(() => {});
+      return true;
+    }
     if (isNativeWindows()) {
       window.chrome.webview.postMessage({
         type: 'installUpdate',
@@ -404,6 +468,9 @@ export function nativeCopyText(text) {
     if (isNativeAndroid() && typeof window.WhisperNative.copyToClipboard === 'function') {
       window.WhisperNative.copyToClipboard(String(text || ''));
       return true;
+    }
+    if (isTauriDesktop()) {
+      return false;
     }
     if (isNativeWindows()) {
       window.chrome.webview.postMessage({ type: 'copy', text: String(text || '') });
