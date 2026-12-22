@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.71",
-  "minNativeVersion": "2026.11.27.71",
-  "apkVersion": "2026.11.27.71",
+  "version": "2026.11.27.72",
+  "minNativeVersion": "2026.11.27.72",
+  "apkVersion": "2026.11.27.72",
   "requiresApk": true,
-  "notes": "Notify now now uses hidden control messages over existing chat + push delivery (no Edge Function redeploy required), fixes stale ?v=66 JS imports, and fires native Android toasts when alerts start, end, or are dismissed."
+  "notes": "Added Shizuku silent APK updates in Settings -> About and upgraded Notify now to Android Call-Alarm delivery with full-screen/heads-up alert, countdown, Dismiss button, and MediaPlayer fallback."
 }

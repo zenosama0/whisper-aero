@@ -1,28 +1,31 @@
-import { openDeviceLinkModal } from '../qr.js?v=71';
-import * as api from '../api.js?v=71';
+import { openDeviceLinkModal } from '../qr.js?v=72';
+import * as api from '../api.js?v=72';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=71';
-import { searchEmojis } from '../emoji.js?v=71';
-import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=71';
-import { openStreakPetPage } from './pet.js?v=71';
+} from '../e2ee.js?v=72';
+import { searchEmojis } from '../emoji.js?v=72';
+import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=72';
+import { openStreakPetPage } from './pet.js?v=72';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
+  getNativeShizukuStatus,
   isNativeAndroid,
   isNativeWindows,
   openNativeBubbleSettings,
   openNativeNotificationSettings,
   requestIgnoreBatteryOptimizations,
   requestNativeNotifications,
+  requestNativeShizukuPermission,
   sendNativeTestNotification,
   setNativeBackgroundSync,
+  setNativeShizukuUpdateEnabled,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=71';
+} from '../native.js?v=72';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -50,16 +53,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=71';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=71';
+} from '../state.js?v=72';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=72';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=71';
-import { renderChats, selectChat } from './chat.js?v=71';
+} from '../features.js?v=72';
+import { renderChats, selectChat } from './chat.js?v=72';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -1336,6 +1339,18 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
           <span>App version<small id="settings-app-version">v${esc(getNativeAppVersion() || window.WHISPER_VERSION || '')}</small></span>
           <button class="secondary-btn" type="button" id="settings-check-update-btn">Check for updates</button>
         </div>
+        ${isNativeAndroid() ? `
+          <div class="settings-row" id="settings-shizuku-row">
+            <span>Shizuku silent updates<small id="settings-shizuku-sub">Checking Shizuku…</small></span>
+            <div class="settings-row-actions">
+              <button class="secondary-btn hidden" type="button" id="settings-shizuku-perm-btn">Grant access</button>
+              <label class="toggle-switch hidden" id="settings-shizuku-toggle-wrap">
+                <input type="checkbox" id="settings-shizuku-toggle">
+                <span class="toggle-track"></span>
+              </label>
+            </div>
+          </div>
+        ` : ''}
       </div>
     </div>
   `;
@@ -1420,6 +1435,65 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
       }
     }
   });
+
+  if (isNativeAndroid()) {
+    const renderShizukuRow = (overrideStatus = null) => {
+      const st = overrideStatus || getNativeShizukuStatus();
+      const sub = $('#settings-shizuku-sub', page);
+      const permBtn = $('#settings-shizuku-perm-btn', page);
+      const toggleWrap = $('#settings-shizuku-toggle-wrap', page);
+      const toggleEl = $('#settings-shizuku-toggle', page);
+      if (!sub || !permBtn || !toggleWrap || !toggleEl) return;
+
+      if (!st.installed) {
+        sub.textContent = 'Install Shizuku app to update silently without installer prompts';
+        permBtn.classList.add('hidden');
+        toggleWrap.classList.add('hidden');
+      } else if (!st.running) {
+        sub.textContent = 'Shizuku is installed but not running — start it in Shizuku app';
+        permBtn.classList.remove('hidden');
+        permBtn.textContent = 'Refresh';
+        toggleWrap.classList.add('hidden');
+      } else if (!st.granted) {
+        sub.textContent = 'Grant Shizuku permission for silent APK updates';
+        permBtn.classList.remove('hidden');
+        permBtn.textContent = 'Grant access';
+        toggleWrap.classList.add('hidden');
+      } else {
+        sub.textContent = st.enabled
+          ? 'Enabled · APK updates install silently without prompts'
+          : 'Ready · Enable to skip Android package installer prompts';
+        permBtn.classList.add('hidden');
+        toggleWrap.classList.remove('hidden');
+        toggleEl.checked = Boolean(st.enabled);
+      }
+    };
+
+    renderShizukuRow();
+    window.WhisperOnShizukuStatusChanged = (raw) => {
+      try {
+        renderShizukuRow(typeof raw === 'string' ? JSON.parse(raw) : raw);
+      } catch {
+        renderShizukuRow();
+      }
+    };
+
+    $('#settings-shizuku-perm-btn', page)?.addEventListener('click', () => {
+      const st = getNativeShizukuStatus();
+      if (!st.running) {
+        renderShizukuRow();
+        if (!getNativeShizukuStatus().running) showToast('Start Shizuku service first');
+        return;
+      }
+      requestNativeShizukuPermission();
+    });
+
+    $('#settings-shizuku-toggle', page)?.addEventListener('change', (e) => {
+      const next = setNativeShizukuUpdateEnabled(e.target.checked);
+      renderShizukuRow(next);
+      showToast(next.enabled ? 'Shizuku silent updates enabled' : 'Shizuku silent updates disabled');
+    });
+  }
 
   const themePickerBtn = $('#theme-picker-btn', page);
   const customDeleteBtn = $('#custom-theme-delete-btn', page);

@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=71';
-import * as api from './api.js?v=71';
+import { config, configured, supabase } from './config.js?v=72';
+import * as api from './api.js?v=72';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=71';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=71';
+} from './idb.js?v=72';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=72';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=71';
+} from './outbox.js?v=72';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=71';
-import { compressMediaFile } from './compression.js?v=71';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=71';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=71';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=71';
+} from './e2ee.js?v=72';
+import { compressMediaFile } from './compression.js?v=72';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=72';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=72';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=72';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=71';
+} from './media.js?v=72';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -51,8 +51,8 @@ import {
   triggerNativeCallAlarm,
   triggerNativeNotifyNowAlert,
   triggerNativeStreakReminderTest,
-} from './native.js?v=71';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=71';
+} from './native.js?v=72';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=72';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -67,7 +67,7 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=71';
+} from './features.js?v=72';
 import {
   acceptLiveCall,
   declineIncomingCall,
@@ -76,7 +76,7 @@ import {
   setCallEventRecorder,
   signalCallReady,
   startLiveCall,
-} from './webrtc.js?v=71';
+} from './webrtc.js?v=72';
 import {
   applyServerThemesSnapshot,
   applyStreakRestore,
@@ -93,7 +93,7 @@ import {
   setServerThemeSyncHandler,
   state,
   upsertMessage,
-} from './state.js?v=71';
+} from './state.js?v=72';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -115,7 +115,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=71';
+} from './ui/chat.js?v=72';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -134,7 +134,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=71';
+} from './ui/modals.js?v=72';
 import {
   $,
   $$,
@@ -155,7 +155,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=71';
+} from './utils.js?v=72';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -1415,13 +1415,13 @@ async function handleMessageRealtime(payload) {
         void api.sendNotifyControlMessage(
           row.conversation_id,
           api.buildNotifyAckBody('started', 'sound', ping.durationSec, ping.pingId),
-          { title: myName, tag: `whisper-nack-${ping.pingId}-started`, kind: 'notify_now_ack' },
+          { title: myName, tag: `whisper-nack-${ping.pingId}-started`, kind: 'call' },
         );
         setTimeout(() => {
           void api.sendNotifyControlMessage(
             row.conversation_id,
             api.buildNotifyAckBody('ended', 'sound', ping.durationSec, ping.pingId),
-            { title: myName, tag: `whisper-nack-${ping.pingId}-ended`, kind: 'notify_now_ack' },
+            { title: myName, tag: `whisper-nack-${ping.pingId}-ended`, kind: 'call' },
           );
         }, ping.durationSec * 1000);
       }

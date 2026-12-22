@@ -55,6 +55,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.json.JSONObject
+import rikka.shizuku.Shizuku
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -77,6 +78,27 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var isDownloadingUpdate: Boolean = false
     private var retriedFromCache: Boolean = false
+    private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == ShizukuUpdater.REQ_SHIZUKU_PERM) {
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                ShizukuUpdater.setEnabled(this, true)
+            }
+            notifyShizukuStatusChanged()
+        }
+    }
+
+    private fun notifyShizukuStatusChanged() {
+        if (!::webView.isInitialized) return
+        val qStatus = JSONObject.quote(ShizukuUpdater.getStatusJson(this))
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if(typeof window.WhisperOnShizukuStatusChanged==='function') window.WhisperOnShizukuStatusChanged($qStatus);",
+                    null,
+                )
+            }
+        }
+    }
 
     private fun isNetworkAvailable(): Boolean {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return true
@@ -182,6 +204,7 @@ class MainActivity : AppCompatActivity() {
 
         NotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermListener) }
 
         pendingChatFromIntent = extractChatId(intent)
         if (intent?.getBooleanExtra("autoAnswerCall", false) == true && !pendingChatFromIntent.isNullOrBlank()) {
@@ -523,6 +546,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onDestroy() {
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermListener) }
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -801,6 +829,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchApkInstaller(apkFile: File) {
+        if (ShizukuUpdater.canSilentInstall(this)) {
+            pendingInstallApkPath = null
+            notifyUpdateProgress(100, "installing", "Installing silently via Shizuku…")
+            Thread {
+                val ok = ShizukuUpdater.installApkSilently(this, apkFile)
+                if (ok) {
+                    notifyUpdateProgress(100, "installed", "Updated via Shizuku")
+                } else {
+                    launchStandardApkInstaller(apkFile)
+                }
+            }.start()
+            return
+        }
+        launchStandardApkInstaller(apkFile)
+    }
+
+    private fun launchStandardApkInstaller(apkFile: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingInstallApkPath = apkFile.absolutePath
             notifyUpdateProgress(100, "permission_required", "Allow Whisper to install updates, then return")
@@ -843,6 +888,20 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getAppVersion(): String = getInstalledVersionName()
+
+        @JavascriptInterface
+        fun getShizukuStatus(): String = ShizukuUpdater.getStatusJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun setShizukuUpdateEnabled(enabled: Boolean): String {
+            ShizukuUpdater.setEnabled(this@MainActivity, enabled)
+            return ShizukuUpdater.getStatusJson(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun requestShizukuPermission() {
+            ShizukuUpdater.requestPermission(ShizukuUpdater.REQ_SHIZUKU_PERM)
+        }
 
         @JavascriptInterface
         fun installAppUpdate(apkUrl: String?, version: String?) {

@@ -11,8 +11,12 @@ android {
         applicationId = "com.whisperaero.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 71)
-        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.71")
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 72)
+        versionName = (System.getenv("VERSION_NAME") ?: "2026.11.27.72")
+    }
+
+    buildFeatures {
+        aidl = true
     }
 
     signingConfigs {
@@ -65,6 +69,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging-ktx")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }
 
 if (file("google-services.json").exists()) {

@@ -1,31 +1,31 @@
-import { config, supabase } from './config.js?v=71';
-import { getDeviceId } from './idb.js?v=71';
+import { config, supabase } from './config.js?v=72';
+import { getDeviceId } from './idb.js?v=72';
 import {
   decryptAttachmentBytes,
   embedFileKeyTag,
   encryptAttachmentBytes,
   extractFileKeyTag,
-} from './media-crypto.js?v=71';
+} from './media-crypto.js?v=72';
 import {
   requestPeerMediaSync,
   resolveLocalMediaBlob,
   saveLocalMediaAndAck,
-} from './media-sync.js?v=71';
+} from './media-sync.js?v=72';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=71';
+} from './e2ee.js?v=72';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
   state,
-} from './state.js?v=71';
-import { downloadNativeFile } from './native.js?v=71';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=71';
+} from './state.js?v=72';
+import { downloadNativeFile } from './native.js?v=72';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=72';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -1579,7 +1579,7 @@ export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper'
   return sendNotifyControlMessage(conversationId, wireBody, {
     title,
     tag: `whisper-notify-${pingId}`,
-    kind: 'notify_now',
+    kind: 'call',
   });
 }
 

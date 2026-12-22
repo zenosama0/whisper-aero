@@ -39,6 +39,10 @@ class IncomingCallActivity : AppCompatActivity() {
         const val ACTION_STOP_RING = "com.whisperaero.app.ACTION_STOP_RING"
         const val EXTRA_CALLER_NAME = "callerName"
         const val EXTRA_ICON_URL = "iconUrl"
+        const val EXTRA_IS_NOTIFY_NOW = "isNotifyNow"
+        const val EXTRA_PING_ID = "pingId"
+        const val EXTRA_DURATION_SEC = "durationSec"
+        const val EXTRA_ALERT_MODE = "alertMode"
 
         private val http = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -51,6 +55,12 @@ class IncomingCallActivity : AppCompatActivity() {
     private var vibrator: Vibrator? = null
     private val timeoutHandler = Handler(Looper.getMainLooper())
     private var conversationId: String = ""
+    private var isNotifyNow: Boolean = false
+    private var pingId: String = ""
+    private var durationSec: Int = 45
+    private var alertMode: String = "sound"
+    private var remainingSec: Int = 45
+    private var badgeViewRef: TextView? = null
     private var receiverRegistered = false
 
     private val stopReceiver = object : BroadcastReceiver() {
@@ -60,8 +70,29 @@ class IncomingCallActivity : AppCompatActivity() {
         }
     }
 
+    private val countdownTick = object : Runnable {
+        override fun run() {
+            if (!isNotifyNow || isFinishing || isDestroyed) return
+            remainingSec = (remainingSec - 1).coerceAtLeast(0)
+            badgeViewRef?.text = "WHISPER ALERT · ${remainingSec}s"
+            if (remainingSec > 0) {
+                timeoutHandler.postDelayed(this, 1000L)
+            }
+        }
+    }
+
     private val autoTimeout = Runnable {
         stopAlarmMedia()
+        if (isNotifyNow) {
+            NotificationHelper.completeNotifyNowAlert(
+                this@IncomingCallActivity,
+                conversationId,
+                pingId,
+                alertMode,
+                durationSec,
+                "ended",
+            )
+        }
         finish()
     }
 
@@ -81,6 +112,15 @@ class IncomingCallActivity : AppCompatActivity() {
         }
 
         conversationId = intent.getStringExtra(NotificationHelper.EXTRA_CHAT_ID) ?: ""
+        isNotifyNow = intent.getBooleanExtra(EXTRA_IS_NOTIFY_NOW, false)
+        pingId = intent.getStringExtra(EXTRA_PING_ID) ?: ""
+        durationSec = if (isNotifyNow) intent.getIntExtra(EXTRA_DURATION_SEC, 5).coerceIn(5, 60) else 45
+        remainingSec = durationSec
+        alertMode = intent.getStringExtra(EXTRA_ALERT_MODE) ?: "sound"
+        if (isNotifyNow && pingId.isNotBlank()) {
+            NotificationHelper.onNotifyNowActivityStarted(pingId)
+        }
+
         val meta = if (conversationId.isNotBlank()) SessionStore.getPeerMeta(this, conversationId) else null
         val callerName = (intent.getStringExtra(EXTRA_CALLER_NAME)?.takeIf { it.isNotBlank() }
             ?: meta?.name
@@ -99,7 +139,10 @@ class IncomingCallActivity : AppCompatActivity() {
         receiverRegistered = true
 
         startAlarmMedia()
-        timeoutHandler.postDelayed(autoTimeout, 45_000L)
+        timeoutHandler.postDelayed(autoTimeout, durationSec * 1000L)
+        if (isNotifyNow) {
+            timeoutHandler.postDelayed(countdownTick, 1000L)
+        }
     }
 
     private fun buildCallUi(callerName: String, iconUrl: String) {
@@ -117,12 +160,13 @@ class IncomingCallActivity : AppCompatActivity() {
         }
 
         val badge = TextView(this).apply {
-            text = "WHISPER VOICE CALL"
+            text = if (isNotifyNow) "WHISPER ALERT · ${remainingSec}s" else "WHISPER VOICE CALL"
             textSize = 11.5f
             letterSpacing = 0.14f
             setTextColor(Color.parseColor("#8ACAB5"))
             setTypeface(null, Typeface.BOLD)
         }
+        badgeViewRef = badge
         centerCol.addView(badge, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -193,7 +237,7 @@ class IncomingCallActivity : AppCompatActivity() {
         ).apply { topMargin = dp(22) })
 
         val subView = TextView(this).apply {
-            text = "Ringing · Tap Answer to open chat"
+            text = if (isNotifyNow) "Tap Dismiss to stop alert" else "Ringing · Tap Answer to open chat"
             textSize = 14.5f
             setTextColor(Color.parseColor("#B6C8C4"))
             gravity = Gravity.CENTER
@@ -224,14 +268,25 @@ class IncomingCallActivity : AppCompatActivity() {
                 setColor(Color.parseColor("#C24640"))
             }
             setOnClickListener {
-                NotificationHelper.clearIncomingCall(this@IncomingCallActivity, conversationId)
+                if (isNotifyNow) {
+                    NotificationHelper.completeNotifyNowAlert(
+                        this@IncomingCallActivity,
+                        conversationId,
+                        pingId,
+                        alertMode,
+                        durationSec,
+                        "dismissed",
+                    )
+                } else {
+                    NotificationHelper.clearIncomingCall(this@IncomingCallActivity, conversationId)
+                }
                 stopAlarmMedia()
                 finish()
             }
         }
 
         val answerBtn = Button(this).apply {
-            text = "Answer"
+            text = if (isNotifyNow) "Open chat" else "Answer"
             textSize = 15f
             setTextColor(Color.WHITE)
             isAllCaps = false
@@ -240,7 +295,18 @@ class IncomingCallActivity : AppCompatActivity() {
                 setColor(Color.parseColor("#3B9B7B"))
             }
             setOnClickListener {
-                NotificationHelper.clearIncomingCall(this@IncomingCallActivity, conversationId)
+                if (isNotifyNow) {
+                    NotificationHelper.completeNotifyNowAlert(
+                        this@IncomingCallActivity,
+                        conversationId,
+                        pingId,
+                        alertMode,
+                        durationSec,
+                        "dismissed",
+                    )
+                } else {
+                    NotificationHelper.clearIncomingCall(this@IncomingCallActivity, conversationId)
+                }
                 stopAlarmMedia()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
@@ -249,7 +315,7 @@ class IncomingCallActivity : AppCompatActivity() {
                 val openIntent = Intent(this@IncomingCallActivity, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     if (conversationId.isNotBlank()) putExtra(NotificationHelper.EXTRA_CHAT_ID, conversationId)
-                    putExtra("autoAnswerCall", true)
+                    if (!isNotifyNow) putExtra("autoAnswerCall", true)
                 }
                 startActivity(openIntent)
                 finish()
@@ -273,49 +339,62 @@ class IncomingCallActivity : AppCompatActivity() {
     }
 
     private fun startAlarmMedia() {
-        try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            if (uri != null) {
-                mediaPlayer = MediaPlayer().apply {
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build(),
-                    )
-                    setDataSource(this@IncomingCallActivity, uri)
-                    isLooping = true
-                    prepare()
-                    start()
+        val playSound = !isNotifyNow || alertMode == "sound"
+        val playVibrate = !isNotifyNow || alertMode == "vibrate"
+        if (playSound) {
+            try {
+                val uri = if (isNotifyNow) {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                } else {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 }
+                if (uri != null) {
+                    mediaPlayer = MediaPlayer().apply {
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ALARM)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build(),
+                        )
+                        setDataSource(this@IncomingCallActivity, uri)
+                        isLooping = true
+                        prepare()
+                        start()
+                    }
+                }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
 
-        try {
-            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager
-                vm.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(VIBRATOR_SERVICE) as Vibrator
+        if (playVibrate) {
+            try {
+                val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                    vm.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(VIBRATOR_SERVICE) as Vibrator
+                }
+                vibrator = vib
+                val pattern = longArrayOf(0, 650, 350, 650, 350)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vib.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vib.vibrate(pattern, 0)
+                }
+            } catch (_: Exception) {
             }
-            vibrator = vib
-            val pattern = longArrayOf(0, 650, 350, 650, 350)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vib.vibrate(VibrationEffect.createWaveform(pattern, 0))
-            } else {
-                @Suppress("DEPRECATION")
-                vib.vibrate(pattern, 0)
-            }
-        } catch (_: Exception) {
         }
     }
 
     private fun stopAlarmMedia() {
         timeoutHandler.removeCallbacks(autoTimeout)
+        timeoutHandler.removeCallbacks(countdownTick)
         try {
             mediaPlayer?.stop()
         } catch (_: Exception) {

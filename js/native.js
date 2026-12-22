@@ -496,3 +496,39 @@ export function showNativeNotifyAckToast(pingId = '', status = 'started', messag
   }
   return false;
 }
+
+export function getNativeShizukuStatus() {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.getShizukuStatus === 'function') {
+      const raw = window.WhisperNative.getShizukuStatus();
+      return raw ? JSON.parse(raw) : { installed: false, running: false, granted: false, enabled: false };
+    }
+  } catch {
+    // Ignore
+  }
+  return { installed: false, running: false, granted: false, enabled: false };
+}
+
+export function setNativeShizukuUpdateEnabled(enabled) {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.setShizukuUpdateEnabled === 'function') {
+      const raw = window.WhisperNative.setShizukuUpdateEnabled(Boolean(enabled));
+      return raw ? JSON.parse(raw) : getNativeShizukuStatus();
+    }
+  } catch {
+    // Ignore
+  }
+  return getNativeShizukuStatus();
+}
+
+export function requestNativeShizukuPermission() {
+  try {
+    if (isNativeAndroid() && typeof window.WhisperNative.requestShizukuPermission === 'function') {
+      window.WhisperNative.requestShizukuPermission();
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}
