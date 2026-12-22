@@ -1,8 +1,8 @@
-import * as api from '../api.js?v=72';
-import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=72';
-import { extractStickerId, getStickerById } from '../stickers.js?v=72';
-import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=72';
-import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=72';
+import * as api from '../api.js?v=73';
+import { loadChatHistoryIdb, saveChatHistoryIdb, searchMessagesIdb } from '../idb.js?v=73';
+import { extractStickerId, getStickerById } from '../stickers.js?v=73';
+import { extractVoiceMeta, quantizeWaveform } from '../voice.js?v=73';
+import { canEncryptForPeer, prefetchPeerPublicKeys } from '../e2ee.js?v=73';
 import {
   clearNativeNotification,
   getBubbleChatId,
@@ -11,7 +11,7 @@ import {
   nativeCopyText,
   nativeShareText,
   openNativeChatBubble,
-} from '../native.js?v=72';
+} from '../native.js?v=73';
 import {
   formatAudioClock,
   isAudioFile,
@@ -19,7 +19,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveHeicPreviewUrl,
-} from '../media.js?v=72';
+} from '../media.js?v=73';
 import {
   DEFAULT_DOUBLE_TAP_EMOJI,
   DEFAULT_REACTION_PALETTE,
@@ -27,11 +27,12 @@ import {
   getChat,
   getChatDraft,
   getDisplayName,
+  isEventTriggersVisible,
   isFlagEnabled,
   setChatDraft,
   setPerChatTheme,
   state,
-} from '../state.js?v=72';
+} from '../state.js?v=73';
 import {
   $,
   avatarMarkup,
@@ -49,8 +50,8 @@ import {
   pushUiLayer,
   safeImageUrl,
   showToast,
-} from '../utils.js?v=72';
-import { openViewOnceMedia } from '../viewOnce.js?v=72';
+} from '../utils.js?v=73';
+import { openViewOnceMedia } from '../viewOnce.js?v=73';
 import {
   cycleVoicePlaybackSpeed,
   deleteImportedChat,
@@ -72,7 +73,7 @@ import {
   toggleArchiveChat,
   togglePinChat,
   toggleStarMessage,
-} from '../features.js?v=72';
+} from '../features.js?v=73';
 
 export function parseSharedThemeMessage(text) {
   const raw = String(text || '').trim();
@@ -1254,7 +1255,9 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
 
   const peerDisplayName = getDisplayName(c);
   const rawMessages = c.messages || [];
-  let visibleMessages = rawMessages;
+  let visibleMessages = isEventTriggersVisible()
+    ? rawMessages
+    : rawMessages.filter((m) => !api.isNotifyControlBody(m.text));
   if (isFlagEnabled('disappearingMessages') && !c.isImported) {
     const { visible, expiredOwnIds } = filterDisappearingMessages(c, rawMessages);
     visibleMessages = visible;
@@ -1307,6 +1310,47 @@ export function renderMessages({ preserveScroll = false, forceBottom = false } =
     if (dk && dk !== lastDay) {
       lastDay = dk;
       chunks.push(`<div class="day-label">${esc(formatDayLabel(m.createdAt))}</div>`);
+    }
+
+    if (api.isNotifyControlBody(m.text)) {
+      const mineCtrl = m.from === 'me';
+      const nowParsed = api.parseNotifyNowBody(m.text);
+      const ackParsed = api.parseNotifyAckBody(m.text);
+      let badge = mineCtrl ? 'OUTGOING TRIGGER' : 'INCOMING TRIGGER';
+      let summary = '';
+      let stepsHtml = '';
+      if (nowParsed) {
+        const meta = nowParsed.meta;
+        const metaBits = meta
+          ? `from=${meta.from || '?'} web=${meta.webVer || '?'} apk=${meta.apkVer || 'none'}`
+          : 'no sender meta';
+        summary = `${nowParsed.durationSec}s · ping ${nowParsed.pingId.slice(0, 12)} · ${metaBits}`;
+      } else if (ackParsed) {
+        badge = mineCtrl ? 'SENT DIAGNOSTIC ACK' : 'RECEIVER DIAGNOSTIC ACK';
+        const d = ackParsed.diag;
+        const envStr = d
+          ? `${d.platform || '?'} · web=${d.webVer || '?'} · apk=${d.apkVer || 'none'}${d.visibility ? ` · ${d.visibility}` : ''}${d.foreground !== undefined ? ` · fg=${d.foreground}` : ''}`
+          : 'no diagnostic payload';
+        summary = `${ackParsed.status.toUpperCase()} (${ackParsed.mode}, ${ackParsed.durationSec}s) · ${envStr}`;
+        if (Array.isArray(d?.steps) && d.steps.length) {
+          stepsHtml = `<ul class="event-trigger-steps">${d.steps.map((st) => {
+            const stStatus = st?.status === 'err' ? 'err' : (st?.status === 'skip' ? 'skip' : 'ok');
+            return `<li><span class="et-pill et-${stStatus}">${stStatus.toUpperCase()}</span><strong>${esc(st?.step || '')}</strong><span>${esc(st?.detail || '')}</span></li>`;
+          }).join('')}</ul>`;
+        }
+      }
+      chunks.push(`
+        <div class="event-trigger-card ${mineCtrl ? 'is-out' : 'is-in'}" data-msg-id="${esc(m.id)}">
+          <div class="event-trigger-head">
+            <span class="event-trigger-badge">${esc(badge)}</span>
+            <span class="event-trigger-time">${esc(m.time || '')}</span>
+          </div>
+          <div class="event-trigger-summary">${esc(summary)}</div>
+          ${stepsHtml}
+          <code class="event-trigger-raw">${esc(m.text)}</code>
+        </div>
+      `);
+      continue;
     }
 
     const mine = m.from === 'me';

@@ -1,4 +1,4 @@
-import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=72';
+import { loadWallpaperIdb, saveWallpaperIdb } from './idb.js?v=73';
 
 export const DEFAULT_REACTION_PALETTE = ['✨', '😆', '💖', '😢', '😭', '💀', '💜'];
 export const DEFAULT_DOUBLE_TAP_EMOJI = '❤️';
@@ -431,6 +431,7 @@ const DEFAULT_DEV_OPTIONS = {
   enabled: false,
   previewStreakPet: false,
   showInspector: false,
+  showEventTriggers: false,
   glassOpacity: 26,
   glassBlur: 18,
   liquidRefraction: 22,
@@ -450,6 +451,7 @@ function loadDevOptions() {
         enabled: Boolean(raw.enabled),
         previewStreakPet: Boolean(raw.previewStreakPet),
         showInspector: Boolean(raw.showInspector),
+        showEventTriggers: Boolean(raw.showEventTriggers),
         glassOpacity: clampNum(raw.glassOpacity, 8, 75, DEFAULT_DEV_OPTIONS.glassOpacity),
         glassBlur: clampNum(raw.glassBlur, 4, 36, DEFAULT_DEV_OPTIONS.glassBlur),
         liquidRefraction: clampNum(raw.liquidRefraction, 0, 48, DEFAULT_DEV_OPTIONS.liquidRefraction),
@@ -471,6 +473,10 @@ export function setDevOption(key, value) {
     // ignore quota errors
   }
   return state.devOptions;
+}
+
+export function isEventTriggersVisible() {
+  return Boolean(state.devOptions?.enabled && state.devOptions?.showEventTriggers);
 }
 
 export function setDevNumberOption(key, value, min = 0, max = 100) {

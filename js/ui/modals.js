@@ -1,14 +1,14 @@
-import { openDeviceLinkModal } from '../qr.js?v=72';
-import * as api from '../api.js?v=72';
+import { openDeviceLinkModal } from '../qr.js?v=73';
+import * as api from '../api.js?v=73';
 import {
   getE2eeStatus,
   resetE2eeKeys,
   saveEncryptedKeyBackup,
   unlockWithPassphrase,
-} from '../e2ee.js?v=72';
-import { searchEmojis } from '../emoji.js?v=72';
-import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=72';
-import { openStreakPetPage } from './pet.js?v=72';
+} from '../e2ee.js?v=73';
+import { searchEmojis } from '../emoji.js?v=73';
+import { getPetTypeDef, renderPetSpriteHtml } from '../pet-sprites.js?v=73';
+import { openStreakPetPage } from './pet.js?v=73';
 import {
   getNativeAppVersion,
   getNativeCapabilities,
@@ -25,7 +25,7 @@ import {
   setNativeShizukuUpdateEnabled,
   setWindowsMinimizeToTray,
   setWindowsStartup,
-} from '../native.js?v=72';
+} from '../native.js?v=73';
 import {
   BUILT_IN_THEMES,
   CHAT_THEME_PRESETS,
@@ -53,16 +53,16 @@ import {
   setPerChatTheme,
   setReactionPalette,
   state,
-} from '../state.js?v=72';
-import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=72';
+} from '../state.js?v=73';
+import { $, avatarMarkup, closeModal, esc, openModal, popUiLayer, pushUiLayer, safeImageUrl, sanitizeFieldText, showToast } from '../utils.js?v=73';
 import {
   hasAppLockPin,
   openAppLockSetupModal,
   openFoldersManagerModal,
   openImportChatModal,
   openStarredMessagesModal,
-} from '../features.js?v=72';
-import { renderChats, selectChat } from './chat.js?v=72';
+} from '../features.js?v=73';
+import { renderChats, selectChat } from './chat.js?v=73';
 
 export const HOME_TABS = ['chats', 'requests', 'people', 'settings'];
 let activeHomeTab = 'chats';
@@ -1315,6 +1315,10 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
             <input type="checkbox" role="switch" id="dev-inspector-toggle" ${state.devOptions?.showInspector ? 'checked' : ''}>
           </div>
           <div class="settings-row">
+            <span>View event triggers<small>Show hidden trigger and diagnostic messages in chat</small></span>
+            <input type="checkbox" role="switch" id="dev-event-triggers-toggle" ${state.devOptions?.showEventTriggers ? 'checked' : ''}>
+          </div>
+          <div class="settings-row">
             <span>Glass opacity<small>Bar &amp; card tint (<strong id="dev-glass-opacity-val">${state.devOptions?.glassOpacity ?? 26}%</strong>)</small></span>
             <input type="range" id="dev-glass-opacity" min="8" max="75" value="${state.devOptions?.glassOpacity ?? 26}">
           </div>
@@ -1569,6 +1573,10 @@ export async function renderSettingsContent({ onThemeChange, onChatThemeChange, 
   $('#dev-inspector-toggle', page)?.addEventListener('change', (e) => {
     setDevOption('showInspector', e.target.checked);
     window.WhisperUpdateDevInspector?.();
+  });
+  $('#dev-event-triggers-toggle', page)?.addEventListener('change', (e) => {
+    setDevOption('showEventTriggers', e.target.checked);
+    window.WhisperReloadActiveChatForDebug?.();
   });
   $('#dev-test-streak-reminder', page)?.addEventListener('click', () => {
     window.WhisperTriggerColdStreakReminderTest?.();

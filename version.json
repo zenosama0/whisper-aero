@@ -1,7 +1,7 @@
 {
-  "version": "2026.11.27.72",
-  "minNativeVersion": "2026.11.27.72",
-  "apkVersion": "2026.11.27.72",
-  "requiresApk": true,
-  "notes": "Added Shizuku silent APK updates in Settings -> About and upgraded Notify now to Android Call-Alarm delivery with full-screen/heads-up alert, countdown, Dismiss button, and MediaPlayer fallback."
+  "version": "2026.11.27.73",
+  "minNativeVersion": "2026.11.27.61",
+  "apkVersion": "2026.11.27.73",
+  "requiresApk": false,
+  "notes": "Added View event triggers developer debugger with full step-by-step receiver diagnostics, fallback for older APKs, unblocked Web OTA, and fixed Notify now Cancel button layout."
 }

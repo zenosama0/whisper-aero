@@ -1,6 +1,6 @@
-import { config, supabase } from './config.js?v=72';
-import { getDeviceId, loadMediaBlobIdb, saveMediaBlobIdb } from './idb.js?v=72';
-import { encryptAttachmentBytes, sha256Hex } from './media-crypto.js?v=72';
+import { config, supabase } from './config.js?v=73';
+import { getDeviceId, loadMediaBlobIdb, saveMediaBlobIdb } from './idb.js?v=73';
+import { encryptAttachmentBytes, sha256Hex } from './media-crypto.js?v=73';
 
 const CHUNK_RAW_BYTES = 36 * 1024;
 const BROADCAST_DIRECT_MAX_BYTES = 360 * 1024;
@@ -324,7 +324,7 @@ export async function requestPeerMediaSync({
           );
           if (!resp.ok) return;
           const cipherBuf = await resp.arrayBuffer();
-          const { decryptAttachmentBytes } = await import('./media-crypto.js?v=72');
+          const { decryptAttachmentBytes } = await import('./media-crypto.js?v=73');
           const plainBytes = await decryptAttachmentBytes(cipherBuf, p.keyB64, p.ivB64, expectedSha256 || p.sha256);
           await finishWithBytes(plainBytes, p.mimeType || mimeType);
         } catch {

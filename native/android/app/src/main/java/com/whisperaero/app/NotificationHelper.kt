@@ -40,6 +40,7 @@ import androidx.core.graphics.drawable.IconCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -113,6 +114,8 @@ object NotificationHelper {
     private var activeNotifyNowEnded: Boolean = true
     @Volatile
     private var activeNotifyNowActivityActive: Boolean = false
+    @Volatile
+    private var activeNotifyNowDiagJson: String = ""
 
     private val chatHistory = ConcurrentHashMap<String, MutableList<BufferedMsgLine>>()
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
@@ -877,12 +880,13 @@ object NotificationHelper {
         }
         if (shouldAck && conversationId.isNotBlank() && pingId.isNotBlank()) {
             val safeStatus = if (status == "dismissed") "dismissed" else "ended"
+            val diagJson = activeNotifyNowDiagJson
             ioPool.execute {
                 SessionStore.sendNotifyControlMessage(
                     appCtx,
                     httpClient,
                     conversationId,
-                    buildNotifyAckBody(safeStatus, mode, durationSec, pingId),
+                    buildNotifyAckBody(safeStatus, mode, durationSec, pingId, diagJson),
                     "whisper-nack-$pingId-$safeStatus",
                     "call",
                 )
@@ -950,6 +954,17 @@ object NotificationHelper {
         }
     }
 
+    private fun appendDiagStep(steps: JSONArray, step: String, status: String, detail: String) {
+        runCatching {
+            steps.put(
+                JSONObject()
+                    .put("step", step)
+                    .put("status", status)
+                    .put("detail", detail),
+            )
+        }
+    }
+
     fun triggerNotifyNowAlert(
         context: Context,
         conversationId: String,
@@ -961,13 +976,24 @@ object NotificationHelper {
         val appCtx = context.applicationContext
         val safeDurationSec = durationSec.coerceIn(5, 60)
         val durationMs = safeDurationSec * 1000L
-        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val ringerMode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+        val steps = JSONArray()
+
+        val ringerRes = runCatching {
+            val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+        }
+        val ringerMode = ringerRes.getOrDefault(AudioManager.RINGER_MODE_NORMAL)
         val mode = when (ringerMode) {
             AudioManager.RINGER_MODE_NORMAL -> "sound"
             AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
             else -> "silent"
         }
+        appendDiagStep(
+            steps,
+            "ringer_check",
+            if (ringerRes.isSuccess) "ok" else "err",
+            if (ringerRes.isSuccess) "mode=$mode (raw=$ringerMode)" else (ringerRes.exceptionOrNull()?.message ?: "failed"),
+        )
 
         synchronized(this) {
             activeNotifyNowPingId = pingId
@@ -982,10 +1008,12 @@ object NotificationHelper {
             stopNotifyNowAlert()
             val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm != null) {
-                val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whisper:notify_now_alert")
-                wl.setReferenceCounted(false)
-                wl.acquire(durationMs + 5_000L)
-                activeNotifyNowWakeLock = wl
+                runCatching {
+                    val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whisper:notify_now_alert")
+                    wl.setReferenceCounted(false)
+                    wl.acquire(durationMs + 5_000L)
+                    activeNotifyNowWakeLock = wl
+                }
             }
             val fallbackTask = Runnable { startFallbackAlarmMedia(appCtx, mode) }
             notifyNowFallbackTask = fallbackTask
@@ -997,6 +1025,7 @@ object NotificationHelper {
             notifyNowStopTask = stopTask
             mainHandler.postDelayed(stopTask, durationMs)
         }
+        appendDiagStep(steps, "wakelock_timer", "ok", "scheduled ${safeDurationSec}s")
 
         val cleanSender = senderName.ifBlank { "Whisper" }
         ensureChannels(appCtx)
@@ -1030,7 +1059,8 @@ object NotificationHelper {
             dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        if (isPermissionGranted(appCtx)) {
+        val hasPerm = isPermissionGranted(appCtx)
+        if (hasPerm) {
             val notif = NotificationCompat.Builder(appCtx, CHANNEL_CALLS_ALARM)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(cleanSender)
@@ -1044,11 +1074,33 @@ object NotificationHelper {
                 .setContentIntent(fullScreenPending)
                 .addAction(0, "Dismiss notification", dismissPi)
                 .build()
-            runCatching {
+            val notifRes = runCatching {
                 NotificationManagerCompat.from(appCtx).notify(notifId, notif)
             }
+            appendDiagStep(
+                steps,
+                "call_notif_post",
+                if (notifRes.isSuccess) "ok" else "err",
+                if (notifRes.isSuccess) "posted id=$notifId" else (notifRes.exceptionOrNull()?.message ?: "notify failed"),
+            )
+        } else {
+            appendDiagStep(steps, "call_notif_post", "skip", "POST_NOTIFICATIONS denied")
         }
-        runCatching { appCtx.startActivity(fullScreenIntent) }
+        val actRes = runCatching { appCtx.startActivity(fullScreenIntent) }
+        appendDiagStep(
+            steps,
+            "start_call_activity",
+            if (actRes.isSuccess) "ok" else "err",
+            if (actRes.isSuccess) "started" else (actRes.exceptionOrNull()?.message ?: "blocked"),
+        )
+        activeNotifyNowDiagJson = runCatching {
+            JSONObject()
+                .put("platform", "android")
+                .put("foreground", MainActivity.isAppInForeground)
+                .put("notifPerm", hasPerm)
+                .put("steps", steps)
+                .toString()
+        }.getOrDefault("")
         return mode
     }
 
@@ -1087,11 +1139,18 @@ object NotificationHelper {
         return NotifyAckPayload(status, mode, dur, pingId)
     }
 
-    fun buildNotifyAckBody(status: String, mode: String, durationSec: Int, pingId: String): String {
+    fun buildNotifyAckBody(
+        status: String,
+        mode: String,
+        durationSec: Int,
+        pingId: String,
+        diagJson: String = "",
+    ): String {
         val safeStatus = if (status == "ended" || status == "dismissed") status else "started"
         val safeMode = if (mode == "vibrate" || mode == "silent") mode else "sound"
         val safeDur = durationSec.coerceIn(5, 60)
-        return "$NOTIFY_ACK_PREFIX$safeStatus|$safeMode|$safeDur|$pingId"
+        val base = "$NOTIFY_ACK_PREFIX$safeStatus|$safeMode|$safeDur|$pingId"
+        return if (diagJson.isNotBlank()) "$base|$diagJson" else base
     }
 
     fun isRecentNotifyIso(iso: String?, maxAgeMs: Long = 90_000L): Boolean {
@@ -1154,12 +1213,13 @@ object NotificationHelper {
             durationSec = safeDur,
         )
         if (conversationId.isNotBlank() && pingId.isNotBlank()) {
+            val diagJson = activeNotifyNowDiagJson
             ioPool.execute {
                 SessionStore.sendNotifyControlMessage(
                     appCtx,
                     http,
                     conversationId,
-                    buildNotifyAckBody("started", resolvedMode, safeDur, pingId),
+                    buildNotifyAckBody("started", resolvedMode, safeDur, pingId, diagJson),
                     "whisper-nack-$pingId-started",
                     "call",
                 )

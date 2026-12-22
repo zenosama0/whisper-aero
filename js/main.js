@@ -1,35 +1,35 @@
-import { config, configured, supabase } from './config.js?v=72';
-import * as api from './api.js?v=72';
+import { config, configured, supabase } from './config.js?v=73';
+import * as api from './api.js?v=73';
 import {
   loadChatHistoryIdb,
   loadInboxIdb,
   migrateLegacyLocalStorageToIdb,
   saveChatHistoryIdb,
   saveInboxIdb,
-} from './idb.js?v=72';
-import { initMediaSync, stopMediaSync } from './media-sync.js?v=72';
+} from './idb.js?v=73';
+import { initMediaSync, stopMediaSync } from './media-sync.js?v=73';
 import {
   enqueueOutboxItem,
   flushOutbox,
   isRetryableNetworkError,
-} from './outbox.js?v=72';
+} from './outbox.js?v=73';
 import {
   canEncryptForPeer,
   getE2eeStatus,
   initE2eeForUser,
   lockE2eeInMemory,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=72';
-import { compressMediaFile } from './compression.js?v=72';
-import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=72';
-import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=72';
-import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=72';
+} from './e2ee.js?v=73';
+import { compressMediaFile } from './compression.js?v=73';
+import { STICKER_TAG, WHISPER_STICKERS } from './stickers.js?v=73';
+import { createVoiceWaveformSampler, formatVoiceMetaCaption } from './voice.js?v=73';
+import { replaceEmojiShortcodes, searchEmojis } from './emoji.js?v=73';
 import {
   isHeicFile,
   isImageFile,
   isVideoFile,
   normalizeUploadFile,
-} from './media.js?v=72';
+} from './media.js?v=73';
 import {
   clearNativeSession,
   consumeNativePendingCameraPhoto,
@@ -51,8 +51,8 @@ import {
   triggerNativeCallAlarm,
   triggerNativeNotifyNowAlert,
   triggerNativeStreakReminderTest,
-} from './native.js?v=72';
-import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=72';
+} from './native.js?v=73';
+import { getRealtimeStatus, joinConversationTyping, sendTypingSignal, startRealtime, stopRealtime } from './realtime.js?v=73';
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearLabel,
@@ -67,7 +67,7 @@ import {
   removeScheduledMessage,
   setLocalDisappearSeconds,
   showAppLockOverlay,
-} from './features.js?v=72';
+} from './features.js?v=73';
 import {
   acceptLiveCall,
   declineIncomingCall,
@@ -76,7 +76,7 @@ import {
   setCallEventRecorder,
   signalCallReady,
   startLiveCall,
-} from './webrtc.js?v=72';
+} from './webrtc.js?v=73';
 import {
   applyServerThemesSnapshot,
   applyStreakRestore,
@@ -86,6 +86,7 @@ import {
   getDisplayName,
   getEffectiveChatTheme,
   hydrateThemesFromIdb,
+  isEventTriggersVisible,
   isFlagEnabled,
   isThemeDark,
   resetState,
@@ -93,7 +94,7 @@ import {
   setServerThemeSyncHandler,
   state,
   upsertMessage,
-} from './state.js?v=72';
+} from './state.js?v=73';
 import {
   clearComposeContext,
   clearPendingAttachment,
@@ -115,7 +116,7 @@ import {
   updatePeerHeader,
   updateScrollBottomBtn,
   updateTypingBanner,
-} from './ui/chat.js?v=72';
+} from './ui/chat.js?v=73';
 import {
   HOME_TABS,
   closeAvatarLightbox,
@@ -134,7 +135,7 @@ import {
   preloadHomePanels,
   refreshRequestsPageIfOpen,
   setHomeTab,
-} from './ui/modals.js?v=72';
+} from './ui/modals.js?v=73';
 import {
   $,
   $$,
@@ -155,7 +156,7 @@ import {
   showToast,
   startCallRingtone,
   stopCallRingtone,
-} from './utils.js?v=72';
+} from './utils.js?v=73';
 
 let authMode = 'login';
 let resetTab = 'code';
@@ -1186,7 +1187,7 @@ function openNotifyNowPicker(chat) {
         `).join('')}
       </div>
       <div class="modal-actions">
-        <button type="button" class="ghost-btn" id="notify-now-cancel">Cancel</button>
+        <button type="button" class="secondary-btn" id="notify-now-cancel">Cancel</button>
         <button type="button" class="primary-btn" id="notify-now-send">Send alert</button>
       </div>
     </div>
@@ -1216,8 +1217,14 @@ function openNotifyNowPicker(chat) {
     restoreKeyboardIfNeeded();
     const pingId = crypto.randomUUID?.() || `ping-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     showToast(`Sending ${durationSec}s alert to ${peerName}…`);
+    const senderMeta = {
+      from: isNativeAndroid() ? 'android' : (isNativeWindows() ? 'windows' : 'web'),
+      webVer: window.WHISPER_VERSION || null,
+      apkVer: getNativeAppVersion() || null,
+      ts: new Date().toISOString(),
+    };
     try {
-      const res = await api.triggerNotifyNow(chat.id, pingId, state.user?.name || state.user?.username || 'Whisper', durationSec);
+      const res = await api.triggerNotifyNow(chat.id, pingId, state.user?.name || state.user?.username || 'Whisper', durationSec, senderMeta);
       if (res?.error) {
         showToast(res.error);
       } else {
@@ -1391,8 +1398,17 @@ async function handleMessageRealtime(payload) {
   if (!row?.conversation_id) return;
   if (api.isNotifyControlBody(row.body)) {
     if (payload.eventType !== 'INSERT') return;
-    if (row.sender_id === state.user.id) return;
     const peerChat = getChat(row.conversation_id);
+    if (isEventTriggersVisible() && peerChat) {
+      try {
+        const hydratedCtrl = await api.hydrateMessages([row], state.user.id);
+        if (hydratedCtrl[0] && peerChat.loaded) {
+          upsertMessage(peerChat.id, hydratedCtrl[0]);
+          if (state.activeChatId === peerChat.id) renderMessages({ forceBottom: true });
+        }
+      } catch {}
+    }
+    if (row.sender_id === state.user.id) return;
     const peerLabel = peerChat ? getDisplayName(peerChat) : 'Contact';
     const ping = api.parseNotifyNowBody(row.body);
     if (ping) {
@@ -1402,28 +1418,69 @@ async function handleMessageRealtime(payload) {
         const oldest = seenNotifyPingIds.values().next().value;
         if (oldest) seenNotifyPingIds.delete(oldest);
       }
-      const handledNative = triggerNativeNotifyNowAlert({
-        conversationId: row.conversation_id,
-        senderName: peerLabel,
-        pingId: ping.pingId,
-        durationSec: ping.durationSec,
-      });
-      if (!handledNative) {
-        playNotificationChime(true, 'message');
-        showToast(`${peerLabel} is alerting you (${ping.durationSec}s)`);
+
+      const steps = [];
+      const pushStep = (step, status, detail) => steps.push({ step, status, detail: String(detail || '') });
+      pushStep('parse_trigger', 'ok', `dur=${ping.durationSec}s pingId=${ping.pingId}`);
+
+      let platform = 'web';
+      let apkVer = null;
+      try {
+        platform = isNativeAndroid() ? 'android' : (isNativeWindows() ? 'windows' : 'web');
+        apkVer = getNativeAppVersion() || null;
+        pushStep('env_detect', 'ok', `platform=${platform} apk=${apkVer || 'none'} web=${window.WHISPER_VERSION || '?'} vis=${document.visibilityState}`);
+      } catch (e) {
+        pushStep('env_detect', 'err', e?.message || 'failed');
+      }
+
+      let nativeRes = { ok: false, method: 'none', error: 'skipped' };
+      try {
+        nativeRes = triggerNativeNotifyNowAlert({
+          conversationId: row.conversation_id,
+          senderName: peerLabel,
+          pingId: ping.pingId,
+          durationSec: ping.durationSec,
+          icon: peerChat?.avatar || '',
+        });
+        pushStep('native_bridge', nativeRes.ok ? 'ok' : (platform === 'android' ? 'err' : 'skip'), `${nativeRes.method}${nativeRes.error ? `: ${nativeRes.error}` : ''}`);
+      } catch (e) {
+        pushStep('native_bridge', 'err', e?.message || 'exception');
+      }
+
+      const handledByFullNative = nativeRes.ok && nativeRes.method === 'triggerNotifyNowAlert';
+      if (!handledByFullNative) {
+        try {
+          playNotificationChime(true, 'message');
+          showToast(`${peerLabel} is alerting you (${ping.durationSec}s)`);
+          pushStep('web_chime_toast', 'ok', 'chime+toast shown');
+        } catch (e) {
+          pushStep('web_chime_toast', 'err', e?.message || 'failed');
+        }
+        const diagObj = {
+          rxVia: 'realtime_js',
+          platform,
+          webVer: window.WHISPER_VERSION || null,
+          apkVer,
+          visibility: document.visibilityState,
+          steps,
+        };
         const myName = state.user?.name || state.user?.username || 'Whisper';
-        void api.sendNotifyControlMessage(
-          row.conversation_id,
-          api.buildNotifyAckBody('started', 'sound', ping.durationSec, ping.pingId),
-          { title: myName, tag: `whisper-nack-${ping.pingId}-started`, kind: 'call' },
-        );
-        setTimeout(() => {
-          void api.sendNotifyControlMessage(
+        try {
+          await api.sendNotifyControlMessage(
             row.conversation_id,
-            api.buildNotifyAckBody('ended', 'sound', ping.durationSec, ping.pingId),
-            { title: myName, tag: `whisper-nack-${ping.pingId}-ended`, kind: 'call' },
+            api.buildNotifyAckBody('started', 'sound', ping.durationSec, ping.pingId, diagObj),
+            { title: myName, tag: `whisper-nack-${ping.pingId}-started`, kind: 'call' },
           );
-        }, ping.durationSec * 1000);
+        } catch {}
+        if (nativeRes.method === 'showIncomingCallAlarm_fallback' || platform !== 'android') {
+          setTimeout(() => {
+            void api.sendNotifyControlMessage(
+              row.conversation_id,
+              api.buildNotifyAckBody('ended', 'sound', ping.durationSec, ping.pingId, diagObj),
+              { title: myName, tag: `whisper-nack-${ping.pingId}-ended`, kind: 'call' },
+            );
+          }, ping.durationSec * 1000);
+        }
       }
       return;
     }
@@ -3975,6 +4032,19 @@ function wireEvents() {
     }
   };
   window.WhisperUpdateDevInspector = updateDevInspector;
+  window.WhisperReloadActiveChatForDebug = async () => {
+    const active = getActiveChat();
+    if (!active?.id || !state.user?.id || active.isImported) return;
+    try {
+      const { messages, hasMore } = await api.loadMessages(active.id, state.user.id, {
+        includeEventTriggers: isEventTriggersVisible(),
+      });
+      active.messages = messages;
+      active.hasMore = hasMore;
+      active.loaded = true;
+      renderMessages({ preserveScroll: true });
+    } catch {}
+  };
   window.WhisperTriggerColdStreakReminderTest = () => runColdStreakReminderCheck({ forceTest: true });
   window.WhisperHandleNativeBack = () => {
     if (document.querySelector('dialog.avatar-lightbox-dialog[open]')) {

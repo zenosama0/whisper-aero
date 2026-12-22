@@ -1,31 +1,32 @@
-import { config, supabase } from './config.js?v=72';
-import { getDeviceId } from './idb.js?v=72';
+import { config, supabase } from './config.js?v=73';
+import { getDeviceId } from './idb.js?v=73';
 import {
   decryptAttachmentBytes,
   embedFileKeyTag,
   encryptAttachmentBytes,
   extractFileKeyTag,
-} from './media-crypto.js?v=72';
+} from './media-crypto.js?v=73';
 import {
   requestPeerMediaSync,
   resolveLocalMediaBlob,
   saveLocalMediaAndAck,
-} from './media-sync.js?v=72';
+} from './media-sync.js?v=73';
 import {
   canEncryptForPeer,
   decryptMessageText,
   encryptMessageText,
   isEncryptedText,
   prefetchPeerPublicKeys,
-} from './e2ee.js?v=72';
+} from './e2ee.js?v=73';
 import {
   MAX_MONTHLY_STREAK_RESTORES,
   getRestoresLeftThisMonth,
   getStreakRestoreRecord,
+  isEventTriggersVisible,
   state,
-} from './state.js?v=72';
-import { downloadNativeFile } from './native.js?v=72';
-import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=72';
+} from './state.js?v=73';
+import { downloadNativeFile } from './native.js?v=73';
+import { formatFileSize, formatTime, initials, isUuid } from './utils.js?v=73';
 
 function localDateKey(dateOrIso, offsetDays = 0) {
   const d = dateOrIso instanceof Date ? new Date(dateOrIso.getTime()) : new Date(dateOrIso);
@@ -946,19 +947,20 @@ export async function hydrateMessages(rows, userId) {
   }));
 }
 
-export async function loadMessages(conversationId, userId, { before = null, limit = 50 } = {}) {
+export async function loadMessages(conversationId, userId, { before = null, limit = 50, includeEventTriggers } = {}) {
+  const keepTriggers = includeEventTriggers ?? isEventTriggersVisible();
   let req = supabase
     .from('messages')
     .select('id,conversation_id,sender_id,body,attachment_id,reply_to_id,edited_at,deleted_at,created_at')
     .eq('conversation_id', conversationId)
-    .not('body', 'like', '⟦W_NOTIFY_%')
     .order('created_at', { ascending: false })
     .limit(limit);
 
+  if (!keepTriggers) req = req.not('body', 'like', '⟦W_NOTIFY_%');
   if (before) req = req.lt('created_at', before);
   const { data: rows, error } = await req;
   if (error) throw error;
-  const visibleRows = (rows || []).filter((r) => !isNotifyControlBody(r.body));
+  const visibleRows = keepTriggers ? (rows || []) : (rows || []).filter((r) => !isNotifyControlBody(r.body));
   const chronological = [...visibleRows].reverse();
   const messages = await hydrateMessages(chronological, userId);
   return { messages, hasMore: (rows || []).length === limit };
@@ -1518,7 +1520,14 @@ export function parseNotifyNowBody(raw) {
   const dur = Math.max(5, Math.min(60, Math.round(Number(parts[0] || 5)) || 5));
   const pingId = String(parts[1] || '').trim();
   if (!pingId) return null;
-  return { durationSec: dur, pingId };
+  let meta = null;
+  if (parts.length > 2) {
+    const rawMeta = parts.slice(2).join('|').trim();
+    if (rawMeta.startsWith('{')) {
+      try { meta = JSON.parse(rawMeta); } catch {}
+    }
+  }
+  return { durationSec: dur, pingId, meta };
 }
 
 export function parseNotifyAckBody(raw) {
@@ -1531,14 +1540,25 @@ export function parseNotifyAckBody(raw) {
   const durationSec = Math.max(5, Math.min(60, Math.round(Number(parts[2] || 5)) || 5));
   const pingId = String(parts[3] || '').trim();
   if (!pingId) return null;
-  return { status, mode, durationSec, pingId };
+  let diag = null;
+  if (parts.length > 4) {
+    const rawDiag = parts.slice(4).join('|').trim();
+    if (rawDiag.startsWith('{')) {
+      try { diag = JSON.parse(rawDiag); } catch {}
+    }
+  }
+  return { status, mode, durationSec, pingId, diag };
 }
 
-export function buildNotifyAckBody(status, mode, durationSec, pingId) {
+export function buildNotifyAckBody(status, mode, durationSec, pingId, diag = null) {
   const safeStatus = status === 'ended' || status === 'dismissed' ? status : 'started';
   const safeMode = mode === 'vibrate' || mode === 'silent' ? mode : 'sound';
   const safeDur = Math.max(5, Math.min(60, Math.round(Number(durationSec || 5)) || 5));
-  return `${NOTIFY_ACK_PREFIX}${safeStatus}|${safeMode}|${safeDur}|${pingId}`;
+  const base = `${NOTIFY_ACK_PREFIX}${safeStatus}|${safeMode}|${safeDur}|${pingId}`;
+  if (diag && typeof diag === 'object') {
+    try { return `${base}|${JSON.stringify(diag)}`; } catch {}
+  }
+  return base;
 }
 
 export async function sendNotifyControlMessage(
@@ -1562,20 +1582,15 @@ export async function sendNotifyControlMessage(
     tag,
     kind,
   });
-  if (data?.id) {
-    void supabase
-      .from('messages')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('id', data.id)
-      .then(() => {})
-      .catch(() => {});
-  }
   return { ok: true, id: data?.id || null };
 }
 
-export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper', durationSec = 5) {
+export async function triggerNotifyNow(conversationId, pingId, title = 'Whisper', durationSec = 5, senderMeta = null) {
   const safeDur = [5, 10, 30, 60].includes(Number(durationSec)) ? Number(durationSec) : 5;
-  const wireBody = `${NOTIFY_NOW_PREFIX}${safeDur}|${pingId}`;
+  let wireBody = `${NOTIFY_NOW_PREFIX}${safeDur}|${pingId}`;
+  if (senderMeta && typeof senderMeta === 'object') {
+    try { wireBody += `|${JSON.stringify(senderMeta)}`; } catch {}
+  }
   return sendNotifyControlMessage(conversationId, wireBody, {
     title,
     tag: `whisper-notify-${pingId}`,

@@ -464,21 +464,36 @@ export function triggerNativeNotifyNowAlert({
   senderName = 'Whisper',
   pingId = '',
   durationSec = 5,
+  icon = '',
 } = {}) {
+  if (!isNativeAndroid()) {
+    return { ok: false, method: 'none', error: 'Not native Android' };
+  }
   try {
-    if (isNativeAndroid() && typeof window.WhisperNative.triggerNotifyNowAlert === 'function') {
+    if (typeof window.WhisperNative.triggerNotifyNowAlert === 'function') {
       window.WhisperNative.triggerNotifyNowAlert(
         String(conversationId || ''),
         String(senderName || 'Whisper'),
         String(pingId || ''),
         Math.max(5, Math.min(60, Number(durationSec || 5) || 5)),
       );
-      return true;
+      return { ok: true, method: 'triggerNotifyNowAlert' };
     }
-  } catch {
-    // Ignore
+    if (typeof window.WhisperNative.showIncomingCallAlarm === 'function') {
+      window.WhisperNative.showIncomingCallAlarm(
+        String(conversationId || ''),
+        String(senderName || 'Whisper'),
+        String(icon || ''),
+      );
+      if (typeof window.WhisperNative.playNotificationSound === 'function') {
+        window.WhisperNative.playNotificationSound();
+      }
+      return { ok: true, method: 'showIncomingCallAlarm_fallback' };
+    }
+    return { ok: false, method: 'missing', error: 'No native alert bridge method found' };
+  } catch (err) {
+    return { ok: false, method: 'error', error: String(err?.message || err || 'bridge error') };
   }
-  return false;
 }
 
 export function showNativeNotifyAckToast(pingId = '', status = 'started', message = '') {

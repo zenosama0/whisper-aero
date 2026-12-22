@@ -1,5 +1,5 @@
-import { supabase } from './config.js?v=72';
-import { touchLastSeen } from './api.js?v=72';
+import { supabase } from './config.js?v=73';
+import { touchLastSeen } from './api.js?v=73';
 
 let dbChannel = null;
 let presenceChannel = null;

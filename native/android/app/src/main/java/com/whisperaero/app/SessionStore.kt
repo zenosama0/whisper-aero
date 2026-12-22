@@ -268,23 +268,6 @@ object SessionStore {
             client.newCall(pushReq).execute().close()
         } catch (_: Exception) {
         }
-
-        if (insertedId.isNotBlank()) {
-            try {
-                val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-                fmt.timeZone = TimeZone.getTimeZone("UTC")
-                val patchBody = JSONObject().put("deleted_at", fmt.format(Date())).toString()
-                val patchReq = Request.Builder()
-                    .url("${session.supabaseUrl}/rest/v1/messages?id=eq.$insertedId")
-                    .addHeader("apikey", session.anonKey)
-                    .addHeader("Authorization", "Bearer ${session.accessToken}")
-                    .addHeader("Content-Type", "application/json")
-                    .patch(patchBody.toRequestBody("application/json".toMediaType()))
-                    .build()
-                client.newCall(patchReq).execute().close()
-            } catch (_: Exception) {
-            }
-        }
     }
 
     fun isBackgroundSyncEnabled(context: Context): Boolean {
